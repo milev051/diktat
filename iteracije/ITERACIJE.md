@@ -34,3 +34,10 @@
 - **Urađeno:** Gemini Live 10 min (Mac i telefon). Soniox ponašanje nije menjano, samo analiza i predlog (endpoint detection, 500 ms).
 - **Dokaz:** tests/test_compact_desktop.py, tests/test_pipeline.py, MobilePolicyTest.kt. Snimak nije potreban: nema vidljive izmene interfejsa.
 - **Status:** zadržano (zamenjuje 14 min iz 1.93); otvoreno: brži Soniox upis.
+
+## 2026-11-28 21:35 · bez direktnog upisa, Soniox endpoint
+- **Citat korisnika:** „Nemoj onda prikazivati live prikaz ukoliko je upisivanje uživo. Mada, ipak isključi upisivanje direktno u program. Neka samo postoji ovo kao naknadno ispisivanje. Znači, to što smo rekli ukloni slobodno. I možeš ugraditi. Šta god u 1.95”
+- **Razlog:** korisnik hoće samo prikaz uživo i upis na Stop; brži Soniox prepis.
+- **Urađeno:** uklonjen „Insert while speaking” (Mac i telefon); Soniox endpoint detection 500 ms.
+- **Dokaz:** tests/test_soniox.py, tests/test_compact_desktop.py, MobilePolicyTest.kt; merenje: 4,3 s -> 0,4 s do konačne poslednje reči. Snimak nije napravljen: prozor podešavanja se van ekrana ne iscrtava, telefon nije na adb-u.
+- **Status:** zadržano; „Insert while speaking” iz 1.93 uklonjeno.

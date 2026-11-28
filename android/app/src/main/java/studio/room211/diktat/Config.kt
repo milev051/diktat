@@ -15,7 +15,9 @@ class Config(context: Context) {
             .putInt("continuous_max_seconds", MobilePolicy.MAX_SECONDS)
             .putInt("gemini_live_max_seconds", MobilePolicy.MAX_SECONDS)
             .putBoolean("gemini_live_preview", true)
-            .putBoolean("gemini_live_insert", false)
+            // Direktan upis uklonjen u 1.95; stari kljucevi se brisu.
+            .remove("gemini_live_insert")
+            .remove("direct_insert")
             .putBoolean("utisaj_zvuk", false)
             .putBoolean("pauziraj_plejer", false)
             .putBoolean("samo_zarezi", false)
@@ -202,15 +204,6 @@ class Config(context: Context) {
     var geminiLivePreview: Boolean
         get() = transcriptionProvider == "gemini_live" || transcriptionProvider == "soniox"
         set(v) = prefs.edit().putBoolean("gemini_live_preview", v).apply()
-
-    /**
-     * Prekidac „Insert while speaking" (od 1.93, isto kao Mac): konacni delovi
-     * prepisa (Gemini Live i Soniox) idu u polje dok se govori. Podrazumevano
-     * iskljucen. Nov kljuc, da stari `gemini_live_insert` ne upali upis sam.
-     */
-    var geminiLiveInsert: Boolean
-        get() = prefs.getBoolean("direct_insert", false)
-        set(v) = prefs.edit().putBoolean("direct_insert", v).apply()
 
     /**
      * Poslednji prepis koji je korisnik video, a još nije sigurno upisan.

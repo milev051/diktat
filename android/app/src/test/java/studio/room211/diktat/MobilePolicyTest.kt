@@ -18,14 +18,6 @@ class MobilePolicyTest {
                 3600, MobilePolicy.MAX_SECONDS, 30))
         }
     }
-    @Test fun `soniox u polje salje samo cele konacne reci`() {
-        val delovi = mutableListOf<String>()
-        val c = CeleReci { delovi += it }
-        c.posalji("Do")
-        c.posalji("Dobar dan svi")
-        c.posalji("Dobar dan svima ")
-        assertEquals(listOf("Dobar dan", "svima"), delovi)
-    }
     @Test fun `soniox tokens drop control markers`() {
         val tokeni = listOf("Dobar", " dan", "<end>").map { org.json.JSONObject().put("text", it) }
         assertEquals("Dobar dan", SonioxStt.tekst(tokeni))

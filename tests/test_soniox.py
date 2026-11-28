@@ -98,25 +98,14 @@ if __name__ == "__main__":
 
 
 class DirektanUpis(unittest.TestCase):
-    def test_on_final_dobija_samo_cele_konacne_reci(self):
-        class WS(LazniWS):
-            def send_text(self, tekst):
-                self.odgovori += [
-                    {"tokens": [{"text": "Do", "is_final": True},
-                                {"text": "bar", "is_final": False}]},
-                    {"tokens": [{"text": "bar", "is_final": True},
-                                {"text": " dan", "is_final": True},
-                                {"text": " svi", "is_final": True},
-                                {"text": "ma", "is_final": False}]},
-                    {"tokens": [{"text": "ma", "is_final": True}], "finished": True},
-                ]
-        delovi = []
-        tekst = sonioxstt.recognize_live_stream(
-            [b"\x00\x01"], {"soniox_api_key": "x"}, on_final=delovi.append,
-            _ws_factory=lambda u, timeout: WS(u, timeout))
-        self.assertEqual(tekst, "Dobar dan svima")
-        # Privremeni „bar" i nedovrsena rec „svi" nikad ne idu u polje.
-        self.assertEqual(delovi, ["Dobar dan"])
+    def test_endpoint_detection_500_ms(self):
+        d = sonioxstt.setup({}, "x")
+        self.assertIs(d["enable_endpoint_detection"], True)
+        self.assertEqual(d["max_endpoint_delay_ms"], 500)
+
+    def test_direct_insert_se_brise_pri_ucitavanju(self):
+        cfg = config._migrate(dict(config.DEFAULTS, direct_insert=True), {"direct_insert": True})
+        self.assertNotIn("direct_insert", cfg)
 
     def test_kljuc_se_cuva_u_fajl_600(self):
         import os, tempfile

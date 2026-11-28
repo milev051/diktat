@@ -154,3 +154,8 @@
 ## 2026-11-28, Gemini Live 10 min, bez nastavka sesije
 - Gemini Live snima najviše 10 min (600 s) na Macu i telefonu; zamenjuje granicu od 14 min iz 1.93. Nastavak Gemini sesije se ne radi. Google i Soniox ostaju 1 h.
 - Izvor: čet 76f7391f-d37d-4eed-af09-f0f875a9559e, korisnik 2026-11-28T20:21Z („Neka Gemini live snima maksimum do 10 minuta i dalje”).
+
+## 2026-11-28, bez direktnog upisa, brži Soniox
+- „Insert while speaking” je uklonjen na Macu i telefonu (prekidač, kod i sačuvano `direct_insert`). Tekst se prikazuje u okviru uživo i upisuje u polje tek na Stop, kao pre 1.93. Zamenjuje deo odluke „ključ u meniju, direktan upis, sat vremena” od 2026-11-28 koji se odnosi na direktan upis.
+- Soniox dobija `enable_endpoint_detection: true` i `max_endpoint_delay_ms: 500` (dozvoljeno 500-3000, podrazumevano 2000).
+- Izvor: čet 76f7391f-d37d-4eed-af09-f0f875a9559e, korisnik 2026-11-28T20:27Z („ipak isključi upisivanje direktno u program. Neka samo postoji ovo kao naknadno ispisivanje”).

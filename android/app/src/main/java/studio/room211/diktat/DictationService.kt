@@ -293,17 +293,6 @@ class DictationService : Service() {
         var totalBytes = 0L
         var tekst = ""
         var problem: String? = null
-        // Jedna nit cuva redosled delova. Accessibility upis moze da saceka
-        // fokus, pa ne sme da blokira nit koja cita Gemini odgovore.
-        // Ako se prethodni diktat jos obradjuje, novi ceka svoj tiket. Inace
-        // bi njegov potvrdeni deo mogao da pretekne stariji tekst u polju.
-        val liveInsert = cfg.geminiLiveInsert && pending.get() == 1 && !formal() &&
-            InsertService.isRunning && InsertService.hasInputField()
-        val liveWriter = if (liveInsert) java.util.concurrent.Executors.newSingleThreadExecutor()
-            else null
-        val liveParts = mutableListOf<Pair<String, java.util.concurrent.Future<Boolean>>>()
-        val liveFailed = java.util.concurrent.atomic.AtomicBoolean(false)
-
         try {
             var zavrseno = false
             val onUpdate: (String) -> Unit = { raw ->
@@ -317,26 +306,6 @@ class DictationService : Service() {
                     }
                 }
             }
-            val onFinal: ((String) -> Unit)? = if (liveWriter != null) { raw ->
-                val result = liveWriter.submit<Boolean> {
-                    if (liveFailed.get() || sesijaZavrsena.get()) false else {
-                        val written = runCatching {
-                            val sirovo = GeminiStt.postProcess(raw, cfg).trim()
-                            val chunk = TextPolish.glasovneKomande(sirovo)
-                            val ok = chunk.isBlank() ||
-                                InsertService.commitLive(chunk, cfg.restoreClipboard)
-                            if (ok && sirovo.isNotBlank()) prepis.potvrdi(sirovo)
-                            ok
-                        }.getOrDefault(false)
-                        if (!written) liveFailed.set(true)
-                        written
-                    }
-                }
-                synchronized(liveParts) { liveParts.add(raw to result) }
-            } else null
-            // Privremeni rep se ne kuca u polje (od 1.93): menja se, pa bi
-            // pravio dupli ili pokvaren tekst. U polje idu samo konacni delovi.
-            val onInterim: ((String) -> Unit)? = null
             val izvor: () -> ByteArray? = {
                 val chunk = rec.nextChunk()
                 when {
@@ -364,10 +333,10 @@ class DictationService : Service() {
                 }
             }
             val sirov = if (SonioxStt.enabled(cfg)) {
-                SonioxStt.recognizeStream(cfg, onUpdate = onUpdate, onFinal = onFinal,
+                SonioxStt.recognizeStream(cfg, onUpdate = onUpdate,
                     veza = liveVeza, komadi = izvor)
             } else GeminiStt.recognizeStream(
-                cfg, onUpdate = onUpdate, onFinal = onFinal, onInterim = onInterim,
+                cfg, onUpdate = onUpdate,
                 veza = liveVeza, komadi = izvor,
             )
             tekst = GeminiStt.postProcess(sirov, cfg)
@@ -379,50 +348,16 @@ class DictationService : Service() {
                 runCatching { rec.stop() }
                 recorder = null
             }
-            liveWriter?.shutdown()
         }
 
-        liveWriter?.let { writer ->
-            val parts = synchronized(liveParts) { liveParts.toList() }
-            for ((_, result) in parts) {
-                if (!runCatching { result.get() }.getOrDefault(false)) break
-            }
-            // I privremeni poslovi bez Future-a moraju da zavrse pre ciscenja.
-            writer.awaitTermination(8, java.util.concurrent.TimeUnit.SECONDS)
-        }
         // Spasavanje je moglo da preuzme kraj dok smo cekali odgovor.
         if (!sesijaZavrsena.compareAndSet(false, true)) return
         handler.post { handler.removeCallbacks(salvageRunnable) }
 
-        if (liveWriter != null) {
-            val parts = synchronized(liveParts) { liveParts.toList() }
-            InsertService.finishLive()
-            val rawParts = parts.map { it.first }
-            val full = if (tekst.isNotBlank()) tekst else
-                GeminiStt.postProcess(rawParts.joinToString(" "), cfg)
-            val missing = prepis.ostatak(full)
-            val zaIstoriju = if (full.isNotBlank()) full else missing
-            if (zaIstoriju.isNotBlank()) cfg.addHistory(TextPolish.glasovneKomande(zaIstoriju))
-            if (missing.isNotBlank()) {
-                val rest = TextPolish.glasovneKomande(missing)
-                if (!InsertService.insert(rest, cfg.restoreClipboard)) {
-                    problem = listOfNotNull(problem, "Upis nije uspeo; ostatak je u clipboard-u")
-                        .joinToString(". ")
-                    cfg.nedovrseniPrepis = rest
-                } else {
-                    cfg.nedovrseniPrepis = ""
-                }
-            } else {
-                cfg.nedovrseniPrepis = ""
-            }
-            // Uspesno upisani delovi su vec u polju i istoriji.
-            tekst = ""
-        } else {
-            val missing = prepis.ostatak(tekst)
-            if (missing.isNotBlank()) {
-                tekst = missing
-                if (problem == "Ništa nije prepoznato") problem = null
-            }
+        val missing = prepis.ostatak(tekst)
+        if (missing.isNotBlank()) {
+            tekst = missing
+            if (problem == "Ništa nije prepoznato") problem = null
         }
 
         cfg.addRecordedSeconds(totalBytes / 2.0 / cfg.sampleRate)

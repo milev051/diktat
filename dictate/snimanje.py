@@ -109,7 +109,6 @@ class Snimanje:
             recorder.session = self._nova_sesija(zakljucano=True)
             recorder.live_text = ""
             recorder.prikaz_u_polju = ""
-            recorder.potvrdjeni_prepis = ""
             recorder.snimak = (
                 rezerva.Snimak.novi(int(self.cfg["sample_rate"]))
                 if self.cfg.get("rezervni_snimak", True) else None
@@ -118,16 +117,9 @@ class Snimanje:
             self._live_off = False
             self._live_text = ""
             self._prikaz_u_polju = ""
-            self._potvrdjeni_prepis = ""
             self._live_text_dirty = True
             self._live_waiting = False
             self._live_last_update_at = time.monotonic()
-            recorder.live_insert = (
-                (geministt.enabled(self.cfg) or sonioxstt.enabled(self.cfg))
-                and bool(self.cfg.get("direct_insert", False))
-                and self.cfg.get("insert_method", "auto") != "clipboard_only"
-                and not self._deferred()
-            )
             self._record_started_at = time.monotonic()
             recorder.pokrenuto = self._record_started_at
             self.tisina.pocni(self.cfg)
@@ -135,10 +127,6 @@ class Snimanje:
             # sesije ne prepise natrag na "obradjuje".
             self.state.set(phase="recording", message="")
 
-        if recorder.live_insert:
-            # Živi delovi moraju da zauzmu mesto u istom redu kao ostali
-            # diktati pre nego što prvi od njih stigne sa servera.
-            recorder.ticket = self.upis.novi_tiket(recorder.session)
         threading.Thread(target=self._run_session, args=(recorder,), daemon=True).start()
         return True
 
@@ -189,25 +177,14 @@ class Snimanje:
         with recorder._release_lock:
             if not tekst or getattr(recorder, "prikaz_u_polju", ""):
                 return
-            # Živi upis je potvrđene celine već stavio u red. Ovde ide samo
-            # rep koji još nije otišao, inače se isti tekst pojavi dvaput.
-            if getattr(recorder, "live_insert", False) and insert.ima_prikaz():
-                insert.zadrzi_prikaz()
-                recorder.prikaz_u_polju = tekst
-                return
-            vec = (
-                getattr(recorder, "potvrdjeni_prepis", "")
-                if getattr(recorder, "live_insert", False) else ""
-            )
-            dodatak = insert.ostatak_prepisa(vec, tekst)
+            # Direktan upis dok se govori uklonjen je u 1.95: ceo prepis iz
+            # okvira ide u polje tek na Stop.
             recorder.prikaz_u_polju = tekst
-            if not dodatak:
-                return
             if not getattr(recorder, "ticket", 0):
                 recorder.ticket = self.upis.novi_tiket(recorder.session)
             ticket = recorder.ticket
             sesija = recorder.session
-        self.upis.predaj_deo(ticket, dodatak + " ", sesija)
+        self.upis.predaj_deo(ticket, tekst + " ", sesija)
 
     def _cuvar_zaustavljanja(self, recorder):
         """STOP mora da zaustavi sat, sta god da se zaglavilo iza njega.

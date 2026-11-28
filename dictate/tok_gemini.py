@@ -40,9 +40,7 @@ class GeminiTok:
         self._live_trace = trace
 
         komadi = self._tracked(recorder)
-        # `on_update` nosi ceo tekst za okvir. `on_interim` menja samo rep koji
-        # je aplikacija sama upisala, `on_final` ga zakljucava. Sve ide kroz
-        # isti tiket, pa izmena ne moze da pretekne raniji diktat.
+        # `on_update` nosi ceo tekst za okvir; u polje ide tek na Stop.
         # Čuvanje radi i kada korisnik isključi crtanje okvira.
         prikaz = lambda tekst: self._live_preview(recorder, tekst)
         try:
@@ -51,13 +49,6 @@ class GeminiTok:
             # ni citanje ne sme da visi minutima. Pre je bio 180 s.
             komadi, self.cfg, timeout=LIVE_MREZNI_ROK,
             on_update=prikaz,
-            on_final=(
-                (lambda raw: self._live_part(recorder, raw))
-                if getattr(recorder, "live_insert", False) else None
-            ),
-            # Privremeni rep se ne kuca u polje (od 1.93): menja se, pa bi
-            # pravio dupli ili pokvaren tekst. U polje idu samo konacni delovi.
-            on_interim=None,
             on_diagnostic=trace.mark if trace is not None else None,
             )
         except Exception as exc:
@@ -85,9 +76,7 @@ class GeminiTok:
         komadi = self._tracked(recorder)
         prikaz = lambda tekst: self._live_preview(recorder, tekst)
         sirovo = sonioxstt.recognize_live_stream(
-            komadi, self.cfg, timeout=LIVE_MREZNI_ROK, on_update=prikaz,
-            on_final=((lambda raw: self._live_part(recorder, raw))
-                      if getattr(recorder, "live_insert", False) else None))
+            komadi, self.cfg, timeout=LIVE_MREZNI_ROK, on_update=prikaz)
         if recorder.cancelled:
             return ""
         self._settle_phase()
@@ -111,28 +100,6 @@ class GeminiTok:
             self._live_text_dirty = True
             self._live_last_update_at = time.monotonic()
             self._live_waiting = False
-
-    def _live_part(self, recorder, raw):
-        if recorder.cancelled:
-            return
-        text = geministt.post_process(raw, self.cfg).strip()
-        if not text:
-            return
-        with recorder._release_lock:
-            # Posle Stop-a je ostatak vec upisan iz okvira; kasni konacni
-            # deo bi isti tekst upisao jos jednom.
-            if getattr(recorder, "prikaz_u_polju", ""):
-                return
-            recorder.potvrdjeni_prepis = (
-                (getattr(recorder, "potvrdjeni_prepis", "") + " " + text).strip()
-            )
-            self.upis.predaj_deo(recorder.ticket, text + " ", recorder.session)
-
-    def _live_interim(self, recorder, raw):
-        if recorder.cancelled:
-            return
-        text = geministt.post_process(raw, self.cfg).strip() if raw else ""
-        self.upis.predaj_preview(recorder.ticket, text, recorder.session)
 
     def _apply_live_field_preview(self, text):
         applied = insert.preview_live(text)

@@ -110,10 +110,6 @@ class MainActivity : AppCompatActivity() {
             cfg.stripPunctuation = it
             cfg.samoZarezi = false
         })
-        // Konacni delovi prepisa idu u polje dok se govori (od 1.93, kao Mac).
-        root.addView(switch(this, "Insert while speaking", cfg.geminiLiveInsert) {
-            cfg.geminiLiveInsert = it
-        })
         root.addView(compactProvider())
         root.addView(compactKey())
         root.addView(compactSonioxKey())
@@ -723,18 +719,6 @@ class MainActivity : AppCompatActivity() {
                 "Prikazuj prepis uživo tokom snimanja",
                 cfg.geminiLivePreview,
             ) { cfg.geminiLivePreview = it })
-            addView(switch(
-                this@MainActivity,
-                "Upisuj tekst u aktivno polje tokom govora",
-                cfg.geminiLiveInsert,
-            ) { cfg.geminiLiveInsert = it })
-            addView(body(
-                this@MainActivity,
-                "Privremeni tekst se tokom govora menja u aktivnom polju kada ono to podržava; " +
-                    "potvrđeni delovi ostaju. Prikaz uz tajmer može biti isključen. " +
-                    "Ako je uključena AI ispravka teksta, upis čeka kraj diktata. " +
-                    "Potrebni su Pristupačnost i aktivno polje za unos.",
-            ))
         }
         val showProviderOptions: (String) -> Unit = { provider ->
             googleRecording.visibility =

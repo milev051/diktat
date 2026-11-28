@@ -21,6 +21,8 @@ MODEL = "stt-rt-v6"
 KEY_FILE = Path.home() / ".config" / "diktat" / "soniox_api_key"
 # Posle kraja zvuka server obično završi za manje od sekunde.
 KRAJ_ROK = 15.0
+# Najkraci dozvoljen rok za kraj segmenta posle govora (Soniox: 500-3000).
+MAX_ENDPOINT_DELAY_MS = 500
 
 
 class SonioxError(Exception):
@@ -54,6 +56,10 @@ def setup(cfg, api_key) -> dict:
         "num_channels": 1,
         "language_hints": ["sr"],
         "enable_language_identification": False,
+        # Na pauzi server odmah proglasi sve konacnim (token <end>), umesto da
+        # tekst ceka sledece reci. Opseg 500-3000 ms, podrazumevano 2000 (1.95).
+        "enable_endpoint_detection": True,
+        "max_endpoint_delay_ms": MAX_ENDPOINT_DELAY_MS,
     }
 
 
@@ -64,30 +70,13 @@ def _tekst(tokeni) -> str:
 
 
 def recognize_live_stream(komadi, cfg, timeout=20, on_update=None,
-                          _ws_factory=WebSocket, on_final=None) -> str:
+                          _ws_factory=WebSocket) -> str:
     """Šalji komade dok stižu; vrati ceo prepis kad server završi.
-
-    `on_final` (direktan upis u polje) dobija samo konačne, cele reči: tokeni
-    su delovi reči, pa se šalje do poslednjeg razmaka, a rep čeka sledeći.
     """
     api_key = key(cfg)
     konacni = []
-    stanje = {"privremeni": [], "error": None, "kraj": False, "predato": 0}
+    stanje = {"privremeni": [], "error": None, "kraj": False}
 
-    def predaj_konacne():
-        if on_final is None:
-            return
-        tekst = _tekst(konacni)
-        granica = max(tekst.rfind(" "), tekst.rfind("\n"))
-        if granica <= stanje["predato"]:
-            return
-        deo = tekst[stanje["predato"]:granica].strip()
-        stanje["predato"] = granica
-        if deo:
-            try:
-                on_final(deo)
-            except Exception:
-                pass
     poslato = threading.Event()
 
     def prikazi():
@@ -131,7 +120,6 @@ def recognize_live_stream(komadi, cfg, timeout=20, on_update=None,
                         konacni.extend(t for t in tokeni if t.get("is_final"))
                         stanje["privremeni"] = [t for t in tokeni if not t.get("is_final")]
                         if tokeni:
-                            predaj_konacne()
                             prikazi()
                         if poruka.get("finished"):
                             stanje["kraj"] = True

@@ -39,12 +39,8 @@ DEFAULTS = {
     # trosi samo vreme nego i podatke, sve dok neko ne primeti. Zato je granica
     # kratka i ne stoji na ekranu, kao ni ostala polja koja se nameste jednom.
     "gemini_live_max_seconds": 600,    # sigurnosna granica jednog Gemini diktata
-    "gemini_live_insert": False,       # stari kljuc; zamenio ga je direct_insert
-    # Prekidac „Insert while speaking" (od 1.93): konacni delovi prepisa idu
-    # u polje dok se govori (Gemini Live i Soniox), umesto tek na Stop.
-    "direct_insert": False,
-    # Okvir sa prepisom dok govoriš. Direktan upis stiže tek kad Gemini potvrdi
-    # celinu, pa bez ovoga između dve potvrde nema znaka da aplikacija čuje.
+    "gemini_live_insert": False,       # stari kljuc, uvek iskljucen (politika)
+    # Okvir sa prepisom dok govoriš; tekst ide u polje tek na Stop.
     "live_preview": True,
     "live_diagnostics": False,     # samo vremena/stanje, bez zvuka, teksta i ključa
     "recorded_seconds": 0.0,       # ukupno vreme uhvaćenog zvuka na ovom računaru
@@ -174,6 +170,8 @@ def _migrate(cfg: dict, saved=None) -> dict:
     if "save_clipboard" not in saved and cfg.get("insert_method") == "clipboard_only":
         cfg["insert_method"] = "auto"
     cfg.pop("gemini_live_preview", None)
+    # „Insert while speaking" (1.93-1.94) je uklonjen u 1.95.
+    cfg.pop("direct_insert", None)
     cfg.pop("language_codes", None)
     cfg["language"] = JEZIK
     for staro, novo in (

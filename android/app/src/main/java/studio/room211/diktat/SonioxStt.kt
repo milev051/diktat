@@ -20,6 +20,8 @@ object SonioxStt {
     const val WS_ENDPOINT = "wss://stt-rt.soniox.com/transcribe-websocket"
     const val MODEL = "stt-rt-v6"
     private const val KRAJ_ROK_MS = 15_000L
+    /** Soniox dozvoljava 500-3000 ms, podrazumevano 2000. */
+    const val MAX_ENDPOINT_DELAY_MS = 500
 
     fun enabled(cfg: Config): Boolean = cfg.transcriptionProvider == "soniox"
 
@@ -30,6 +32,9 @@ object SonioxStt {
         .put("sample_rate", rate)
         .put("num_channels", 1)
         .put("language_hints", JSONArray().put("sr"))
+        // Na pauzi server odmah proglasi sve konacnim (token <end>); isto kao Mac (1.95).
+        .put("enable_endpoint_detection", true)
+        .put("max_endpoint_delay_ms", MAX_ENDPOINT_DELAY_MS)
 
     /** Tekst tokena bez kontrolnih (<end>, <fin>). */
     fun tekst(tokeni: List<JSONObject>): String =
@@ -39,11 +44,8 @@ object SonioxStt {
         cfg: Config,
         onUpdate: ((String) -> Unit)? = null,
         veza: AtomicReference<WSock?>? = null,
-        onFinal: ((String) -> Unit)? = null,
         komadi: () -> ByteArray?,
     ): String {
-        // Direktan upis: samo konacne, cele reci (tokeni su delovi reci).
-        val predaj = CeleReci(onFinal)
         val key = cfg.sonioxApiKey.trim()
         if (key.isEmpty()) throw SonioxException("Soniox API ključ nije podešen", retryable = false)
         val konacni = mutableListOf<JSONObject>()
@@ -84,7 +86,6 @@ object SonioxStt {
                                     konacni += tokeni.filter { it.optBoolean("is_final") }
                                     privremeni = tokeni.filterNot { it.optBoolean("is_final") }
                                 }
-                                predaj.posalji(synchronized(konacni) { tekst(konacni) })
                                 val prikaz = synchronized(konacni) { tekst(konacni) + tekst(privremeni) }
                                 if (onUpdate != null) runCatching { onUpdate(prikaz.trim()) }
                             }
@@ -126,22 +127,5 @@ object SonioxStt {
         return recognizeStream(cfg) {
             if (i >= pcm.size) null else pcm.copyOfRange(i, minOf(pcm.size, i + korak)).also { i += korak }
         }
-    }
-}
-
-/**
- * Od rastuceg konacnog teksta salje samo nove CELE reci, do poslednjeg
- * razmaka; nedovrsena rec ceka sledeci token. Isto kao Mac `predaj_konacne`.
- */
-class CeleReci(private val onFinal: ((String) -> Unit)?) {
-    private var predato = 0
-
-    fun posalji(tekst: String) {
-        val f = onFinal ?: return
-        val granica = maxOf(tekst.lastIndexOf(' '), tekst.lastIndexOf('\n'))
-        if (granica <= predato) return
-        val deo = tekst.substring(predato, granica).trim()
-        predato = granica
-        if (deo.isNotEmpty()) runCatching { f(deo) }
     }
 }

@@ -393,8 +393,6 @@ class SettingsWindow:
         self._checkbox(page, "Abbreviations", "abbreviations", True)
         # Negacija kao ostali prekidaci (od 1.92): ukljuceno = bez interpunkcije.
         self._checkbox(page, "Remove punctuation", "strip_punctuation", True)
-        # Konacni delovi prepisa idu u polje dok se govori (od 1.93).
-        self._checkbox(page, "Insert while speaking", "direct_insert", False)
         self._checkbox(page, "Start at login", "start_at_login", True)
         self._popup(page, "Microphone", "input_device",
                     [MIKROFON_PODRAZUMEVANI, *audio.input_devices()],
