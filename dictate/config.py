@@ -39,7 +39,10 @@ DEFAULTS = {
     # trosi samo vreme nego i podatke, sve dok neko ne primeti. Zato je granica
     # kratka i ne stoji na ekranu, kao ni ostala polja koja se nameste jednom.
     "gemini_live_max_seconds": 600,    # sigurnosna granica jednog Gemini diktata
-    "gemini_live_insert": False,       # potvrđene celine odmah u aktivno polje na Mac-u
+    "gemini_live_insert": False,       # stari kljuc; zamenio ga je direct_insert
+    # Prekidac „Insert while speaking" (od 1.93): konacni delovi prepisa idu
+    # u polje dok se govori (Gemini Live i Soniox), umesto tek na Stop.
+    "direct_insert": False,
     # Okvir sa prepisom dok govoriš. Direktan upis stiže tek kad Gemini potvrdi
     # celinu, pa bez ovoga između dve potvrde nema znaka da aplikacija čuje.
     "live_preview": True,
@@ -150,8 +153,8 @@ def desktop_policy(cfg):
             or cfg.get("transcription_provider") not in ("google", "gemini_live", "soniox")):
         cfg["transcription_provider"] = "gemini_live"
     cfg.update(update_check=True, hotkey_section=True, hotkey_grave=False, samo_zarezi=False,
-               compact_desktop_v1=True, mode="toggle", continuous=True, continuous_max_seconds=600,
-               gemini_live_max_seconds=600, gemini_live_insert=False,
+               compact_desktop_v1=True, mode="toggle", continuous=True, continuous_max_seconds=3600,
+               gemini_live_max_seconds=3600, gemini_live_insert=False,
                live_preview=True,
                live_diagnostics=False, utisaj_zvuk=False, pauziraj_plejer=False,
                save_clipboard=False, rezervni_snimak=False, debug=False, show_overlay=False,

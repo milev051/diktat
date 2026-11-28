@@ -27,7 +27,8 @@ object Granica {
     ): Int = when {
         // Granica za Live vazi bez obzira na „dugo snimanje": ona ne stiti od
         // predugackog ZAHTEVA nego od zaboravljenog mikrofona koji trosi podatke.
-        provider == "gemini_live" || provider == "soniox" -> geminiLive
+        provider == "gemini_live" -> minOf(geminiLive, MobilePolicy.GEMINI_SESIJA)
+        provider == "soniox" -> geminiLive
         !dugoSnimanje -> kratko
         provider == "openai" -> openAi
         else -> neprekidno

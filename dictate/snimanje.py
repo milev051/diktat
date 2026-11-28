@@ -17,6 +17,11 @@ from .pomoc import _short_error
 STOP_ROK = 3.0
 
 
+# Granica jedne Gemini Live sesije sa samo zvukom (dokumentovano 15 min),
+# sa malo rezerve. Soniox i Google idu do sat vremena (od 1.93).
+GEMINI_SESIJA = 14 * 60
+
+
 class Snimanje:
     """Deo DictateApp-a; stanje drzi DictateApp.__init__."""
 
@@ -118,8 +123,8 @@ class Snimanje:
             self._live_waiting = False
             self._live_last_update_at = time.monotonic()
             recorder.live_insert = (
-                geministt.enabled(self.cfg)
-                and bool(self.cfg.get("gemini_live_insert", False))
+                (geministt.enabled(self.cfg) or sonioxstt.enabled(self.cfg))
+                and bool(self.cfg.get("direct_insert", False))
                 and self.cfg.get("insert_method", "auto") != "clipboard_only"
                 and not self._deferred()
             )
@@ -249,6 +254,10 @@ class Snimanje:
                 limit = int(self.cfg.get("gemini_live_max_seconds", 120))
             except (TypeError, ValueError):
                 limit = 120
+            if geministt.enabled(self.cfg):
+                # Gemini Live zatvara sesiju samo sa zvukom posle ~15 min;
+                # bez nastavka sesije tekst posle toga ne bi stigao.
+                limit = min(limit, GEMINI_SESIJA)
             return float(min(3600, max(30, limit)))
         if self.cfg.get("transcription_provider", "google") == "openai":
             if self._openai_long_recording():

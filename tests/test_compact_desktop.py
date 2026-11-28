@@ -35,12 +35,13 @@ class CompactDesktop(unittest.TestCase):
         self.assertNotIn('groq_api_key', cfg)
         self.assertNotIn('openai_api_key', cfg)
 
-    def test_both_services_stop_at_ten_minutes(self):
-        for provider in ('google', 'gemini_live'):
+    def test_limit_jedan_sat_gemini_14_minuta(self):
+        # Od 1.93: sat vremena; Gemini Live sesija ima granicu ~15 min.
+        for provider, granica in (('google', 3600), ('soniox', 3600), ('gemini_live', 840)):
             app = DictateApp.__new__(DictateApp)
             app.cfg = self.load(dict(compact_desktop_v1=True,
                                      transcription_provider=provider))
-            self.assertEqual(app._limit_seconds(), 600)
+            self.assertEqual(app._limit_seconds(), granica, provider)
             # Oba servisa prikazuju prepis u okviru i lepe ga tek na Stop.
             self.assertTrue(app.cfg['live_preview'])
 
@@ -101,13 +102,14 @@ class SettingsLayout(unittest.TestCase):
                     'transcription_provider', 'polish_api_key',
                     'lowercase', 'ascii_diacritics',
                     'abbreviations', 'strip_punctuation', 'start_at_login',
+                    'direct_insert', 'soniox_api_key',
                 })
                 self.assertEqual(ui.api_key_row.isHidden(), provider == 'google')
                 self.assertEqual(ui.mouse_button.title(), 'Record mouse button')
-                first_rows = [row.view for row in ui.pages[0].rows[:5]]
+                first_rows = [row.view for row in ui.pages[0].rows[:6]]
                 self.assertEqual([str(view.identifier()) for view in first_rows],
                                  ['lowercase', 'ascii_diacritics',
-                                  'abbreviations', 'strip_punctuation', 'start_at_login'])
+                                  'abbreviations', 'strip_punctuation', 'direct_insert', 'start_at_login'])
                 self.assertFalse(ui.history_scroll.hasVerticalScroller())
                 first = ui.history_buttons[0].frame()
                 self.assertEqual(first.origin.x, settings_window.HISTORY_PADDING)

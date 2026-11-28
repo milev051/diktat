@@ -1,4 +1,6 @@
 # Stanje
+_2026-11-28_
+- 1.93: Mac ikonica ključa gore desno (Gemini/Soniox ključ); „Insert while speaking” na Macu i telefonu (samo konačni delovi); limit 1 h (Gemini 14 min zbog granice sesije). Objavljeno https://github.com/milev051/diktat/releases/tag/v1.93; Mac instaliran. Otvoreno: upis Soniox ključa preko ikonice, živa provera direktnog upisa, nastavak Gemini sesije posle 15 min.
 _2026-11-27_
 - 1.92: „Remove punctuation” (negacija, podrazumevano uključen) na Macu i telefonu; Mac: drži prekidač 0,5 s = meni; telefon: dugi pritisak na pločicu Diktata = meni. Objavljeno https://github.com/milev051/diktat/releases/tag/v1.92; Mac instaliran. Otvoreno: provera dugog pritiska uživo.
 - 1.91: telefon teget kao Mac; žuto samo kad izgovoren zvuk čeka prepis (ne u tišini); prekidač „Punctuation” na Macu i telefonu (podrazumevano isključen). Objavljeno https://github.com/milev051/diktat/releases/tag/v1.91 sa APK-om; Mac instaliran. Otvoreno: provera žutog i prekidača uživo na telefonu.

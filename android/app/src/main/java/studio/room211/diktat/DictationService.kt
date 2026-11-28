@@ -334,14 +334,9 @@ class DictationService : Service() {
                 }
                 synchronized(liveParts) { liveParts.add(raw to result) }
             } else null
-            val onInterim: ((String) -> Unit)? = if (liveWriter != null) { raw ->
-                if (raw.isNotBlank()) liveWriter.execute {
-                    if (!liveFailed.get() && !sesijaZavrsena.get()) {
-                        val temporary = GeminiStt.postProcess(raw, cfg).trim()
-                        InsertService.previewLive(temporary)
-                    }
-                }
-            } else null
+            // Privremeni rep se ne kuca u polje (od 1.93): menja se, pa bi
+            // pravio dupli ili pokvaren tekst. U polje idu samo konacni delovi.
+            val onInterim: ((String) -> Unit)? = null
             val izvor: () -> ByteArray? = {
                 val chunk = rec.nextChunk()
                 when {
@@ -369,7 +364,8 @@ class DictationService : Service() {
                 }
             }
             val sirov = if (SonioxStt.enabled(cfg)) {
-                SonioxStt.recognizeStream(cfg, onUpdate = onUpdate, veza = liveVeza, komadi = izvor)
+                SonioxStt.recognizeStream(cfg, onUpdate = onUpdate, onFinal = onFinal,
+                    veza = liveVeza, komadi = izvor)
             } else GeminiStt.recognizeStream(
                 cfg, onUpdate = onUpdate, onFinal = onFinal, onInterim = onInterim,
                 veza = liveVeza, komadi = izvor,

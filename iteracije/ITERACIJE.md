@@ -20,3 +20,10 @@
 - **Urađeno:** „Remove punctuation” (zamenjuje „Punctuation” iz 1.91); Mac: drži 0,5 s = meni; telefon: dugi pritisak na pločicu = meni. Restart nije dodat.
 - **Dokaz:** tests/test_hotkey.py (DugiPritisak), test_compact_desktop.py. Snimak nije napravljen: prozor podešavanja se van ekrana ne iscrtava, telefon nije na adb-u.
 - **Status:** zadržano.
+
+## 2026-11-28 21:20 · ključ u meniju, direktan upis, limit
+- **Citat korisnika:** „Nisam siguran samo gde se na ... aplikaciji za kompjuter unosi ključ za Soniox. Pošto nemamo input polje.” · „Ili da kada otvorim diktat da se gore desno pojavi ikonica da kada kliknem na nju da se pojavi to.” · „dodaj opcije i za komp i za telefon, da mogu da uključim da se ovo što se snima direktno upisuje u polje za unos. … Zapravo, stavi ga ipak na sat vremena.”
+- **Razlog:** na Macu nije bilo polja za Soniox ključ; korisnik hoće tekst u polju dok govori; duži diktati.
+- **Urađeno:** ikonica ključa (Mac), „Insert while speaking” (oba), limit 1 h (Gemini 14 min). Dugo držanje bočnog tastera nije moguće.
+- **Dokaz:** tests/test_soniox.py (DirektanUpis), test_compact_desktop.py, MobilePolicyTest.kt. Snimak nije napravljen: prozor se van ekrana ne iscrtava, telefon nije na adb-u.
+- **Status:** zadržano; otvoreno: nastavak Gemini sesije posle 15 min.

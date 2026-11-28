@@ -482,7 +482,7 @@ class GranicaTrajanja(unittest.TestCase):
         )
 
     def test_vrednost_se_drzi_u_granicama(self):
-        for uneto, ocekivano in ((5, 30.0), (99999, 3600.0), (300, 300.0)):
+        for uneto, ocekivano in ((5, 30.0), (99999, 840.0), (300, 300.0)):
             self.assertEqual(
                 self.limit(transcription_provider="gemini_live",
                            gemini_live_max_seconds=uneto), ocekivano, uneto

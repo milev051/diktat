@@ -55,10 +55,9 @@ class GeminiTok:
                 (lambda raw: self._live_part(recorder, raw))
                 if getattr(recorder, "live_insert", False) else None
             ),
-            on_interim=(
-                (lambda raw: self._live_interim(recorder, raw))
-                if getattr(recorder, "live_insert", False) else None
-            ),
+            # Privremeni rep se ne kuca u polje (od 1.93): menja se, pa bi
+            # pravio dupli ili pokvaren tekst. U polje idu samo konacni delovi.
+            on_interim=None,
             on_diagnostic=trace.mark if trace is not None else None,
             )
         except Exception as exc:
@@ -86,7 +85,9 @@ class GeminiTok:
         komadi = self._tracked(recorder)
         prikaz = lambda tekst: self._live_preview(recorder, tekst)
         sirovo = sonioxstt.recognize_live_stream(
-            komadi, self.cfg, timeout=LIVE_MREZNI_ROK, on_update=prikaz)
+            komadi, self.cfg, timeout=LIVE_MREZNI_ROK, on_update=prikaz,
+            on_final=((lambda raw: self._live_part(recorder, raw))
+                      if getattr(recorder, "live_insert", False) else None))
         if recorder.cancelled:
             return ""
         self._settle_phase()
@@ -115,7 +116,13 @@ class GeminiTok:
         if recorder.cancelled:
             return
         text = geministt.post_process(raw, self.cfg).strip()
-        if text:
+        if not text:
+            return
+        with recorder._release_lock:
+            # Posle Stop-a je ostatak vec upisan iz okvira; kasni konacni
+            # deo bi isti tekst upisao jos jednom.
+            if getattr(recorder, "prikaz_u_polju", ""):
+                return
             recorder.potvrdjeni_prepis = (
                 (getattr(recorder, "potvrdjeni_prepis", "") + " " + text).strip()
             )

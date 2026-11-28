@@ -11,11 +11,20 @@ class MobilePolicyTest {
         assertEquals("soniox", MobilePolicy.provider("soniox"))
         assertEquals(setOf("google", "gemini_live", "soniox"), MobilePolicy.providers)
     }
-    @Test fun `both supported providers get ten minutes in the recording service`() {
+    @Test fun `snimanje do sat vremena, Gemini do granice sesije`() {
         for (provider in MobilePolicy.providers) {
-            assertEquals(600, Granica.sekundi(provider, true, MobilePolicy.MAX_SECONDS,
+            val ocekivano = if (provider == "gemini_live") 840 else 3600
+            assertEquals(provider, ocekivano, Granica.sekundi(provider, true, MobilePolicy.MAX_SECONDS,
                 3600, MobilePolicy.MAX_SECONDS, 30))
         }
+    }
+    @Test fun `soniox u polje salje samo cele konacne reci`() {
+        val delovi = mutableListOf<String>()
+        val c = CeleReci { delovi += it }
+        c.posalji("Do")
+        c.posalji("Dobar dan svi")
+        c.posalji("Dobar dan svima ")
+        assertEquals(listOf("Dobar dan", "svima"), delovi)
     }
     @Test fun `soniox tokens drop control markers`() {
         val tokeni = listOf("Dobar", " dan", "<end>").map { org.json.JSONObject().put("text", it) }

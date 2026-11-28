@@ -5,7 +5,7 @@ import time
 import AppKit
 from Foundation import NSAttributedString, NSMakeRect, NSMakeSize
 
-from . import audio, config, hotkey
+from . import audio, config, hotkey, sonioxstt
 from .upis import VELICINA_ISTORIJE
 
 
@@ -258,6 +258,10 @@ class SettingsWindow:
         self._history_len = 0
         self._accessibility_ok = True
         self._mikrofon_ok = True
+        # Polje za API kljuc se otkriva ikonicom gore desno (od 1.93).
+        self._kljuc_otvoren = False
+        self.key_button = None
+        self.soniox_key_row = None
 
     # ------------------------------------------------------------ gradnja
 
@@ -383,11 +387,14 @@ class SettingsWindow:
 
     def _kolona_podesavanja(self) -> _Page:
         page = _Page()
-        self._checkbox(page, "Lowercase", "lowercase", True)
+        self._checkbox(page, "Lowercase", "lowercase", True, width=COLUMN - 28)
+        self._key_icon(page)
         self._checkbox(page, "Remove diacritics", "ascii_diacritics", False)
         self._checkbox(page, "Abbreviations", "abbreviations", True)
         # Negacija kao ostali prekidaci (od 1.92): ukljuceno = bez interpunkcije.
         self._checkbox(page, "Remove punctuation", "strip_punctuation", True)
+        # Konacni delovi prepisa idu u polje dok se govori (od 1.93).
+        self._checkbox(page, "Insert while speaking", "direct_insert", False)
         self._checkbox(page, "Start at login", "start_at_login", True)
         self._popup(page, "Microphone", "input_device",
                     [MIKROFON_PODRAZUMEVANI, *audio.input_devices()],
@@ -395,8 +402,8 @@ class SettingsWindow:
         self.microphone_popup = self.controls["input_device"]
         self._popup(page, "Service", "transcription_provider", list(PROVIDER_TITLES.values()),
                     PROVIDER_TITLES.get(self._provider(), PROVIDER_TITLES["gemini_live"]))
-        live = self._samo_za("gemini_live")
-        self._gemini_key_field(page, live)
+        self._gemini_key_field(page, lambda: self._kljuc_vidljiv("gemini_live"))
+        self._soniox_key_field(page, lambda: self._kljuc_vidljiv("soniox"))
 
         self._button(page, "Open Accessibility settings", "accessibility",
                      vidljivo=lambda: not self._accessibility_ok, sakrij=True)
@@ -488,7 +495,66 @@ class SettingsWindow:
         return page.place_left(item, 30, sirina, gap=4.0, vidljivo=vidljivo,
                                sakrij=sakrij)
 
-    def _checkbox(self, page, title, key, default=None, inset=0.0, vidljivo=None):
+    def _kljuc_vidljiv(self, servis) -> bool:
+        """Polje kljuca: samo uz svoj servis, kad ga ikonica otvori ili kljuca nema."""
+        if self._provider() != servis:
+            return False
+        return self._kljuc_otvoren or not self._ima_kljuc(servis)
+
+    def _ima_kljuc(self, servis) -> bool:
+        if servis == "soniox":
+            try:
+                return bool(sonioxstt.key(self.app.cfg))
+            except sonioxstt.SonioxError:
+                return False
+        return bool(str(self.app.cfg.get("polish_api_key", "")).strip())
+
+    def _key_icon(self, page):
+        """Ikonica kljuca u gornjem desnom uglu; klik otkriva ili skriva polje."""
+        item = AppKit.NSButton.alloc().initWithFrame_(NSMakeRect(COLUMN - 24, -1, 24, 22))
+        item.setBordered_(False)
+        slika = None
+        if hasattr(AppKit.NSImage, "imageWithSystemSymbolName_accessibilityDescription_"):
+            slika = AppKit.NSImage.imageWithSystemSymbolName_accessibilityDescription_(
+                "key", "API key")
+        if slika is not None:
+            item.setImage_(slika)
+            item.setTitle_("")
+        else:
+            item.setTitle_("🔑")
+        item.setToolTip_("API key")
+        item.setAccessibilityLabel_("API key")
+        item.setTarget_(self.app)
+        item.setAction_("settingsButton:")
+        item.setIdentifier_("toggle_api_key")
+        page.column.addSubview_(item)
+        self.key_button = item
+
+    def toggle_key(self):
+        self._kljuc_otvoren = not self._kljuc_otvoren
+        self.refresh()
+        polje = self.controls.get(
+            "soniox_api_key" if self._provider() == "soniox" else "polish_api_key")
+        if self._kljuc_otvoren and polje is not None and not polje.isHidden() \
+                and self.window is not None:
+            self.window.makeFirstResponder_(polje)
+
+    def _soniox_key_field(self, page, visible):
+        field = AppKit.NSSecureTextField.alloc().initWithFrame_(NSMakeRect(0, 0, COLUMN, 24))
+        try:
+            field.setStringValue_(sonioxstt.key(self.app.cfg))
+        except sonioxstt.SonioxError:
+            field.setStringValue_("")
+        field.setPlaceholderString_("Soniox API key")
+        field.setAccessibilityLabel_("Soniox API key")
+        field.setIdentifier_("soniox_api_key")
+        field.setDelegate_(self.app)
+        self.controls["soniox_api_key"] = field
+        page.place(field, 24, vidljivo=visible, sakrij=True)
+        self.soniox_key_row = field
+
+    def _checkbox(self, page, title, key, default=None, inset=0.0, vidljivo=None,
+                  width=None):
         item = AppKit.NSButton.alloc().initWithFrame_(NSMakeRect(0, 0, 100, 20))
         item.setButtonType_(AppKit.NSSwitchButton)
         item.setTitle_(title)
@@ -503,7 +569,11 @@ class SettingsWindow:
             AppKit.NSControlStateValueOn if ukljuceno
             else AppKit.NSControlStateValueOff
         )
-        control = page.place(item, 20, gap=4.0, inset=inset, vidljivo=vidljivo)
+        if width is not None:
+            control = page.place_left(item, 20, width, gap=4.0, inset=inset,
+                                      vidljivo=vidljivo)
+        else:
+            control = page.place(item, 20, gap=4.0, inset=inset, vidljivo=vidljivo)
         self.controls[key] = control
         return control
 

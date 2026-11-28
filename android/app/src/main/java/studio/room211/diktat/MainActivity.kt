@@ -110,6 +110,10 @@ class MainActivity : AppCompatActivity() {
             cfg.stripPunctuation = it
             cfg.samoZarezi = false
         })
+        // Konacni delovi prepisa idu u polje dok se govori (od 1.93, kao Mac).
+        root.addView(switch(this, "Insert while speaking", cfg.geminiLiveInsert) {
+            cfg.geminiLiveInsert = it
+        })
         root.addView(compactProvider())
         root.addView(compactKey())
         root.addView(compactSonioxKey())

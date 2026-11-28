@@ -13,6 +13,24 @@ import AppKit
 from . import apitest, autostart, config, dijagnostika, hotkey, insert, rezerva, settings_window
 
 
+def sacuvaj_soniox_kljuc(vrednost: str, putanja=None):
+    """Upisi Soniox kljuc u fajl samo za korisnika (600); prazno ga brise."""
+    import os
+    from . import sonioxstt
+    putanja = putanja or sonioxstt.KEY_FILE
+    if not vrednost:
+        try:
+            putanja.unlink()
+        except FileNotFoundError:
+            pass
+        return
+    putanja.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(putanja, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(vrednost + "\n")
+    os.chmod(putanja, 0o600)
+
+
 class ProzorAkcije:
     """Deo DictateApp-a; stanje drzi DictateApp.__init__."""
 
@@ -118,7 +136,13 @@ class ProzorAkcije:
     def controlTextDidEndEditing_(self, notification):
         field = notification.object()
         key = str(field.identifier() or "")
-        if key:
+        if key == "soniox_api_key":
+            # Kljuc ide u ~/.config/diktat/soniox_api_key (600), odakle ga
+            # sonioxstt cita; u config.json ne ostaje.
+            sacuvaj_soniox_kljuc(field.stringValue().strip())
+            self.cfg.pop("soniox_api_key", None)
+            config.save(self.cfg)
+        elif key:
             self.cfg[key] = field.stringValue().strip()
             config.save(self.cfg)
             if key == "polish_api_key":
@@ -179,6 +203,9 @@ class ProzorAkcije:
             self.mis_status = ""
             self.listener.iskljuci_dugme()
             self._mis_dirty = True
+        elif action == "toggle_api_key":
+            if self._settings_window_ui is not None:
+                self._settings_window_ui.toggle_key()
         elif action == "check_api":
             self._check_api_keys(sender)
         elif action == "open_live_log":

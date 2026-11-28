@@ -64,11 +64,30 @@ def _tekst(tokeni) -> str:
 
 
 def recognize_live_stream(komadi, cfg, timeout=20, on_update=None,
-                          _ws_factory=WebSocket) -> str:
-    """Šalji komade dok stižu; vrati ceo prepis kad server završi."""
+                          _ws_factory=WebSocket, on_final=None) -> str:
+    """Šalji komade dok stižu; vrati ceo prepis kad server završi.
+
+    `on_final` (direktan upis u polje) dobija samo konačne, cele reči: tokeni
+    su delovi reči, pa se šalje do poslednjeg razmaka, a rep čeka sledeći.
+    """
     api_key = key(cfg)
     konacni = []
-    stanje = {"privremeni": [], "error": None, "kraj": False}
+    stanje = {"privremeni": [], "error": None, "kraj": False, "predato": 0}
+
+    def predaj_konacne():
+        if on_final is None:
+            return
+        tekst = _tekst(konacni)
+        granica = max(tekst.rfind(" "), tekst.rfind("\n"))
+        if granica <= stanje["predato"]:
+            return
+        deo = tekst[stanje["predato"]:granica].strip()
+        stanje["predato"] = granica
+        if deo:
+            try:
+                on_final(deo)
+            except Exception:
+                pass
     poslato = threading.Event()
 
     def prikazi():
@@ -112,6 +131,7 @@ def recognize_live_stream(komadi, cfg, timeout=20, on_update=None,
                         konacni.extend(t for t in tokeni if t.get("is_final"))
                         stanje["privremeni"] = [t for t in tokeni if not t.get("is_final")]
                         if tokeni:
+                            predaj_konacne()
                             prikazi()
                         if poruka.get("finished"):
                             stanje["kraj"] = True

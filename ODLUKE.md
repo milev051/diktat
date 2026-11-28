@@ -143,3 +143,10 @@
 - Odluka: Soniox `stt-rt-v6` je treći izbor servisa na Macu i Androidu, uz Google i Gemini Live; Mac je prebačen na Soniox. Ključ je u posebnom Soniox projektu „Diktat” da se potrošnja vidi odvojeno od nmb3. Mac čita ključ iz `soniox_api_key` u config.json ili iz `~/.config/diktat/soniox_api_key`; telefon iz polja u aplikaciji.
 - Razlog: korisnik: „da kreira api kljuc za soniox … da koristim to umesto googlea”.
 - Izvor: čet Newsmax Balkan, podčet 1fb43a81-812a-48b4-abcb-9239c8bde191, 2026-11-24.
+
+## 2026-11-28, ključ u meniju, direktan upis, sat vremena
+- Mac: ikonica ključa gore desno otkriva polje ključa izabranog servisa; Soniox ključ se čuva u `~/.config/diktat/soniox_api_key` (600), ne u config.json.
+- „Insert while speaking” (Mac i telefon, podrazumevano isključen): u polje idu samo konačni delovi, nikad privremeni rep.
+- Limit 1 h za Google i Soniox; Gemini Live 14 min dok se ne uradi nastavak sesije.
+- Dugo držanje bočnog tastera na telefonu odbačeno: sistem ne javlja aplikaciji trajanje pritiska. Uklanjanje „uh” i restart aplikacije odbačeni na zahtev korisnika.
+- Izvor: čet 76f7391f-d37d-4eed-af09-f0f875a9559e, korisnik 2026-11-27T06:56Z i 2026-11-28T20:08Z.
