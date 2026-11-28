@@ -17,9 +17,9 @@ from .pomoc import _short_error
 STOP_ROK = 3.0
 
 
-# Granica jedne Gemini Live sesije sa samo zvukom (dokumentovano 15 min),
-# sa malo rezerve. Soniox i Google idu do sat vremena (od 1.93).
-GEMINI_SESIJA = 14 * 60
+# Granica jednog Gemini Live snimanja: 10 min (odluka 1.94, bez nastavka sesije),
+# Soniox i Google idu do sat vremena (od 1.93).
+GEMINI_SESIJA = 10 * 60
 
 
 class Snimanje:
@@ -255,8 +255,7 @@ class Snimanje:
             except (TypeError, ValueError):
                 limit = 120
             if geministt.enabled(self.cfg):
-                # Gemini Live zatvara sesiju samo sa zvukom posle ~15 min;
-                # bez nastavka sesije tekst posle toga ne bi stigao.
+                # Gemini Live snima najvise 10 min (odluka 1.94).
                 limit = min(limit, GEMINI_SESIJA)
             return float(min(3600, max(30, limit)))
         if self.cfg.get("transcription_provider", "google") == "openai":

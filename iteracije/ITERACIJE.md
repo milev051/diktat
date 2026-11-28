@@ -27,3 +27,10 @@
 - **Urađeno:** ikonica ključa (Mac), „Insert while speaking” (oba), limit 1 h (Gemini 14 min). Dugo držanje bočnog tastera nije moguće.
 - **Dokaz:** tests/test_soniox.py (DirektanUpis), test_compact_desktop.py, MobilePolicyTest.kt. Snimak nije napravljen: prozor se van ekrana ne iscrtava, telefon nije na adb-u.
 - **Status:** zadržano; otvoreno: nastavak Gemini sesije posle 15 min.
+
+## 2026-11-28 21:30 · Gemini limit 10 min, analiza kašnjenja Sonioxa
+- **Citat korisnika:** „Zašto uživo prepis toliko kasni? Zašto se ne upisuje direktno? Da li zato što Soniox čeka, ono, kao da upotpuni rečenicu pa onda da formatira? I da li to može da radi unutar input polja? Ili misliš da će sve da se briše pa da se piše ponovo? Neka Gemini live snima maksimum do 10 minuta i dalje.”
+- **Razlog:** korisnik odlučio da Gemini ne ide preko 10 min, bez nastavka sesije; kašnjenje upisa treba objasniti.
+- **Urađeno:** Gemini Live 10 min (Mac i telefon). Soniox ponašanje nije menjano, samo analiza i predlog (endpoint detection, 500 ms).
+- **Dokaz:** tests/test_compact_desktop.py, tests/test_pipeline.py, MobilePolicyTest.kt. Snimak nije potreban: nema vidljive izmene interfejsa.
+- **Status:** zadržano (zamenjuje 14 min iz 1.93); otvoreno: brži Soniox upis.

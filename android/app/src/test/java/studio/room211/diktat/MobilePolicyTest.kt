@@ -13,7 +13,7 @@ class MobilePolicyTest {
     }
     @Test fun `snimanje do sat vremena, Gemini do granice sesije`() {
         for (provider in MobilePolicy.providers) {
-            val ocekivano = if (provider == "gemini_live") 840 else 3600
+            val ocekivano = if (provider == "gemini_live") 600 else 3600
             assertEquals(provider, ocekivano, Granica.sekundi(provider, true, MobilePolicy.MAX_SECONDS,
                 3600, MobilePolicy.MAX_SECONDS, 30))
         }

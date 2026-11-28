@@ -150,3 +150,7 @@
 - Limit 1 h za Google i Soniox; Gemini Live 14 min dok se ne uradi nastavak sesije.
 - Dugo držanje bočnog tastera na telefonu odbačeno: sistem ne javlja aplikaciji trajanje pritiska. Uklanjanje „uh” i restart aplikacije odbačeni na zahtev korisnika.
 - Izvor: čet 76f7391f-d37d-4eed-af09-f0f875a9559e, korisnik 2026-11-27T06:56Z i 2026-11-28T20:08Z.
+
+## 2026-11-28, Gemini Live 10 min, bez nastavka sesije
+- Gemini Live snima najviše 10 min (600 s) na Macu i telefonu; zamenjuje granicu od 14 min iz 1.93. Nastavak Gemini sesije se ne radi. Google i Soniox ostaju 1 h.
+- Izvor: čet 76f7391f-d37d-4eed-af09-f0f875a9559e, korisnik 2026-11-28T20:21Z („Neka Gemini live snima maksimum do 10 minuta i dalje”).

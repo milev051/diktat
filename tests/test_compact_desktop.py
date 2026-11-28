@@ -37,7 +37,7 @@ class CompactDesktop(unittest.TestCase):
 
     def test_limit_jedan_sat_gemini_14_minuta(self):
         # Od 1.93: sat vremena; Gemini Live sesija ima granicu ~15 min.
-        for provider, granica in (('google', 3600), ('soniox', 3600), ('gemini_live', 840)):
+        for provider, granica in (('google', 3600), ('soniox', 3600), ('gemini_live', 600)):
             app = DictateApp.__new__(DictateApp)
             app.cfg = self.load(dict(compact_desktop_v1=True,
                                      transcription_provider=provider))
