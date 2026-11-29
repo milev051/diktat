@@ -175,6 +175,19 @@ object TextPolish {
      * Radi se tek pri upisu i u istoriji, ne u pravilima: pravila i AI obrada
      * rade red po red i skupljaju razmake, pa bi prelom izgubili.
      */
+    /**
+     * Upis uvek zavrsava tacno jednim razmakom (od 1.97), da se sledeci diktat
+     * ne slepi. Posle preloma reda razmak ne ide. Isto kao Mac `_finish`.
+     */
+    fun zavrsiRazmakom(text: String): String {
+        val t = text.trimEnd(' ', '\t')
+        return when {
+            t.isBlank() -> text
+            t.endsWith("\n") -> t
+            else -> "$t "
+        }
+    }
+
     fun glasovneKomande(text: String): String =
         KOMANDA.replace(text) { if (it.groupValues[1].lowercase() == "pasus") "\n\n" else "\n" }
 

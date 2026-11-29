@@ -48,3 +48,10 @@
 - **Urađeno:** PortAudio brava sa rokom, zatvaranje strima van brave, dnevnik.log sa stekom niti kad osigurač radi.
 - **Dokaz:** Diktat.log (4 osigurača posle 1.95, svaki praćen ručnim restartom); tests/test_audio_lifecycle.py ZaglavljenoZatvaranje (pada na 1.95, prolazi na 1.96). Snimak nije potreban: nema vidljive izmene.
 - **Status:** zadržano; otvoreno: potvrda uzroka iz steka ako se ponovi.
+
+## 2026-11-29 03:30 · razmak na kraju upisa (telefon)
+- **Citat korisnika:** „nekad mi se desi da na telefonu nakon snimanja sa sonioxom ne stavi razmak na kraju kad prestane snimanje i onda kad krenem naredno snimanje to krene spojeno”
+- **Razlog:** dva uzastopna diktata su se slepljivala.
+- **Urađeno:** upis na telefonu uvek završava jednim razmakom, za sve servise; Mac je već tako radio.
+- **Dokaz:** LivePrenosTest (sonioxPosleStopaZadrzavaRazmakNaKraju, razmakNaKrajuBezDuplihIBezPosleReda). Snimak nije potreban: nema vidljive izmene interfejsa.
+- **Status:** zadržano.

@@ -164,3 +164,8 @@
 - Nijedan start ni osvežavanje uređaja ne čeka PortAudio bravu bez roka (osvežavanje 0,5 s i preskače, otvaranje 3 s pa greška „Mikrofon se još zatvara”). Zatvaranje strima ide van brave; dok strim nije zatvoren, `_active_recorders` sprečava terminate.
 - Trajni dnevnik `~/Library/Application Support/Diktat/dnevnik.log` (rotira na 512 KB), bez teksta, zvuka i ključeva.
 - Izvor: čet 76f7391f-d37d-4eed-af09-f0f875a9559e, korisnik 2026-11-29T01:42Z („diktat iz nekog razloga ponekad zabode na kompjuteru… kad iskljucim ne mogu da ga ukljucim”).
+
+## 2026-11-29, razmak na kraju upisa na telefonu
+- Telefon svaki upis završava tačno jednim razmakom (`TextPolish.zavrsiRazmakom` u `insertNow` i pri spasavanju posle prekida veze), za sve servise; posle preloma reda razmak ne ide, dupli razmak se skuplja u jedan. Isto pravilo Mac već ima (`_finish`).
+- Odbačena varijanta: čitanje znaka pre kursora preko Accessibility. Aplikacija namerno ne čita `node.text` jer WebView i polja sa natpisom (hint) prijavljuju natpis kao tekst, a kursor često nije dostupan; uz to bi radilo samo u nekim aplikacijama. Stalan razmak na kraju je predvidljiv i ne zavisi od polja.
+- Izvor: čet 76f7391f-d37d-4eed-af09-f0f875a9559e, korisnik 2026-11-29T02:23Z („nekad mi se desi da na telefonu nakon snimanja sa sonioxom ne stavi razmak na kraju”).

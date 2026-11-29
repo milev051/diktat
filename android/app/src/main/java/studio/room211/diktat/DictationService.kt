@@ -403,8 +403,9 @@ class DictationService : Service() {
             val clean = TextPolish.glasovneKomande(tekst)
             cfg.nedovrseniPrepis = clean
             cfg.addHistory(clean)
+            val upis = if (cfg.trailingSpace) TextPolish.zavrsiRazmakom(clean) else clean
             thread {
-                if (InsertService.insert(clean, cfg.restoreClipboard)) cfg.nedovrseniPrepis = ""
+                if (InsertService.insert(upis, cfg.restoreClipboard)) cfg.nedovrseniPrepis = ""
             }
             toast("Veza je stala. Prikazan tekst je upisan.")
         }
@@ -668,9 +669,12 @@ class DictationService : Service() {
     }
 
     private fun insertNow(sirov: String) {
-        val text = TextPolish.glasovneKomande(sirov)
-        if (text.isBlank()) return
-        cfg.addHistory(text)
+        val komande = TextPolish.glasovneKomande(sirov)
+        if (komande.isBlank()) return
+        cfg.addHistory(komande)
+        // Soniox i Gemini prolaze kroz LivePrenos, koji tekst trimuje, pa je
+        // razmak na kraju ponekad nestajao (1.97). Ovde se vraca za sve servise.
+        val text = if (cfg.trailingSpace) TextPolish.zavrsiRazmakom(komande) else komande
         // Tekst i dalje zavrsava u clipboard-u kad upis ne prodje — izgubiti ga
         // je gore. Poruka preko ekrana se ne prikazuje: pojavljivala se posle
         // svakog diktata i samo smetala.
