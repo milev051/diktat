@@ -10,7 +10,7 @@ import threading
 import time
 import traceback
 
-from . import audio, config, dijagnostika, geministt, insert, rezerva, sonioxstt
+from . import audio, config, dijagnostika, dnevnik, geministt, insert, rezerva, sonioxstt
 from .pomoc import _short_error
 
 # Koliko posle repa STOP sme da ceka pre nego sto osigurac oslobodi mikrofon.
@@ -79,6 +79,7 @@ class Snimanje:
         """
         if not self._await_slot():
             error = "Previous recording is releasing the microphone. Try again."
+            dnevnik.zapisi("start_odbijen", razlog="mikrofon se oslobadja")
             self._zapamti_problem(error)
             self.state.set(phase="error", message=error)
             return False
@@ -103,6 +104,7 @@ class Snimanje:
             try:
                 recorder.start()
             except Exception as exc:  # noqa: BLE001
+                dnevnik.zapisi("start_greska", greska=type(exc).__name__)
                 self._zapamti_problem(f"Mikrofon: {exc}")
                 self.state.set(phase="error", message=f"Mikrofon: {exc}")
                 return False
@@ -126,6 +128,8 @@ class Snimanje:
             # Faza se upisuje pod katancem, da je _settle_phase prethodne
             # sesije ne prepise natrag na "obradjuje".
             self.state.set(phase="recording", message="")
+            dnevnik.zapisi("start", sesija=recorder.session,
+                           servis=self.cfg.get("transcription_provider"))
 
         threading.Thread(target=self._run_session, args=(recorder,), daemon=True).start()
         return True
@@ -142,6 +146,8 @@ class Snimanje:
                     self._stop_requested = True
                 return
             recorder.zaustavljen = True
+            recorder.stop_u = time.monotonic()
+        dnevnik.zapisi("stop", sesija=getattr(recorder, "session", None))
         # Istorija mora prethoditi promeni faze i skrivanju okvira.
         self._unesi_vidljivi_prepis(recorder)
         self.state.set(phase="thinking")
@@ -201,6 +207,8 @@ class Snimanje:
             self._recorder = None
         print(f"[diktat] snimanje nije stalo {STOP_ROK:.0f}s posle STOP-a, "
               "oslobadjam mikrofon silom", flush=True)
+        # Stek pre oslobadjanja: pokazuje nit koja drzi mikrofon (1.96).
+        dnevnik.stek_svih_niti(f"osigurac sesija={getattr(recorder, 'session', None)}")
         recorder._finish()
         listener = getattr(self, "listener", None)
         if listener is not None:
@@ -284,6 +292,9 @@ class Snimanje:
         if not recorder.ticket:
             recorder.ticket = self.upis.novi_tiket(recorder.session)
         recorder.released = True
+        stop_u = getattr(recorder, "stop_u", None)
+        dnevnik.zapisi("oslobodjen", sesija=getattr(recorder, "session", None),
+                       posle_stopa=(f"{time.monotonic() - stop_u:.2f}s" if stop_u else "-"))
         with self._session_lock:
             if self._recorder is recorder:
                 self._recorder = None
@@ -365,6 +376,8 @@ class Snimanje:
             text = self._transcribe(recorder)
         except Exception as exc:  # noqa: BLE001
             error = _short_error(exc)
+            dnevnik.zapisi("greska", sesija=getattr(recorder, "session", None),
+                           tip=type(exc).__name__)
             traceback.print_exc()
         finally:
             self._add_recorded_seconds(

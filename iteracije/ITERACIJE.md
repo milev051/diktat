@@ -41,3 +41,10 @@
 - **Urađeno:** uklonjen „Insert while speaking” (Mac i telefon); Soniox endpoint detection 500 ms.
 - **Dokaz:** tests/test_soniox.py, tests/test_compact_desktop.py, MobilePolicyTest.kt; merenje: 4,3 s -> 0,4 s do konačne poslednje reči. Snimak nije napravljen: prozor podešavanja se van ekrana ne iscrtava, telefon nije na adb-u.
 - **Status:** zadržano; „Insert while speaking” iz 1.93 uklonjeno.
+
+## 2026-11-29 02:55 · zaglavljivanje posle Stop (Mac)
+- **Citat korisnika:** „diktat iz nekog razloga ponekad zabode na kompjuteru na primer kad iskljucim ne mogu da ga ukljucim ne znam kad se to desi ako imas logo pogledas”
+- **Razlog:** posle Stop ponekad nije moglo novo snimanje dok se aplikacija ne pokrene ponovo.
+- **Urađeno:** PortAudio brava sa rokom, zatvaranje strima van brave, dnevnik.log sa stekom niti kad osigurač radi.
+- **Dokaz:** Diktat.log (4 osigurača posle 1.95, svaki praćen ručnim restartom); tests/test_audio_lifecycle.py ZaglavljenoZatvaranje (pada na 1.95, prolazi na 1.96). Snimak nije potreban: nema vidljive izmene.
+- **Status:** zadržano; otvoreno: potvrda uzroka iz steka ako se ponovi.

@@ -79,3 +79,76 @@ class ZivotniCiklus(unittest.TestCase):
                 snimac.start()
             self.assertIsNone(snimac._stream)
             self.assertNotIn(snimac, audio._active_recorders)
+
+
+class ZaglavljenoZatvaranje(unittest.TestCase):
+    """1.96: CoreAudio stop() koji visi ne sme da blokira sledeci diktat."""
+
+    def test_novi_diktat_krece_dok_stari_strim_visi_u_stop(self):
+        import threading
+        import time
+        pusti = threading.Event()
+
+        class Visi(Strim):
+            def stop(self):
+                pusti.wait(10)
+                super().stop()
+
+        strimovi = []
+
+        def napravi(**kw):
+            s = (Visi if not strimovi else Strim)(**kw)
+            strimovi.append(s)
+            return s
+
+        with patch.object(audio.sd, "RawInputStream", side_effect=napravi), \
+                patch.object(audio.sd, "_terminate"), \
+                patch.object(audio.sd, "_initialize"):
+            stari, novi = audio.Recorder(), audio.Recorder()
+            try:
+                stari.start()
+                stari.stop()
+                threading.Thread(target=stari.close, daemon=True).start()
+                time.sleep(0.05)
+                t = time.monotonic()
+                self.assertFalse(audio.refresh_devices())   # stari jos aktivan: bez terminate
+                novi.start()
+                self.assertLess(time.monotonic() - t, 1.0)
+                self.assertTrue(novi._stream.active)
+            finally:
+                pusti.set()
+                novi.close()
+                stari.close()
+
+    def test_zauzeta_brava_daje_gresku_umesto_cekanja_zauvek(self):
+        import time
+        with patch.object(audio, "OTVORI_ROK", 0.1), patch.object(audio, "OSVEZI_ROK", 0.05), \
+                patch.object(audio.sd, "RawInputStream", side_effect=Strim):
+            audio._pa_lock.acquire()
+            try:
+                t = time.monotonic()
+                self.assertFalse(audio.refresh_devices())
+                with self.assertRaises(audio.MikrofonZauzet):
+                    audio.Recorder().start()
+                self.assertLess(time.monotonic() - t, 1.0)
+            finally:
+                audio._pa_lock.release()
+
+
+class Dnevnik(unittest.TestCase):
+    def test_upis_i_stek_bez_pada(self):
+        import tempfile
+        from pathlib import Path
+        from dictate import dnevnik
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "dnevnik.log"
+            with patch.object(dnevnik, "PUTANJA", p), patch.object(dnevnik, "_log", None):
+                dnevnik.zapisi("start", sesija=1)
+                dnevnik.stek_svih_niti("test")
+                for h in dnevnik._log.handlers:
+                    h.flush()
+                tekst = p.read_text()
+                dnevnik._log.handlers.clear()
+            self.assertIn("start sesija=1", tekst)
+            self.assertIn("stek razlog=test", tekst)
+            self.assertIn("test_upis_i_stek_bez_pada", tekst)

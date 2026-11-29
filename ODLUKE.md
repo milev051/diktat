@@ -159,3 +159,8 @@
 - „Insert while speaking” je uklonjen na Macu i telefonu (prekidač, kod i sačuvano `direct_insert`). Tekst se prikazuje u okviru uživo i upisuje u polje tek na Stop, kao pre 1.93. Zamenjuje deo odluke „ključ u meniju, direktan upis, sat vremena” od 2026-11-28 koji se odnosi na direktan upis.
 - Soniox dobija `enable_endpoint_detection: true` i `max_endpoint_delay_ms: 500` (dozvoljeno 500-3000, podrazumevano 2000).
 - Izvor: čet 76f7391f-d37d-4eed-af09-f0f875a9559e, korisnik 2026-11-28T20:27Z („ipak isključi upisivanje direktno u program. Neka samo postoji ovo kao naknadno ispisivanje”).
+
+## 2026-11-29, PortAudio brava nikad bez roka
+- Nijedan start ni osvežavanje uređaja ne čeka PortAudio bravu bez roka (osvežavanje 0,5 s i preskače, otvaranje 3 s pa greška „Mikrofon se još zatvara”). Zatvaranje strima ide van brave; dok strim nije zatvoren, `_active_recorders` sprečava terminate.
+- Trajni dnevnik `~/Library/Application Support/Diktat/dnevnik.log` (rotira na 512 KB), bez teksta, zvuka i ključeva.
+- Izvor: čet 76f7391f-d37d-4eed-af09-f0f875a9559e, korisnik 2026-11-29T01:42Z („diktat iz nekog razloga ponekad zabode na kompjuteru… kad iskljucim ne mogu da ga ukljucim”).

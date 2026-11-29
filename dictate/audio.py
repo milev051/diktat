@@ -11,6 +11,15 @@ START_ROK = 1.5
 
 _pa_lock = threading.Lock()
 _active_recorders = set()
+# Brava za PortAudio se nikad ne ceka bez roka (1.96). Zatvaranje strima na
+# macOS-u ume da zapne u CoreAudio-u; ranije je tada sledeci start cekao bravu
+# zauvek (i to pod katancem sesije), pa se Diktat vise nije mogao ukljuciti.
+OSVEZI_ROK = 0.5
+OTVORI_ROK = 3.0
+
+
+class MikrofonZauzet(RuntimeError):
+    """Prethodni strim se jos zatvara; novi ne sme da ceka bez kraja."""
 
 
 def refresh_devices():
@@ -21,7 +30,10 @@ def refresh_devices():
     — ili, gore, strim se otvori na uredjaju kog vise nema i ne stigne nijedan
     sempl. Reinicijalizacija traje oko 2ms, pa je jeftino uraditi je i naslepo.
     """
-    with _pa_lock:
+    if not _pa_lock.acquire(timeout=OSVEZI_ROK):
+        # Neko drugi otvara strim; osvezavanje je samo pomoc, ne sme da ceka.
+        return False
+    try:
         # Istorija prethodnog diktata osvežava Podešavanja i dok sledeći
         # već snima. PortAudio terminate tada bi ugasio novi mikrofon.
         if _active_recorders:
@@ -32,6 +44,8 @@ def refresh_devices():
             pass
         sd._initialize()
         return True
+    finally:
+        _pa_lock.release()
 
 
 def current_input_name() -> str:
@@ -93,7 +107,9 @@ class Recorder:
 
     def _open(self):
         blocksize = int(self.sample_rate * BLOCK_MS / 1000)
-        with _pa_lock:
+        if not _pa_lock.acquire(timeout=OTVORI_ROK):
+            raise MikrofonZauzet("Mikrofon se još zatvara posle prethodnog diktata.")
+        try:
             self._stream = sd.RawInputStream(
                 samplerate=self.sample_rate,
                 blocksize=blocksize,
@@ -104,18 +120,22 @@ class Recorder:
             )
             _active_recorders.add(self)
             self._stream.start()
+        finally:
+            _pa_lock.release()
 
     def _close_stream(self):
-        with _pa_lock:
-            try:
-                if self._stream is not None:
-                    try:
-                        self._stream.stop()
-                    finally:
-                        self._stream.close()
-            finally:
-                self._stream = None
-                _active_recorders.discard(self)
+        # Zatvaranje ide VAN brave (1.96): ako CoreAudio zapne u stop(), drzi
+        # samo ovu nit. Dok strim stoji u `_active_recorders`, refresh_devices
+        # ne radi terminate, pa ga niko ne gasi ispod nas.
+        stream, self._stream = self._stream, None
+        try:
+            if stream is not None:
+                try:
+                    stream.stop()
+                finally:
+                    stream.close()
+        finally:
+            _active_recorders.discard(self)
 
     def start(self):
         for attempt in range(2):
@@ -127,6 +147,8 @@ class Recorder:
                 if not self._first_chunk.wait(START_ROK):
                     raise RuntimeError("Mikrofon je otvoren, ali ne šalje zvuk.")
                 return
+            except MikrofonZauzet:
+                raise
             except Exception:  # noqa: BLE001
                 try:
                     self._close_stream()

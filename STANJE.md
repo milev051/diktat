@@ -1,4 +1,6 @@
 # Stanje
+_2026-11-29_
+- 1.96: Mac zaglavljivanje posle Stop popravljeno: PortAudio brava sa rokom (osvežavanje 0,5 s, otvaranje 3 s), zatvaranje strima van brave; nov dnevnik `~/Library/Application Support/Diktat/dnevnik.log` (start/stop/oslobođen/greška, stek svih niti kad osigurač radi). Objavljeno https://github.com/milev051/diktat/releases/tag/v1.96; Mac instaliran. Otvoreno: ako se ponovi, pročitati stek iz dnevnik.log.
 _2026-11-28_
 - 1.95: „Insert while speaking” uklonjen (Mac i telefon), tekst ide u polje tek na Stop. Soniox: endpoint detection, max_endpoint_delay_ms 500; izmereno: poslednja reč konačna 0,4 s posle govora umesto ~4,3 s. Objavljeno https://github.com/milev051/diktat/releases/tag/v1.95; Mac instaliran. Otvoreno: živa provera mikrofonom.
 - 1.94: Gemini Live snima najviše 10 min (Mac i telefon), Google i Soniox 1 h; nastavak Gemini sesije se ne radi. Objavljeno https://github.com/milev051/diktat/releases/tag/v1.94; Mac instaliran.
