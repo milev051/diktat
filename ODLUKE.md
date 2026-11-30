@@ -175,3 +175,8 @@
 - Odbačeno: B (boja headera aplikacije, morala bi da se pogađa) i C (dole iznad tastature, visina tastature se razlikuje od telefona do telefona).
 - Izvor: čet 936a1d84-76d3-45c3-aa29-514818d2ae18, korisnik 2026-11-30T09:36Z („hajde da probamo sa headerom gore pa cemo videti”).
 
+## 2026-11-30, 5 redova, ravne ivice, start bez polja (telefon 1.99)
+- Traka gore ima 5 redova (zamenjuje 3 iz odluke istog dana), pravougaona je bez zaobljenja gore i dole, i potpuno neprovidna.
+- Diktat se pokreće uvek, i bez polja za unos. Na Stop: ako postoji polje sa fokusom, tekst se upisuje; ako ne, ostaje u istoriji i ide u clipboard, uz poruku „Kopirano” u traci 1,5 s. Važi i za spasavanje posle prekida veze.
+- Izvor: čet 936a1d84-76d3-45c3-aa29-514818d2ae18, korisnik 2026-11-30T09:48Z („dozvoli da se aktivacija ovoga moze pokrenuti bilo kada … neka bude mozda da 5 redova”) i 09:49Z („donje ivice ne moraju da budu zaobljene neka budu isto kao sto gornje”).
+

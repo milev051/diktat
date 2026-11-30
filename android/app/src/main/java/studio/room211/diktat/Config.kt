@@ -307,9 +307,6 @@ class Config(context: Context) {
     val abbreviationRules: String
         get() = Abbreviations.defaultText()
 
-    /** Uvek ukljuceno: bez polja za unos diktat zavrsi u praznom. */
-    val requireInputField = true
-
     /** Posle uspesnog upisa vrati clipboard kakav je bio — da izdiktirano ne
      *  ostane u istoriji clipboard-a. */
     /** Uvek ukljuceno: tekst se ne ostavlja u clipboard-u kad upis prodje. */

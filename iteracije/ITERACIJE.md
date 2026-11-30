@@ -76,3 +76,10 @@
 - **Urađeno:** varijanta A ugrađena u `Pilula.kt`: crna traka gore i ispod statusne trake, 3 reda, tekst se ne seče na početku (`OkvirTekst`), jednostavno prelamanje.
 - **Dokaz:** `OkvirTekstTest`, Android 125/125, izdanje v1.98. Snimak sa uređaja nije napravljen: telefon nije bio povezan preko adb; izgled je u `prototipovi/okvir-gore/snimci/A-pun.png`.
 - **Status:** otvoreno (čeka proveru na telefonu).
+
+## 2026-11-30 11:00 · traka 5 redova, start bez polja (telefon 1.99)
+- **Citat korisnika:** „takodje pozadina bi trebala da bude skroz crna a ne ovako providno crna i dozvoli da se aktivacija ovoga moze pokrenuti bilo kada a ne samo ukoliko postoji aktivno input polje na telefonu znaci bukvalno mogu da pokrenem ovo i da snimam bez da razmisljam o tome i neka bude mozda da 5 redova gore slobodno umesto 3 trenutno” · „ipak donje ivice ne moraju da budu zaobljene neka budu isto kao sto gornje”
+- **Razlog:** korisnik hoće da snima bez razmišljanja o polju; providnost i zaobljenje mu ne odgovaraju.
+- **Urađeno:** 5 redova, ravne ivice, alfa 255 svuda; start bez provere polja; bez polja tekst u istoriju i clipboard uz „Kopirano” u traci.
+- **Dokaz:** Android 125/125, izdanje v1.99. Snimak sa uređaja nije napravljen: telefon nije bio povezan preko adb.
+- **Status:** otvoreno (čeka proveru na telefonu).

@@ -26,6 +26,8 @@ import kotlin.concurrent.thread
 class DictationService : Service() {
 
     companion object {
+        private const val KOPIRANO = "Kopirano"
+        private const val KOPIRANO_MS = 1_500L
         // Isti prag tisine kao rezerva.PRAG_TISINE na Macu.
         private const val PRAG_GLASA = 0.03
         const val ACTION_TOGGLE = "studio.room211.diktat.TOGGLE"
@@ -138,16 +140,10 @@ class DictationService : Service() {
             stopSelf()
             return
         }
-        // Bez polja u koje bi tekst usao snimanje nema smisla — inace se
-        // diktat pokrene i sa pocetnog ekrana, pa zavrsi u praznom.
-        if (cfg.requireInputField && InsertService.isRunning &&
-            !InsertService.hasInputField()
-        ) {
-            toast("Nema polja za unos — klikni u polje pa probaj ponovo")
-            stopSelf()
-            return
-        }
+        // Od 1.99 diktat krece uvek, i bez polja za unos: na kraju tekst ide u
+        // polje ako ga ima, a inace u istoriju i clipboard (poruka „Kopirano”).
         prepis = LivePrenos()
+        kopirano = ""
         sesijaZavrsena.set(false)
         prijemZaustavljen = false
         liveVeza.set(null)
@@ -404,10 +400,10 @@ class DictationService : Service() {
             cfg.nedovrseniPrepis = clean
             cfg.addHistory(clean)
             val upis = if (cfg.trailingSpace) TextPolish.zavrsiRazmakom(clean) else clean
-            thread {
-                if (InsertService.insert(upis, cfg.restoreClipboard)) cfg.nedovrseniPrepis = ""
+            upisiIliKopiraj(upis) { upisano ->
+                toast(if (upisano) "Veza je stala. Prikazan tekst je upisan."
+                      else "Veza je stala. Prikazan tekst je kopiran.")
             }
-            toast("Veza je stala. Prikazan tekst je upisan.")
         }
         pending.set(0)
         busy = false
@@ -675,23 +671,53 @@ class DictationService : Service() {
         // Soniox i Gemini prolaze kroz LivePrenos, koji tekst trimuje, pa je
         // razmak na kraju ponekad nestajao (1.97). Ovde se vraca za sve servise.
         val text = if (cfg.trailingSpace) TextPolish.zavrsiRazmakom(komande) else komande
-        // Tekst i dalje zavrsava u clipboard-u kad upis ne prodje — izgubiti ga
-        // je gore. Poruka preko ekrana se ne prikazuje: pojavljivala se posle
-        // svakog diktata i samo smetala.
+        upisiIliKopiraj(text)
+    }
+
+    /** Upisi koji jos traju: servis se ne gasi dok ne zavrse (i dok traje „Kopirano”). */
+    private val upisiUToku = java.util.concurrent.atomic.AtomicInteger(0)
+    /** Sve sto je u ovoj sesiji islo u clipboard, da deo ne pregazi prethodni. */
+    private var kopirano = ""
+
+    /**
+     * Tekst ide u polje sa fokusom. Ako polja nema (diktat pokrenut sa pocetnog
+     * ekrana, 1.99) ili upis ne prodje, tekst ostaje u istoriji i ide u clipboard,
+     * a okvir kratko pokaze „Kopirano”. Poruka preko ekrana posle uspesnog upisa
+     * se ne prikazuje: pojavljivala se posle svakog diktata i samo smetala.
+     */
+    private fun upisiIliKopiraj(text: String, posle: (Boolean) -> Unit = {}) {
+        upisiUToku.incrementAndGet()
+        val zavrsi = { upisano: Boolean ->
+            handler.post {
+                cfg.nedovrseniPrepis = ""
+                posle(upisano)
+                if (!upisano) {
+                    kopirano += text
+                    copyToClipboard(kopirano)
+                }
+                if (upisano) {
+                    upisiUToku.decrementAndGet()
+                    finishSession()
+                } else {
+                    pilula.poruka(KOPIRANO)
+                    handler.postDelayed({
+                        upisiUToku.decrementAndGet()
+                        finishSession()
+                    }, KOPIRANO_MS)
+                }
+            }
+        }
         if (!InsertService.isRunning) {
-            copyToClipboard(text)
-            cfg.nedovrseniPrepis = ""
+            zavrsi(false)
             return
         }
         // Upis ceka da se fokus vrati u polje, pa ne sme na glavnu nit.
-        thread {
-            if (InsertService.insert(text, cfg.restoreClipboard)) cfg.nedovrseniPrepis = ""
-            else cfg.nedovrseniPrepis = text
-        }
+        // Kad ne prodje, InsertService sam ostavi tekst u clipboard-u.
+        thread { zavrsi(InsertService.insert(text, cfg.restoreClipboard)) }
     }
 
     private fun finishSession() {
-        if (isRecording || pending.get() > 0) return
+        if (isRecording || pending.get() > 0 || upisiUToku.get() > 0) return
         handler.removeCallbacks(watchdogRunnable)
         busy = false
         pilula.sakrij()

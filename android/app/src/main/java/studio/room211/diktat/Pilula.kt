@@ -16,9 +16,8 @@ import android.widget.TextView
  * Okvir preko ekrana dok diktat traje (1.98): crna traka gore, od ivice do
  * ivice, 100 % neprovidna. Crno ide i ispod statusne trake, pa vrh telefona
  * izgleda kao jedan crni header; sat i ikonice sistem crta preko nje. Tastatura
- * dole ostaje slobodna. Fiksna visina tacno 3 reda, tekst levo, novi red ulazi
- * dole, a stari izlaze gore (vidi [OkvirTekst]). Gornje ivice ravne, donje
- * blago zaobljene. Zuta traka i crn tekst kad prepis kasni. Bez dugmeta.
+ * dole ostaje slobodna. Fiksna visina tacno 5 redova (1.99), tekst levo, novi red ulazi
+ * dole, a stari izlaze gore (vidi [OkvirTekst]). Ivice ravne (1.99). Zuta traka i crn tekst kad prepis kasni. Bez dugmeta.
  *
  * Prozor je FLAG_NOT_FOCUSABLE i FLAG_NOT_TOUCHABLE: polje u koje tekst ide
  * mora da zadrzi fokus, a dodiri prolaze kroz okvir.
@@ -70,9 +69,8 @@ class Pilula(
                 hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             }
         }
+        // Pravougaona traka, bez zaobljenja (1.99), potpuno neprovidna.
         kartica.setColor(CRNO)
-        val r = dp(16).toFloat()
-        kartica.cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
         val view = FrameLayout(context).apply {
             background = kartica
             addView(text, FrameLayout.LayoutParams(-1, visinaTeksta(text)))
@@ -127,6 +125,18 @@ class Pilula(
         t.scrollTo(0, OkvirTekst.pomak(layout.height, vidljivo))
     }
 
+    /** Kratka poruka u istoj traci (npr. „Kopirano” kad nije bilo polja). */
+    fun poruka(tekst: String) {
+        val t = preview ?: return
+        poslednjiTekst = tekst
+        pocetak = 0
+        kasni = false
+        kartica.setColor(CRNO)
+        t.text = tekst
+        t.scrollTo(0, 0)
+        t.setTextColor(Color.WHITE)
+    }
+
     private fun postaviKasnjenje(novo: Boolean) {
         if (novo == kasni) return
         kasni = novo
@@ -153,7 +163,7 @@ class Pilula(
         preview = null
     }
 
-    /** Tri reda teksta plus isti luft gore i dole kao do sada (12 dp). */
+    /** Pet redova teksta plus isti luft gore i dole kao do sada (12 dp). */
     private fun visinaTeksta(t: TextView) = t.lineHeight * MAX_REDOVA + dp(12) * 2
 
     private data class Uvuceno(val gore: Int, val levo: Int, val desno: Int)
@@ -220,7 +230,7 @@ class Pilula(
     private companion object {
         const val LISTENING = "Listening…"
         const val DIM = 0x8CFFFFFF.toInt()
-        const val MAX_REDOVA = 3
+        const val MAX_REDOVA = 5
         const val CRNO = 0xFF000000.toInt()  // 100 % crno (od 1.98)
         const val ZUTO = 0xFFFFCC0D.toInt()  // neprovidno zuto (od 1.98)
     }

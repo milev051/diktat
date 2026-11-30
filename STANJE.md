@@ -1,6 +1,7 @@
 # Stanje
 _2026-11-30_
 - Folder je sada `/Users/milev051/Desktop/Projects/Android apps/20260904 Diktat` (ranije „20260904 Google Speech to Text”). Mac Diktat radi iz novog izvora; stara putanja ostaje samo u potpisanom `diktat.sh` do sledećeg `./make_app.sh install`.
+- 1.99 (telefon): traka gore 5 redova, ravne ivice, potpuno crna; diktat kreće i bez polja, tada tekst ide u istoriju i clipboard („Kopirano”). Objavljeno https://github.com/milev051/diktat/releases/tag/v1.99. Otvoreno: provera na telefonu.
 - 1.98 (telefon): okvir uživo je crna traka gore preko statusne trake, 3 reda, reči ne skaču (varijanta A iz `prototipovi/okvir-gore`). Objavljeno https://github.com/milev051/diktat/releases/tag/v1.98. Otvoreno: provera na telefonu (crno ispod statusne trake, vidljivost ikonica sistema, položen ekran, izrez kamere).
 _2026-11-29_
 - 1.97: telefon uvek završava upis jednim razmakom (Soniox i Gemini su ga gubili u `LivePrenos.ostatak`, koji trimuje). Mac nije imao problem. Objavljeno https://github.com/milev051/diktat/releases/tag/v1.97. Otvoreno: provera na telefonu sa dva uzastopna diktata.
