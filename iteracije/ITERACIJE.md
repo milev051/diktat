@@ -83,3 +83,10 @@
 - **Urađeno:** 5 redova, ravne ivice, alfa 255 svuda; start bez provere polja; bez polja tekst u istoriju i clipboard uz „Kopirano” u traci.
 - **Dokaz:** Android 125/125, izdanje v1.99. Snimak sa uređaja nije napravljen: telefon nije bio povezan preko adb.
 - **Status:** otvoreno (čeka proveru na telefonu).
+
+## 2026-11-30 11:15 · Stop uvek i sigurni izlazi (telefon 1.100)
+- **Citat korisnika:** „pročitaj to što piše na slici a takođe ponekad zna da zabaguje ovako i ne znam šta da mu radim bukvalno neće da se isključi jedino da uđem u aplikaciju za diktiranje i da dodamo neko power off dugme ili za restartovanje” (na slici: „namesti da na telefonu mogu da pokrenem ali takodje i da iskljucim snimanje gde god da sam bez obzira na to da li postoji input polje ili ne …”)
+- **Razlog:** traka je ostajala na početnom ekranu i diktat nije mogao da se ugasi.
+- **Urađeno:** drugi pritisak tokom završavanja odmah završava; Stop u obaveštenju; „Zaustavi i restartuj Diktat”; osigurač trake 3 s.
+- **Dokaz:** Android 125/125, izdanje v1.100. Snimak pre: Agent Desk data/prilozi/936a1d84…/20261130-100413-Screenshot_20261130_110401_One UI Home.webp (nije kopiran u repo, lični sadržaj). Snimak posle nije napravljen: telefon nije bio povezan preko adb.
+- **Status:** otvoreno (čeka proveru na telefonu).

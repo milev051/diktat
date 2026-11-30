@@ -33,6 +33,8 @@ class DictationService : Service() {
         const val ACTION_TOGGLE = "studio.room211.diktat.TOGGLE"
         const val ACTION_START = "studio.room211.diktat.START"
         const val ACTION_STOP = "studio.room211.diktat.STOP"
+        /** Gasi sve bez pitanja: snimanje, obradu, traku i servis (1.100). */
+        const val ACTION_RESET = "studio.room211.diktat.RESET"
         private const val CHANNEL = "diktat"
         private const val NOTIFICATION_ID = 1
         // OpenAI prima ceo uobičajeni diktat jednim pozivom. Tek veoma dug
@@ -106,6 +108,9 @@ class DictationService : Service() {
         // Isto pravilo kao na Macu (Kasnjenje.kt): zuto samo kad izgovoren
         // zvuk ceka prepis, ne kad korisnik cuti. Google salje tek posle
         // pauze i ne puni Kasnjenje, pa okvir ne pozuti.
+        // Osigurac (1.100): traka bez snimanja i bez obrade posle 3 s sama nestaje.
+        pilula.jeAktivno = { isRecording || zavrsavaSe() }
+        pilula.posleSirocenja = { if (!isRecording) ugasiSve() }
         pilula.proveraKasnjenja = {
             kasnjenje.kasni(android.os.SystemClock.elapsedRealtime())
         }
@@ -114,9 +119,19 @@ class DictationService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_TOGGLE -> if (isRecording) stopRecording() else startRecording()
-            ACTION_START -> if (!isRecording) startRecording()
-            ACTION_STOP -> if (isRecording) stopRecording()
+            // 1.100: dok se prethodni diktat jos zavrsava (Soniox/Gemini cekaju
+            // kraj, upis trazi polje, „Kopirano”), drugi pritisak je ranije
+            // pokretao NOVO snimanje preko starog. Traka je ostajala sa starim
+            // tekstom, a svaki sledeci pritisak je opet palio i gasio, pa se
+            // diktat „nije gasio”. Sada drugi pritisak zavrsava odmah.
+            ACTION_TOGGLE -> when {
+                isRecording -> stopRecording()
+                zavrsavaSe() -> zavrsiOdmah()
+                else -> startRecording()
+            }
+            ACTION_START -> if (!isRecording && !zavrsavaSe()) startRecording()
+            ACTION_STOP -> if (isRecording) stopRecording() else zavrsiOdmah()
+            ACTION_RESET -> ugasiSve()
         }
         return START_NOT_STICKY
     }
@@ -716,6 +731,51 @@ class DictationService : Service() {
         thread { zavrsi(InsertService.insert(text, cfg.restoreClipboard)) }
     }
 
+    /** Snimanje je stalo, ali obrada ili upis jos traju. */
+    private fun zavrsavaSe() = busy || pending.get() > 0 || upisiUToku.get() > 0
+
+    /** Drugi Stop dok se diktat zavrsava: prikazan tekst ide odmah, bez cekanja. */
+    private fun zavrsiOdmah() {
+        if (uzivo() && !sesijaZavrsena.get() && prepis.vidjeno().isNotBlank()) {
+            prisilnoZavrsi()
+            return
+        }
+        // Upis koji vec radi zavrsava sam (tekst je vec u istoriji).
+        if (upisiUToku.get() > 0) return
+        ugasiSve()
+    }
+
+    /**
+     * Sve staje odmah: mikrofon, veza, obrada, traka i servis. Tekst koji je bio
+     * na prikazu, a jos nije predat, ide u istoriju i clipboard da se ne izgubi.
+     * Koriste ga dugme u aplikaciji, ACTION_RESET i osigurac trake.
+     */
+    private fun ugasiSve() {
+        val nepredat = if (sesijaZavrsena.compareAndSet(false, true)) {
+            prepis.vidjeno().ifBlank { "" }
+        } else ""
+        prijemZaustavljen = true
+        isRecording = false
+        handler.removeCallbacks(tickRunnable)
+        handler.removeCallbacks(salvageRunnable)
+        handler.removeCallbacks(watchdogRunnable)
+        liveVeza.get()?.abort()
+        runCatching { recorder?.stop() }
+        recorder = null
+        runCatching { InsertService.finishLive() }
+        if (nepredat.isNotBlank()) {
+            val clean = TextPolish.glasovneKomande(nepredat)
+            cfg.addHistory(clean)
+            copyToClipboard(clean)
+        }
+        cfg.nedovrseniPrepis = ""
+        pending.set(0)
+        upisiUToku.set(0)
+        busy = false
+        pilula.sakrij()
+        stopSelf()
+    }
+
     private fun finishSession() {
         if (isRecording || pending.get() > 0 || upisiUToku.get() > 0) return
         handler.removeCallbacks(watchdogRunnable)
@@ -787,6 +847,17 @@ class DictationService : Service() {
             .setContentTitle("Diktat")
             .setContentText("Snimanje govora")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            // Stop odakle god (1.100): radi i kad nema polja, i dok se diktat zavrsava.
+            .addAction(
+                Notification.Action.Builder(
+                    null, "Stop",
+                    android.app.PendingIntent.getService(
+                        this, 1,
+                        Intent(this, DictationService::class.java).setAction(ACTION_STOP),
+                        android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+                    ),
+                ).build()
+            )
             .build()
     }
 }

@@ -180,3 +180,8 @@
 - Diktat se pokreće uvek, i bez polja za unos. Na Stop: ako postoji polje sa fokusom, tekst se upisuje; ako ne, ostaje u istoriji i ide u clipboard, uz poruku „Kopirano” u traci 1,5 s. Važi i za spasavanje posle prekida veze.
 - Izvor: čet 936a1d84-76d3-45c3-aa29-514818d2ae18, korisnik 2026-11-30T09:48Z („dozvoli da se aktivacija ovoga moze pokrenuti bilo kada … neka bude mozda da 5 redova”) i 09:49Z („donje ivice ne moraju da budu zaobljene neka budu isto kao sto gornje”).
 
+## 2026-11-30, Stop uvek, sigurni izlazi (telefon 1.100)
+- Stop radi odakle god, kao Start. Pritisak dok se prethodni diktat još završava ne pokreće novo snimanje, nego odmah završava (polje sa fokusom = upis, inače clipboard i istorija).
+- Sigurni izlazi: dugme Stop u obaveštenju, dugme „Zaustavi i restartuj Diktat” u aplikaciji (čuva tekst u istoriju), traka sama nestaje posle 3 s bez snimanja i obrade.
+- Izvor: čet 936a1d84-76d3-45c3-aa29-514818d2ae18, korisnik 2026-11-30T10:04Z („namesti da na telefonu mogu da pokrenem ali takodje i da iskljucim snimanje gde god da sam … da dodamo neko power off dugme ili za restartovanje”).
+

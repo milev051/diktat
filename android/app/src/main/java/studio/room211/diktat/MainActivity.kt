@@ -101,6 +101,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         root.addView(dugmeAzuriranja())
+        // Siguran izlaz (1.100): kad traka ostane i diktat nece da stane.
+        root.addView(button(this, "Zaustavi i restartuj Diktat") { zaustaviIRestartuj() })
         root.addView(switch(this, "Lowercase", cfg.lowercase) { cfg.lowercase = it })
         root.addView(switch(this, "Remove diacritics", cfg.asciiDiacritics) { cfg.asciiDiacritics = it })
         root.addView(switch(this, "Abbreviations", cfg.abbreviations) { cfg.abbreviations = it })
@@ -179,6 +181,21 @@ class MainActivity : AppCompatActivity() {
      * Ako je prepis ostao samo na prikazu, ide u clipboard pre gašenja: polje
      * u drugoj aplikaciji tada više nije u fokusu, pa se lepi ručno.
      */
+    /**
+     * Gasi snimanje, traku i servis (prikazan tekst ide u istoriju i clipboard),
+     * pa aplikaciju pokrece iznova. Proces se gasi, pa nestaje i traka koja bi
+     * ostala posle kvara.
+     */
+    private fun zaustaviIRestartuj() {
+        if (DictationService.isActive) {
+            runCatching {
+                startService(Intent(this, DictationService::class.java)
+                    .setAction(DictationService.ACTION_RESET))
+            }
+        }
+        android.os.Handler(mainLooper).postDelayed({ ponovoPokreni() }, 700)
+    }
+
     private fun ponovoPokreni() {
         val tekst = cfg.nedovrseniPrepis.trim()
         if (tekst.isNotBlank()) {

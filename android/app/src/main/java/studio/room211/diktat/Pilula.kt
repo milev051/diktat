@@ -37,12 +37,27 @@ class Pilula(
     private var pocetak = 0
     private var raspored = ""
 
+    /** Postavlja servis: snima li se ili se diktat jos zavrsava. */
+    var jeAktivno: () -> Boolean = { true }
+    /** Zove se kad traka predugo stoji bez snimanja i obrade. */
+    var posleSirocenja: () -> Unit = {}
+    private var neaktivnoOd = 0L
+
     /** Postavlja servis: da li prepis kasni (glas se cuje, a teksta nema). */
     var proveraKasnjenja: () -> Boolean = { false }
 
     private val sat = object : Runnable {
         override fun run() {
             val v = pill ?: return
+            // Osigurac (1.100): traka bez snimanja i obrade ne sme da ostane.
+            val sada = android.os.SystemClock.elapsedRealtime()
+            if (jeAktivno()) neaktivnoOd = 0L
+            else if (neaktivnoOd == 0L) neaktivnoOd = sada
+            else if (sada - neaktivnoOd >= SIROCE_MS) {
+                sakrij()
+                posleSirocenja()
+                return
+            }
             postaviKasnjenje(proveraKasnjenja())
             // Okret ekrana: prozor preko drugih aplikacija se ne pravi iznova,
             // pa se sirina, statusna traka i izrez za kameru proveravaju ovde.
@@ -231,6 +246,7 @@ class Pilula(
         const val LISTENING = "Listening…"
         const val DIM = 0x8CFFFFFF.toInt()
         const val MAX_REDOVA = 5
+        const val SIROCE_MS = 3_000L
         const val CRNO = 0xFF000000.toInt()  // 100 % crno (od 1.98)
         const val ZUTO = 0xFFFFCC0D.toInt()  // neprovidno zuto (od 1.98)
     }
