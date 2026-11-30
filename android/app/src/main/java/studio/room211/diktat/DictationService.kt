@@ -300,9 +300,9 @@ class DictationService : Service() {
                 kasnjenje.reset()
                 zapamtiPrikaz(text)
                 if (cfg.geminiLivePreview) {
-                    val rep = text.takeLast(450)
+                    // Ceo tekst: okvir sam odbacuje cele stare redove (1.98).
                     handler.post {
-                        if (session == mojaSesija) pilula.pregled(rep)
+                        if (session == mojaSesija) pilula.pregled(text)
                     }
                 }
             }

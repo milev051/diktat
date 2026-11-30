@@ -1,0 +1,35 @@
+package studio.room211.diktat
+
+/**
+ * Racun teksta u okviru uzivo (1.98). Tekst se prelama jednom, od istog
+ * pocetka, i okvir pokazuje poslednja tri reda pomeranjem nagore. Ranije je
+ * servis slao `takeLast(450)`, pa se pocetak pomerao usred reci i svi redovi
+ * su se prelamali iznova: reci su skakale levo-desno.
+ *
+ * Da tekst od sat vremena ne raste beskonacno, pocetak se pomera samo za CELE
+ * redove. Prelamanje je pohlepno red po red, pa redovi posle granice ostaju
+ * isti i niko ne vidi pomak.
+ */
+object OkvirTekst {
+    /** Kad prepis ima vise od ovoliko redova, stari redovi se odbacuju. */
+    const val PRAG_REDOVA = 40
+    /** Koliko redova ostaje posle odbacivanja (vise od 3, da ostane rezerve). */
+    const val ZADRZI_REDOVA = 6
+
+    /** Deo teksta koji okvir prelama; ako je tekst kraci od pocetka, krece se iz pocetka. */
+    fun vidljiviPocetak(tekst: String, pocetak: Int): Int =
+        if (pocetak in 1..tekst.length) pocetak else 0
+
+    /**
+     * Nov pocetak (u znakovima celog teksta) posle prelamanja.
+     * [poceciRedova] su pocetci redova u prelomljenom delu, od nule.
+     */
+    fun noviPocetak(pocetak: Int, poceciRedova: List<Int>): Int {
+        if (poceciRedova.size <= PRAG_REDOVA) return pocetak
+        return pocetak + poceciRedova[poceciRedova.size - ZADRZI_REDOVA]
+    }
+
+    /** Koliko piksela tekst ide nagore da se vidi poslednji red. */
+    fun pomak(visinaTeksta: Int, vidljivaVisina: Int): Int =
+        (visinaTeksta - vidljivaVisina).coerceAtLeast(0)
+}

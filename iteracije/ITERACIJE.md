@@ -69,3 +69,10 @@
 - **Urađeno:** folder `20260904 Google Speech to Text` → `20260904 Diktat`; četovi u Agent Desku, `data/projekti.md` i `~/Library/Application Support/Diktat/izvor` pokazuju na novu putanju; Mac Diktat ponovo pokrenut preko `./make_app.sh kod`.
 - **Dokaz:** `./run.sh tests` 406/406, Android unit testovi 121/121, Diktat.log „pokretanje” 2026-11-30 10:22. Snimak nije potreban: nema vidljive izmene.
 - **Status:** zadržano; otvoreno: `IZVOR` u potpisanom `/Applications/Diktat.app` do sledećeg `install`.
+
+## 2026-11-30 10:50 · okvir uživo gore (telefon 1.98)
+- **Citat korisnika:** „ovo iznad tastature nije lose ali se mozda razlikuje od telefona do telefona zato sto svima nije tastatura jednaka a ako ukljucimo ovo da se snimi kod headera gore da postoji mogucnost da header promeni boju u boju to jest u crnu boju kao sto je ovaj nas deo hajde da probamo sa headerom gore pa cemo videti”
+- **Razlog:** okvir dole prekriva polje i tastaturu, a reči su skakale levo-desno; visina tastature se razlikuje od telefona do telefona.
+- **Urađeno:** varijanta A ugrađena u `Pilula.kt`: crna traka gore i ispod statusne trake, 3 reda, tekst se ne seče na početku (`OkvirTekst`), jednostavno prelamanje.
+- **Dokaz:** `OkvirTekstTest`, Android 125/125, izdanje v1.98. Snimak sa uređaja nije napravljen: telefon nije bio povezan preko adb; izgled je u `prototipovi/okvir-gore/snimci/A-pun.png`.
+- **Status:** otvoreno (čeka proveru na telefonu).

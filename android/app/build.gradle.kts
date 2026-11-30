@@ -11,8 +11,8 @@ android {
         applicationId = "studio.room211.diktat"
         minSdk = 26
         targetSdk = 34
-        versionCode = 109
-        versionName = "1.97"
+        versionCode = 110
+        versionName = "1.98"
     }
 
     buildTypes {

@@ -2,20 +2,26 @@ package studio.room211.diktat
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
 
 /**
- * Okvir preko ekrana dok diktat traje: teget kartica (90 %, kao Mac) fiksne sirine kao
- * u 1.76 (vraceno 2026-11-25 na zahtev korisnika; titl sa trakom po redu iz
- * 1.87 izgledao je kao go tekst). Zuta kartica i crn tekst kad prepis kasni.
- * Stoji dole, bez dugmeta.
+ * Okvir preko ekrana dok diktat traje (1.98): crna traka gore, od ivice do
+ * ivice, 100 % neprovidna. Crno ide i ispod statusne trake, pa vrh telefona
+ * izgleda kao jedan crni header; sat i ikonice sistem crta preko nje. Tastatura
+ * dole ostaje slobodna. Fiksna visina tacno 3 reda, tekst levo, novi red ulazi
+ * dole, a stari izlaze gore (vidi [OkvirTekst]). Gornje ivice ravne, donje
+ * blago zaobljene. Zuta traka i crn tekst kad prepis kasni. Bez dugmeta.
  *
- * Prozor je FLAG_NOT_FOCUSABLE: polje u koje tekst ide mora da zadrzi fokus.
+ * Prozor je FLAG_NOT_FOCUSABLE i FLAG_NOT_TOUCHABLE: polje u koje tekst ide
+ * mora da zadrzi fokus, a dodiri prolaze kroz okvir.
  */
 class Pilula(
     private val context: Context,
@@ -24,11 +30,13 @@ class Pilula(
     private val onStop: () -> Unit,
 ) {
     private val windows = context.getSystemService(WindowManager::class.java)
-    private var pill: View? = null
+    private var pill: FrameLayout? = null
     private var preview: TextView? = null
     private val kartica = GradientDrawable()
     private var kasni = false
     private var poslednjiTekst = ""
+    private var pocetak = 0
+    private var raspored = ""
 
     /** Postavlja servis: da li prepis kasni (glas se cuje, a teksta nema). */
     var proveraKasnjenja: () -> Boolean = { false }
@@ -37,6 +45,9 @@ class Pilula(
         override fun run() {
             val v = pill ?: return
             postaviKasnjenje(proveraKasnjenja())
+            // Okret ekrana: prozor preko drugih aplikacija se ne pravi iznova,
+            // pa se sirina, statusna traka i izrez za kameru proveravaju ovde.
+            if (kljucRasporeda() != raspored) primeniRaspored()
             v.postDelayed(this, 500)
         }
     }
@@ -47,65 +58,79 @@ class Pilula(
             text = LISTENING
             textSize = 16f
             setTextColor(DIM)
-            // Razmak redova = luft trake gore + dole, da se trake dodiruju
-            // i da svaki red ima isti luft iznad i ispod slova.
-            maxLines = MAX_REDOVA
-            gravity = Gravity.BOTTOM or Gravity.START
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            kartica.cornerRadius = dp(16).toFloat()
-            kartica.setColor(TEGET)
-            background = kartica
+            gravity = Gravity.TOP or Gravity.START
+            setHorizontallyScrolling(false)
+            isVerticalScrollBarEnabled = false
+            includeFontPadding = true
+            // Podrazumevano (HIGH_QUALITY) prelamanje preuredi i ranije redove
+            // kad stigne nova rec, pa bi reci skakale. Jednostavno prelamanje
+            // menja samo poslednji red.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
+                hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+            }
         }
-        // Samo kartica, bez dugmeta: prozor ne prima dodire, pa tastatura
-        // ispod njega radi normalno. Diktat se zaustavlja kao i do sada.
+        kartica.setColor(CRNO)
+        val r = dp(16).toFloat()
+        kartica.cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
         val view = FrameLayout(context).apply {
-            addView(text, FrameLayout.LayoutParams(-1, -2))
+            background = kartica
+            addView(text, FrameLayout.LayoutParams(-1, visinaTeksta(text)))
         }
-        val params = WindowManager.LayoutParams(
-            context.resources.displayMetrics.widthPixels - dp(24),
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-            android.graphics.PixelFormat.TRANSLUCENT,
-        ).apply {
-            // Dole, iznad navigacione trake, sa malo lufta (2026-11-13).
-            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            y = dp(24)
-        }
+        pill = view
+        preview = text
+        val params = parametri()
         return runCatching { windows.addView(view, params) }.onSuccess {
-            pill = view
-            preview = text
             kasni = false
             poslednjiTekst = ""
+            pocetak = 0
             view.post(sat)
+        }.onFailure {
+            pill = null
+            preview = null
         }.isSuccess
     }
 
     fun osvezi(seconds: Int, busy: Boolean, polishing: Boolean) { /* No elapsed-time UI. */ }
 
+    /** Ceo prepis do sada; okvir sam bira sta se vidi. */
     fun pregled(tekst: String) {
         val t = preview ?: return
         poslednjiTekst = tekst.trim()
-        postaviTekst(t, poslednjiTekst.takeLast(450).ifBlank { LISTENING })
+        pocetak = OkvirTekst.vidljiviPocetak(poslednjiTekst, pocetak)
+        postaviTekst(t)
         oboji()
-        // Kartica ima najvise MAX_REDOVA redova. TextView tada crta PRVE redove,
-        // pa bi red koji se upravo izgovara ostao skriven. Zato se posle
-        // prelamanja odbace pocetni redovi i ostane samo rep.
-        t.post {
-            val layout = t.layout ?: return@post
-            if (layout.lineCount > MAX_REDOVA) {
-                val od = layout.getLineStart(layout.lineCount - MAX_REDOVA)
-                postaviTekst(t, t.text.subSequence(od, t.text.length).toString())
+    }
+
+    private fun postaviTekst(t: TextView) {
+        val deo = poslednjiTekst.substring(pocetak)
+        t.text = deo.ifBlank { LISTENING }
+        // setText pravi nov raspored odmah kad view vec ima sirinu; post je
+        // za prvi prikaz, dok sirina jos nije poznata.
+        pomeri(t)
+        t.post { pomeri(t) }
+    }
+
+    private fun pomeri(t: TextView) {
+        val layout = t.layout ?: return
+        if (poslednjiTekst.isNotBlank()) {
+            val poceci = (0 until layout.lineCount).map { layout.getLineStart(it) }
+            val novi = OkvirTekst.noviPocetak(pocetak, poceci)
+            if (novi != pocetak) {
+                pocetak = novi
+                t.text = poslednjiTekst.substring(pocetak)
+                t.post { pomeri(t) }
+                return
             }
         }
+        val vidljivo = t.height - t.totalPaddingTop - t.totalPaddingBottom
+        t.scrollTo(0, OkvirTekst.pomak(layout.height, vidljivo))
     }
 
     private fun postaviKasnjenje(novo: Boolean) {
         if (novo == kasni) return
         kasni = novo
-        kartica.setColor(if (kasni) ZUTO else TEGET)
-        preview?.let { postaviTekst(it, it.text.toString()) }
+        kartica.setColor(if (kasni) ZUTO else CRNO)
         oboji()
     }
 
@@ -127,8 +152,67 @@ class Pilula(
         pill = null
         preview = null
     }
-    private fun postaviTekst(t: TextView, tekst: String) {
-        t.text = tekst
+
+    /** Tri reda teksta plus isti luft gore i dole kao do sada (12 dp). */
+    private fun visinaTeksta(t: TextView) = t.lineHeight * MAX_REDOVA + dp(12) * 2
+
+    private data class Uvuceno(val gore: Int, val levo: Int, val desno: Int)
+
+    /** Statusna traka gore i izrez za kameru sa strane (u polozenom ekranu). */
+    private fun uvuceno(): Uvuceno {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val insets = windows.currentWindowMetrics.windowInsets.getInsetsIgnoringVisibility(
+                WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout(),
+            )
+            return Uvuceno(insets.top, insets.left, insets.right)
+        }
+        val id = context.resources.getIdentifier("status_bar_height", "dimen", "android")
+        val gore = if (id > 0) context.resources.getDimensionPixelSize(id) else dp(24)
+        return Uvuceno(gore, 0, 0)
+    }
+
+    private fun kljucRasporeda(): String {
+        val u = uvuceno()
+        val sirina = context.resources.displayMetrics.widthPixels
+        return "$sirina/${u.gore}/${u.levo}/${u.desno}"
+    }
+
+    private fun parametri(): WindowManager.LayoutParams {
+        val u = uvuceno()
+        raspored = kljucRasporeda()
+        val t = preview!!
+        t.setPadding(dp(14) + u.levo, dp(12), dp(14) + u.desno, dp(12))
+        pill!!.setPadding(0, u.gore, 0, 0)
+        return WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            u.gore + visinaTeksta(t),
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.OPAQUE,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = 0
+            y = 0
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                // Bez ovoga sistem gura prozor ispod statusne trake.
+                fitInsetsTypes = 0
+            }
+        }
+    }
+
+    private fun primeniRaspored() {
+        val v = pill ?: return
+        val params = parametri()
+        runCatching { windows.updateViewLayout(v, params) }
+        preview?.let { t -> t.post { pomeri(t) } }
     }
 
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
@@ -136,8 +220,8 @@ class Pilula(
     private companion object {
         const val LISTENING = "Listening…"
         const val DIM = 0x8CFFFFFF.toInt()
-        const val MAX_REDOVA = 6
-        const val TEGET = 0xE61F2933.toInt()  // teget 90 %, kao Mac (od 1.91)
-        const val ZUTO = 0xEBFFCC0D.toInt()
+        const val MAX_REDOVA = 3
+        const val CRNO = 0xFF000000.toInt()  // 100 % crno (od 1.98)
+        const val ZUTO = 0xFFFFCC0D.toInt()  // neprovidno zuto (od 1.98)
     }
 }

@@ -169,3 +169,9 @@
 - Telefon svaki upis završava tačno jednim razmakom (`TextPolish.zavrsiRazmakom` u `insertNow` i pri spasavanju posle prekida veze), za sve servise; posle preloma reda razmak ne ide, dupli razmak se skuplja u jedan. Isto pravilo Mac već ima (`_finish`).
 - Odbačena varijanta: čitanje znaka pre kursora preko Accessibility. Aplikacija namerno ne čita `node.text` jer WebView i polja sa natpisom (hint) prijavljuju natpis kao tekst, a kursor često nije dostupan; uz to bi radilo samo u nekim aplikacijama. Stalan razmak na kraju je predvidljiv i ne zavisi od polja.
 - Izvor: čet 76f7391f-d37d-4eed-af09-f0f875a9559e, korisnik 2026-11-29T02:23Z („nekad mi se desi da na telefonu nakon snimanja sa sonioxom ne stavi razmak na kraju”).
+
+## 2026-11-30, okvir uživo gore, crn, 3 reda (telefon)
+- Odluka: na telefonu okvir uživo stoji gore, od ivice do ivice, 100 % crn i ide i ispod statusne trake, pa vrh izgleda kao crni header. Fiksna visina tačno 3 reda, tekst levo, novi red ulazi dole, a stari izlaze gore. Gornje ivice ravne, donje zaobljene, bez dugmeta. Žuta pri kašnjenju ostaje. Zamenjuje teget karticu dole iz 1.89/1.91. Mac ostaje kakav je.
+- Odbačeno: B (boja headera aplikacije, morala bi da se pogađa) i C (dole iznad tastature, visina tastature se razlikuje od telefona do telefona).
+- Izvor: čet 936a1d84-76d3-45c3-aa29-514818d2ae18, korisnik 2026-11-30T09:36Z („hajde da probamo sa headerom gore pa cemo videti”).
+
