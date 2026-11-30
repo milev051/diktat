@@ -32,6 +32,14 @@ object OkvirTekst {
     /** Koliko redova okvir zauzima (1.104): raste sa tekstom, najvise [max]. */
     fun redovaOkvira(lineCount: Int, max: Int): Int = lineCount.coerceIn(1, max)
 
+    /**
+     * Visina okvira u pikselima: [redova] celih redova i [luft] gore i dole.
+     * Tacna je samo kad TextView nema includeFontPadding (1.105), jer je
+     * tada visina rasporeda tacno redova × lineHeight.
+     */
+    fun visinaOkvira(redova: Int, visinaReda: Int, luft: Int): Int =
+        visinaReda * redova.coerceAtLeast(1) + luft * 2
+
     /** Koliko piksela tekst ide nagore da se vidi poslednji red. */
     fun pomak(visinaTeksta: Int, vidljivaVisina: Int): Int =
         (visinaTeksta - vidljivaVisina).coerceAtLeast(0)

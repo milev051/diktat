@@ -29,4 +29,18 @@ class OkvirTekstTest {
     @Test fun okvirRasteRedPoRedDoPet() {
         assertEquals(listOf(1, 1, 2, 3, 4, 5, 5, 5), listOf(0, 1, 2, 3, 4, 5, 6, 40).map { OkvirTekst.redovaOkvira(it, 5) })
     }
+
+    @Test fun visinaOkviraJeCeoBrojRedovaPlusLuft() {
+        assertEquals(57 + 2 * 36, OkvirTekst.visinaOkvira(1, 57, 36))
+        assertEquals(5 * 57 + 2 * 36, OkvirTekst.visinaOkvira(5, 57, 36))
+        assertEquals(57 + 2 * 36, OkvirTekst.visinaOkvira(0, 57, 36))
+    }
+
+    // 1.105: sa includeFontPadding jedan red je visi od lineHeight, pa okvir
+    // od jednog reda sece donji deo slova u natpisu „Listening…”.
+    @Test fun trakaBezDodatnogLuftaFonta() {
+        val izvor = java.io.File("src/main/java/studio/room211/diktat/Pilula.kt").readText()
+        org.junit.Assert.assertTrue(izvor.contains("includeFontPadding = false"))
+        org.junit.Assert.assertFalse(izvor.contains("includeFontPadding = true"))
+    }
 }

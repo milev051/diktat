@@ -69,3 +69,32 @@ class LiveOkvirRast(unittest.TestCase):
         panel.set_paused(False)
         self.assertEqual(str(panel._view.storage.string()), "nesto")
         panel.hide()
+
+
+class LiveOkvirPlaceholder(unittest.TestCase):
+    """1.105: „Listening…” i jedan red teksta imaju istu visinu, „g” se ne sece."""
+
+    def test_placeholder_iste_visine_i_bez_secenja(self):
+        AppKit.NSApplication.sharedApplication()
+        panel = overlay.LivePanel()
+        panel._build()
+        try:
+            visine = []
+            for tekst in (overlay.PLACEHOLDER, "gjpyq gore"):
+                panel.set_text(tekst)
+                v = panel._view
+                b = v.bounds()
+                visine.append(b.size.height)
+                rep = v.bitmapImageRepForCachingDisplayInRect_(b)
+                v.cacheDisplayInRect_toBitmapImageRep_(b, rep)
+                sc = rep.pixelsHigh() / b.size.height
+                isecak = (b.size.height - overlay.TITL_PAD_Y) * sc
+                # Red piksela tik iznad donje ivice isecka mora biti prazan:
+                # inace su repovi slova (g, j, p, y) odseceni.
+                y = int(isecak) - 1
+                svetlo = [x for x in range(0, min(rep.pixelsWide(), 800))
+                          if rep.colorAtX_y_(x, y).redComponent() > 0.1]
+                self.assertEqual(svetlo, [], tekst)
+            self.assertEqual(visine[0], visine[1])
+        finally:
+            panel.hide()

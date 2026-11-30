@@ -101,7 +101,10 @@ class Pilula(
             gravity = Gravity.TOP or Gravity.START
             setHorizontallyScrolling(false)
             isVerticalScrollBarEnabled = false
-            includeFontPadding = true
+            // 1.105: bez dodatnog lufta fonta. Sa njim je jedan red visi od
+            // lineHeight (top/bottom umesto ascent/descent), pa je okvir od
+            // jednog reda secao donji deo slova („g” u „Listening…”).
+            includeFontPadding = false
             // Podrazumevano (HIGH_QUALITY) prelamanje preuredi i ranije redove
             // kad stigne nova rec, pa bi reci skakale. Jednostavno prelamanje
             // menja samo poslednji red.
@@ -126,6 +129,8 @@ class Pilula(
             poslednjiTekst = ""
             pocetak = 0
             view.post(sat)
+            // I sam natpis „Listening…” se poravnava kao tekst (1.105).
+            text.post { pomeri(text) }
             dodajDodir()
         }.onFailure {
             pill = null
@@ -264,7 +269,7 @@ class Pilula(
     }
 
     /** Trenutni broj redova (1 do 5) plus isti luft gore i dole kao do sada (12 dp). */
-    private fun visinaTeksta(t: TextView) = t.lineHeight * redova + dp(12) * 2
+    private fun visinaTeksta(t: TextView) = OkvirTekst.visinaOkvira(redova, t.lineHeight, dp(12))
 
     private data class Uvuceno(val gore: Int, val levo: Int, val desno: Int)
 

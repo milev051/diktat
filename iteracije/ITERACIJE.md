@@ -118,3 +118,10 @@
 - **Urađeno:** Mac: držanje prekidača >0,2 s dok snima = pauza/nastavak, kratak pritisak = Stop na puštanju, držanje dok ne snima = meni. Telefon: dodir na polje za unos ili na traku = pauza/nastavak. Pauza zaustavlja snimanje zvuka i zatvara Soniox vezu. Oznaka „⏸ Pauza“ (plava) i siv tekst. Okvir na oba uređaja raste od 1 do 5 redova.
 - **Dokaz:** iteracije/snimci/1104-mac-okvir-1-red.png, 1104-mac-okvir-5-redova.png, 1104-mac-okvir-pauza.png (render probnog teksta). Telefon bez snimka: nije povezan preko adb. Python 425/425, Android 129/129. Izdanje v1.104 sa APK-om, Mac instaliran.
 - **Status:** otvoreno (provera uživo: mikrofon, dodir na polje u Chrome-u/Agent Desku, prag 0,2 s na tasteru).
+
+## 2026-11-30 17:00 · odsečen „Listening…” u okviru od jednog reda (1.105)
+- **Citat korisnika:** „sad je problem to sto listening na primer g na kraju ispada kada je 1 red u pitanju, to jest ne ispada kada pocne da se diktira ali ispada kada pise samo onaj placeholder i izgleda ruzno“
+- **Razlog:** od 1.104 traka ima visinu jednog reda, a donji deo slova u natpisu je odsečen.
+- **Urađeno:** telefon: TextView trake bez `includeFontPadding` (sa njim je jedan red viši od `lineHeight`, jer koristi top/bottom fonta umesto ascent/descent), a natpis se poravnava kao tekst već pri prikazu (`pomeri` posle `prikazi`). Ranije je tekst bio pomeren na dno pa se nije videlo, a natpis nije, pa je donji deo slova bio izvan okvira. Mac: crtež proveren, „Listening…” nije bio odsečen (mastilo do 74. piksela, isečak na 76.), kod nije menjan; dodat test koji to čuva.
+- **Dokaz:** iteracije/snimci/1105-mac-listening-1-red.png. Telefon bez snimka: nije povezan preko adb. Python 426/426.
+- **Status:** otvoreno (provera na telefonu).
