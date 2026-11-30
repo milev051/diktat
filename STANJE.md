@@ -1,6 +1,6 @@
 # Stanje
 _2026-11-30_
-- 1.104 (Mac i telefon): pauza diktata (Mac: drži prekidač >0,2 s dok snima; telefon: dodir na polje za unos ili traku), Soniox veza se zatvara za vreme pauze; Mac meni na držanje 0,2 s; okvir raste red po red do 5. Otvoreno: provera uživo, posebno da li Chrome javlja klik na polje (ako ne, radi dodir na traku).
+- 1.104 (Mac i telefon): pauza diktata (Mac: drži prekidač >0,2 s dok snima; telefon: dodir na polje za unos ili traku), Soniox veza se zatvara za vreme pauze; Mac meni na držanje 0,2 s; okvir raste red po red do 5. Objavljeno https://github.com/milev051/diktat/releases/tag/v1.104; Mac instaliran. Otvoreno: provera uživo, posebno da li Chrome javlja klik na polje (ako ne, radi dodir na traku).
 - Folder je sada `/Users/milev051/Desktop/Projects/Android apps/20260904 Diktat` (ranije „20260904 Google Speech to Text”). Mac Diktat radi iz novog izvora; stara putanja ostaje samo u potpisanom `diktat.sh` do sledećeg `./make_app.sh install`.
 - 1.103 (telefon): traka uživo kao prozor pristupačnosti, potpuno neprovidna (Android 12+ je običan prozor zatamnjivao na ~80 %). Objavljeno https://github.com/milev051/diktat/releases/tag/v1.103. Otvoreno: provera na telefonu.
 - 1.102 (Mac): okvir uživo bez senke, neproziran crn prozor. Telefon nije menjan (uzrok tamo nije nađen; čeka snimak ekrana ako se ponovi). Objavljeno https://github.com/milev051/diktat/releases/tag/v1.102; Mac instaliran.
