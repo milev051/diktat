@@ -251,7 +251,7 @@ class Overlay:
 
 LIVE_MAX_WIDTH = 760.0
 LIVE_MAX_HEIGHT = 260.0
-LIVE_BOTTOM = 120.0
+LIVE_BOTTOM = 12.0        # dole, tik iznad Dock-a (1.101)
 LIVE_CHARS = 400          # koliko poslednjih znakova stoji na ekranu
 # Izgled kao u 1.76 (vraceno 2026-11-25 na zahtev korisnika): tamna teget
 # kutija fiksne sirine, zaobljena, tekst levo. Titl sa trakom po redu (1.87)
@@ -260,9 +260,11 @@ TITL_FONT = 17.0
 TITL_PAD_X = 18.0         # unutrasnji luft kutije levo i desno
 TITL_PAD_Y = 18.0         # i gore i dole
 TITL_RAZMAK = 2.0         # dodatni razmak izmedju redova
-TITL_UGAO = 14.0
-TITL_TRAKA = (0.12, 0.16, 0.20, 0.90)   # #1F2933, teget kartica iz Android 1.76
-TITL_TRAKA_KASNI = (1.00, 0.80, 0.05, 0.92)   # zuto: prepis kasni, mikrofon snima
+# 1.101 (korisnik 30.11.): potpuno crna, ostre ivice, dole na sredini ekrana,
+# ista sirina. Zuta pri kasnjenju ostaje, takodje neprovidna.
+TITL_UGAO = 0.0
+TITL_TRAKA = (0.0, 0.0, 0.0, 1.0)
+TITL_TRAKA_KASNI = (1.00, 0.80, 0.05, 1.0)   # zuto: prepis kasni, mikrofon snima
 PLACEHOLDER = "Listening…"
 
 
@@ -334,9 +336,7 @@ class TitlView(AppKit.NSView):
         if not redovi:
             return
         AppKit.NSColor.colorWithRed_green_blue_alpha_(*self.traka).set()
-        AppKit.NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
-            self.bounds(), TITL_UGAO, TITL_UGAO
-        ).fill()
+        AppKit.NSBezierPath.fillRect_(self.bounds())
         self.lm.drawGlyphsForGlyphRange_atPoint_(
             AppKit.NSMakeRange(0, self.lm.numberOfGlyphs()),
             AppKit.NSMakePoint(TITL_PAD_X, TITL_PAD_Y),
@@ -350,7 +350,7 @@ class LivePanel:
     celinu. Ovde se vidi i medjurezultat, koji se u polje namerno NE kuca:
     model sme da ga promeni, pa bi kasnija izmena obrisala rucnu ispravku.
 
-    Izgled (od 2026-11-25, kao u 1.76): tamna teget kutija fiksne sirine,
+    Izgled (od 1.101): potpuno crna kutija ostrih ivica, fiksne sirine, dole,
     tekst levo. Kad prepis kasni, kutija postaje zuta, tekst crn.
 
     Panel je `NonactivatingPanel`, propusta klik i nikad ne uzima fokus, jer

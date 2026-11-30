@@ -215,11 +215,18 @@ class DictationService : Service() {
         pilula.osvezi(elapsed(), busy = true, polishing = polishing)
         zapamtiOdmah()
 
+        if (cfg.longRecording && uzivo()) {
+            // 1.101: Stop je kraj. U polje odmah ide tekst koji je u tom trenutku
+            // na traci, veza se sece, a sve sto bi servis vratio posle toga se
+            // odbacuje. Ranije se cekao konacan prepis, pa je tekst upadao
+            // 1-3 s kasnije, u sta god da je korisnik tada kucao.
+            zavrsiSaPrikazom(javi = false)
+            return
+        }
         if (cfg.longRecording) {
             // Petlja sama pokupi ostatak iz reda i posalje rep; ovde se samo
             // trazi kraj, da se poslednji komadi ne izgube.
             recorder?.requestStop()
-            if (uzivo()) handler.postDelayed(salvageRunnable, 8_000)
             return
         }
 
@@ -310,10 +317,11 @@ class DictationService : Service() {
                 val text = GeminiStt.postProcess(raw, cfg).trim()
                 kasnjenje.reset()
                 zapamtiPrikaz(text)
-                if (cfg.geminiLivePreview) {
+                // Posle Stop-a (1.101) zakasneli odgovor ne sme ni na traku.
+                if (cfg.geminiLivePreview && !sesijaZavrsena.get()) {
                     // Ceo tekst: okvir sam odbacuje cele stare redove (1.98).
                     handler.post {
-                        if (session == mojaSesija) pilula.pregled(text)
+                        if (session == mojaSesija && !sesijaZavrsena.get()) pilula.pregled(text)
                     }
                 }
             }
@@ -399,7 +407,14 @@ class DictationService : Service() {
      * Tok nije završio posle Stop-a, ili je korisnik ponovo pritisnuo Završi.
      * U polje ide tekst koji je već bio na prikazu, pa se veza seče.
      */
-    private fun prisilnoZavrsi() {
+    private fun prisilnoZavrsi() = zavrsiSaPrikazom(javi = true)
+
+    /**
+     * Kraj sa tekstom koji je na traci: upis (ili clipboard), veza se sece, a
+     * zakasneli odgovor servisa vise ne moze da upise nista (`sesijaZavrsena`).
+     * Bez teksta na traci ne upisuje se nista.
+     */
+    private fun zavrsiSaPrikazom(javi: Boolean) {
         if (!sesijaZavrsena.compareAndSet(false, true)) return
         handler.removeCallbacks(salvageRunnable)
         handler.removeCallbacks(tickRunnable)
@@ -416,8 +431,8 @@ class DictationService : Service() {
             cfg.addHistory(clean)
             val upis = if (cfg.trailingSpace) TextPolish.zavrsiRazmakom(clean) else clean
             upisiIliKopiraj(upis) { upisano ->
-                toast(if (upisano) "Veza je stala. Prikazan tekst je upisan."
-                      else "Veza je stala. Prikazan tekst je kopiran.")
+                if (javi) toast(if (upisano) "Veza je stala. Prikazan tekst je upisan."
+                                else "Veza je stala. Prikazan tekst je kopiran.")
             }
         }
         pending.set(0)

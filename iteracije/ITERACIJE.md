@@ -90,3 +90,10 @@
 - **Urađeno:** drugi pritisak tokom završavanja odmah završava; Stop u obaveštenju; „Zaustavi i restartuj Diktat”; osigurač trake 3 s.
 - **Dokaz:** Android 125/125, izdanje v1.100. Snimak pre: Agent Desk data/prilozi/936a1d84…/20261130-100413-Screenshot_20261130_110401_One UI Home.webp (nije kopiran u repo, lični sadržaj). Snimak posle nije napravljen: telefon nije bio povezan preko adb.
 - **Status:** otvoreno (čeka proveru na telefonu).
+
+## 2026-11-30 11:50 · Stop je kraj, Mac okvir crn dole (1.101)
+- **Citat korisnika:** „sto se tice diktata za kompjuter mozes namestiti isto skroz tamnu tj skroz crnu pozadinu sa ostrim ivicama koje ce se nalaziti na dnu ekrana na centru sirina moze biti ista kao sto je sad samo sto neka se nalazi na dnu ekrana i neka bude crna pozadina ali takodje popravi da ukoliko zatvori diktat da se ne ispisuje nista nakon toga posto mi se cesto desava da nakon sto stopiram diktiranje verovatno soniox nije zavrsio preradu to se google-om isto i onda stopiram i desi mi se da nakon 2 3 sekunde kada kasni prikaze se to jest upise se i to”
+- **Razlog:** tekst je upadao u polje 2-3 s posle Stop-a.
+- **Urađeno:** Mac i telefon: na Stop samo tekst sa okvira, zakasneli ostatak samo u istoriju; Mac okvir crn, oštre ivice, dole.
+- **Dokaz:** `tests/test_stop_bez_kasnjenja.py` (4 testa), Python 410/410, Android 125/125, izdanje v1.101.
+- **Status:** otvoreno (provera uživo).

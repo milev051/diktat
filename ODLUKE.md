@@ -185,3 +185,8 @@
 - Sigurni izlazi: dugme Stop u obaveštenju, dugme „Zaustavi i restartuj Diktat” u aplikaciji (čuva tekst u istoriju), traka sama nestaje posle 3 s bez snimanja i obrade.
 - Izvor: čet 936a1d84-76d3-45c3-aa29-514818d2ae18, korisnik 2026-11-30T10:04Z („namesti da na telefonu mogu da pokrenem ali takodje i da iskljucim snimanje gde god da sam … da dodamo neko power off dugme ili za restartovanje”).
 
+## 2026-11-30, Stop je kraj, Mac okvir crn dole (1.101)
+- Na Stop se upisuje samo tekst koji je u tom trenutku u okviru; sve što servis vrati kasnije ide samo u istoriju, nikad u polje. Zamenjuje ranije čekanje konačnog prepisa na Stop i dopisivanje ostatka (Mac i telefon). Kod Soniox/Gemini Live bez teksta na Stop ne upisuje se ništa. Google/OpenAI bez okvira i dalje upisuju rezultat, jer drugog teksta nema.
+- Mac okvir uživo: potpuno crn, oštre ivice, dole na sredini ekrana iznad Dock-a, ista širina; žuta pri kašnjenju ostaje, neprovidna.
+- Izvor: čet 936a1d84-76d3-45c3-aa29-514818d2ae18, korisnik 2026-11-30T10:33Z („skroz crnu pozadinu sa ostrim ivicama koje ce se nalaziti na dnu ekrana na centru … popravi da ukoliko zatvori diktat da se ne ispisuje nista nakon toga”).
+

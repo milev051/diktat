@@ -417,6 +417,16 @@ class Snimanje:
             self._sacuvani_dirty = True
 
         dodatak = insert.ostatak_prepisa(u_polju, najbolji)
+        # 1.101: posle Stop-a nista ne stize u polje sa zakasnjenjem. Na Stop je
+        # u polje vec otisao tekst sa okvira (`_unesi_vidljivi_prepis`); ostatak
+        # koji Soniox, Gemini ili Google vrate kasnije ostaje samo u istoriji.
+        # Ranije se dopisivao 2-3 s kasnije, u sta god da je korisnik tada kucao.
+        # Kod Soniox/Gemini Live, ako na Stop nije bilo teksta, ne upisuje se nista.
+        # Google i OpenAI bez okvira (kratak diktat) i dalje upisuju kad stigne
+        # rezultat, jer drugog teksta nema.
+        kasni_tekst = ""
+        if dodatak and (u_polju or self._strim_uzivo()):
+            kasni_tekst, dodatak = dodatak, ""
 
         if recorder.cancelled:
             self.upis.predaj(ticket, "", recorder.session)
@@ -439,6 +449,12 @@ class Snimanje:
             self.state.set(phase="error", message=error)
             return
 
+        if kasni_tekst and not u_polju:
+            self.last_transcription_status = "Text arrived after Stop: saved in history, not typed."
+            self.upis.predaj(ticket, "", recorder.session)
+            self._settle_phase("(posle Stop-a, u istoriji)")
+            return
+
         if not dodatak and not u_polju:
             self.last_transcription_status = "No speech recognized."
             self.upis.predaj(ticket, "", recorder.session)
@@ -459,8 +475,15 @@ class Snimanje:
 
         self.last_transcription_status = "Transcription completed." if u_polju else "No speech recognized."
         if u_polju:
-            self.upis.zapamti(u_polju, sesija=recorder.session)
+            # Zakasneli ostatak se ne kuca, ali ostaje u istoriji (1.101).
+            self.upis.zapamti(najbolji if kasni_tekst else u_polju, sesija=recorder.session)
         self.upis.predaj(ticket, "", recorder.session)
+
+    def _strim_uzivo(self) -> bool:
+        """Servis koji prepisuje dok se govori i pokazuje tekst u okviru."""
+        if self.cfg.get("transcription_provider", "google") == "openai":
+            return False
+        return bool(sonioxstt.enabled(self.cfg) or geministt.enabled(self.cfg))
 
     def _finish(self, text: str) -> str:
         # Razmak na kraju je uvek: bez njega se recenice slepe pri nadovezivanju.
