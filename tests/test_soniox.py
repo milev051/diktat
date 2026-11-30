@@ -118,3 +118,57 @@ class DirektanUpis(unittest.TestCase):
             self.assertEqual(os.stat(p).st_mode & 0o777, 0o600)
             sacuvaj_soniox_kljuc("", p)
             self.assertFalse(p.exists())
+
+    def test_pauza_zatvara_vezu_i_nastavak_otvara_novu(self):
+        """1.104: za vreme pauze Soniox veza nije otvorena (sesija se naplacuje)."""
+        napravljeni = []
+
+        def fabrika(url, timeout):
+            ws = LazniWS(url, timeout)
+            napravljeni.append(ws)
+            return ws
+
+        pauza = {"da": False}
+
+        def komadi():
+            yield b"\x00\x01" * 10
+            pauza["da"] = True
+            # Za vreme pauze mikrofon ne daje zvuk, samo prazne komade za budjenje.
+            yield b""
+            yield b""
+            self.assertEqual(len(napravljeni), 1)
+            pauza["da"] = False
+            yield b"\x00\x01" * 10
+            yield b"\x00\x01" * 10
+
+        cfg = {"soniox_api_key": "x", "sample_rate": 16000}
+        prikazi = []
+        tekst = sonioxstt.recognize_live_stream(
+            komadi(), cfg, on_update=prikazi.append, _ws_factory=fabrika,
+            pauzirano=lambda: pauza["da"])
+        self.assertEqual(tekst, "Dobar dan Dobar dan")
+        self.assertEqual(len(napravljeni), 2)
+        self.assertEqual([v for v, _ in napravljeni[0].poslato], ["json", "bin", "text"])
+        self.assertEqual([v for v, _ in napravljeni[1].poslato], ["json", "bin", "bin", "text"])
+        self.assertIn("Dobar dan Dobar dan", prikazi)
+
+    def test_stop_za_vreme_pauze_ne_otvara_novu_vezu(self):
+        napravljeni = []
+
+        def fabrika(url, timeout):
+            ws = LazniWS(url, timeout)
+            napravljeni.append(ws)
+            return ws
+
+        pauza = {"da": False}
+
+        def komadi():
+            yield b"\x00\x01" * 10
+            pauza["da"] = True
+            yield b""
+
+        tekst = sonioxstt.recognize_live_stream(
+            komadi(), {"soniox_api_key": "x", "sample_rate": 16000},
+            _ws_factory=fabrika, pauzirano=lambda: pauza["da"])
+        self.assertEqual(tekst, "Dobar dan")
+        self.assertEqual(len(napravljeni), 1)

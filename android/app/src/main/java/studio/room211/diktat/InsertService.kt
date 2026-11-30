@@ -72,7 +72,18 @@ class InsertService : AccessibilityService() {
         super.onDestroy()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    /**
+     * Dodir na polje za unos dok se snima = pauza ili nastavak (1.104).
+     * Gleda se samo klik na polje koje se moze menjati; nasi prozori se
+     * preskacu (traka ima svoj dodir).
+     */
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED) return
+        if (!DictationService.isRecording || event.packageName == packageName) return
+        val polje = runCatching { event.source?.isEditable == true }.getOrDefault(false) ||
+            event.className?.toString()?.contains("EditText") == true
+        if (polje) DictationService.prebaciPauzu()
+    }
     override fun onInterrupt() {}
 
     private var liveNode: AccessibilityNodeInfo? = null

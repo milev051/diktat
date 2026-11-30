@@ -29,6 +29,9 @@ object OkvirTekst {
         return pocetak + poceciRedova[poceciRedova.size - ZADRZI_REDOVA]
     }
 
+    /** Koliko redova okvir zauzima (1.104): raste sa tekstom, najvise [max]. */
+    fun redovaOkvira(lineCount: Int, max: Int): Int = lineCount.coerceIn(1, max)
+
     /** Koliko piksela tekst ide nagore da se vidi poslednji red. */
     fun pomak(visinaTeksta: Int, vidljivaVisina: Int): Int =
         (visinaTeksta - vidljivaVisina).coerceAtLeast(0)

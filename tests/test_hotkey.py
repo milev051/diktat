@@ -378,6 +378,92 @@ class DugiPritisak(unittest.TestCase):
         self.assertNotIn("meni", self.dogadjaji)
 
 
+class PauzaTasterom(unittest.TestCase):
+    """1.104: dok snima, drzanje >0,2 s pauzira/nastavlja, kratak pritisak je Stop."""
+
+    def _listener(self):
+        cfg = {"hotkey": "alt_r", "mode": "toggle", "min_seconds": 0.35}
+        self.dogadjaji = []
+        s = hotkey.HotkeyListener(
+            cfg, on_start=lambda: True, on_stop=lambda: self.dogadjaji.append("stop"),
+            on_cancel=lambda *a: self.dogadjaji.append(("cancel",) + a),
+            on_menu=lambda: self.dogadjaji.append("meni"),
+            on_pause=lambda: self.dogadjaji.append("pauza"),
+        )
+        s._fire = lambda fn, *a: fn(*a)
+        s._start = lambda: None
+        hotkey.threading.Timer = _LazniTajmer
+        return s
+
+    def tearDown(self):
+        hotkey.threading.Timer = _PRAVI_TAJMER
+
+    def _pokreni(self, s):
+        s._on_press(keyboard.Key.alt_r)
+        s._on_release(keyboard.Key.alt_r)
+        s._dugi_pritisak(s._dugi_br)
+        self.assertTrue(s._active)
+
+    def test_prag_je_0_2_s(self):
+        self.assertEqual(hotkey.DUGI_PRITISAK, 0.2)
+
+    def test_drzanje_dok_snima_pauzira_i_ne_zaustavlja(self):
+        s = self._listener()
+        self._pokreni(s)
+        s._on_press(keyboard.Key.alt_r)
+        self.assertEqual(self.dogadjaji, [])      # Stop ne ide na pritisak
+        s._dugi_pritisak(s._dugi_br)
+        s._on_release(keyboard.Key.alt_r)
+        self.assertTrue(s._active)
+        self.assertEqual(self.dogadjaji, ["pauza"])
+        # Ponovno drzanje nastavlja (isti signal, aplikacija prebacuje stanje).
+        s._on_press(keyboard.Key.alt_r)
+        s._dugi_pritisak(s._dugi_br)
+        s._on_release(keyboard.Key.alt_r)
+        self.assertEqual(self.dogadjaji, ["pauza", "pauza"])
+        self.assertTrue(s._active)
+
+    def test_kratak_pritisak_dok_snima_je_stop_na_pustanju(self):
+        s = self._listener()
+        self._pokreni(s)
+        s._on_press(keyboard.Key.alt_r)
+        s._on_release(keyboard.Key.alt_r)
+        s._dugi_pritisak(s._dugi_br)              # tajmer istekne posle pustanja
+        self.assertFalse(s._active)
+        self.assertEqual(self.dogadjaji, ["stop"])
+
+    def test_kratak_pritisak_za_vreme_pauze_zaustavlja(self):
+        s = self._listener()
+        self._pokreni(s)
+        s._on_press(keyboard.Key.alt_r)
+        s._dugi_pritisak(s._dugi_br)
+        s._on_release(keyboard.Key.alt_r)
+        s._on_press(keyboard.Key.alt_r)
+        s._on_release(keyboard.Key.alt_r)
+        self.assertEqual(self.dogadjaji, ["pauza", "stop"])
+        self.assertFalse(s._active)
+
+    def test_drzanje_dok_ne_snima_otvara_meni(self):
+        s = self._listener()
+        s._on_press(keyboard.Key.alt_r)
+        s._dugi_pritisak(s._dugi_br)
+        s._on_release(keyboard.Key.alt_r)
+        self.assertEqual(self.dogadjaji, [("cancel", "meni"), "meni"])
+        self.assertFalse(s._active)
+
+    def test_dugme_misa_isto_pauzira(self):
+        s = self._listener()
+        s.mouse_button = 4
+        with s._lock:
+            s._pritisak(); s._pustanje()
+        with s._lock:
+            s._pritisak()
+        s._dugi_pritisak(s._dugi_br)
+        with s._lock:
+            s._pustanje()
+        self.assertEqual(self.dogadjaji, ["pauza"])
+
+
 class _LazniTajmer:
     def __init__(self, *a, **kw):
         self.daemon = True

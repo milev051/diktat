@@ -121,6 +121,7 @@ class Snimanje:
             self._prikaz_u_polju = ""
             self._live_text_dirty = True
             self._live_waiting = False
+            self._live_pauza = False
             self._live_last_update_at = time.monotonic()
             self._record_started_at = time.monotonic()
             recorder.pokrenuto = self._record_started_at
@@ -160,6 +161,26 @@ class Snimanje:
         cuvar = threading.Timer(rep + STOP_ROK, self._cuvar_zaustavljanja, args=(recorder,))
         cuvar.daemon = True
         cuvar.start()
+
+    def _prebaci_pauzu(self):
+        """Drzanje prekidaca dok snima (1.104): pauza ili nastavak.
+
+        Za vreme pauze mikrofon ostaje otvoren, ali se zvuk odbacuje vec u
+        `Recorder`-u: ne ide na mrezu ni u rezervni snimak, a Soniox veza se
+        zatvara (vidi `sonioxstt.recognize_live_stream`).
+        """
+        with self._session_lock:
+            recorder = self._recorder
+            if (recorder is None or getattr(recorder, "zaustavljen", False)
+                    or getattr(recorder, "cancelled", False)
+                    or not hasattr(recorder, "postavi_pauzu")):
+                return
+            nova = not recorder.pauza
+            recorder.postavi_pauzu(nova)
+            self._live_pauza = nova
+            self._live_text_dirty = True
+        dnevnik.zapisi("pauza" if nova else "nastavak",
+                       sesija=getattr(recorder, "session", None))
 
     def _sacuvaj_prepis(self, recorder, tekst):
         if not tekst or not tekst.strip():
@@ -328,7 +349,7 @@ class Snimanje:
                 return                      # cekamo model, ne gasi prikaz
             self.state.set(phase="thinking" if busy else "idle", message=message)
 
-    def _tracked(self, recorder):
+    def _tracked(self, recorder, budi=False):
         """Mikrofon i mreza su odvojeni: zvuk cita zasebna nit.
 
         Ranije je mikrofon citao onaj ko salje na mrezu. Kad Gemini Live
@@ -356,7 +377,16 @@ class Snimanje:
         def komadi():
             try:
                 while True:
-                    komad = red.get()
+                    if budi:
+                        # Prazan komad svakih 0,25 s budi potrosaca i kad
+                        # zvuka nema (pauza), da na vreme zatvori Soniox vezu.
+                        try:
+                            komad = red.get(timeout=0.25)
+                        except queue.Empty:
+                            yield b""
+                            continue
+                    else:
+                        komad = red.get()
                     if komad is None:
                         return
                     yield komad

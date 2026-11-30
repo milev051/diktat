@@ -78,10 +78,35 @@ class Recorder:
         self.captured = 0
         self.last_audio_at = 0.0
         self.hit_limit = False   # snimanje prekinuto granicom, ne korisnikom
+        # Pauza (1.104): zvuk iz mikrofona se odbacuje vec u callback-u, pa
+        # nista od tog dela ne ide ni na mrezu ni u rezervni snimak. Vreme
+        # pauze se ne racuna u granicu snimanja.
+        self._pauza_od = None
+        self._pauza_ukupno = 0.0
+
+    @property
+    def pauza(self) -> bool:
+        return self._pauza_od is not None
+
+    def postavi_pauzu(self, pauza: bool) -> bool:
+        """Ukljuci ili iskljuci pauzu; vrati True ako se stanje promenilo."""
+        if bool(pauza) == self.pauza:
+            return False
+        if pauza:
+            self._pauza_od = time.monotonic()
+            self._level = 0.0
+        else:
+            self._pauza_ukupno += time.monotonic() - self._pauza_od
+            self._pauza_od = None
+        return True
+
+    def pauzirano_sekundi(self) -> float:
+        tekuca = time.monotonic() - self._pauza_od if self._pauza_od is not None else 0.0
+        return self._pauza_ukupno + tekuca
 
     # -- unutrasnji callback iz PortAudio niti --
     def _callback(self, indata, frames, time_info, status):  # noqa: ARG002
-        if self._stop.is_set():
+        if self._stop.is_set() or self._pauza_od is not None:
             return
         data = bytes(indata)
         self.captured += len(data)
@@ -197,7 +222,7 @@ class Recorder:
         """Generator PCM bajtova; zavrsava se na stop() ili max_seconds."""
         deadline = time.monotonic() + self.max_seconds
         while True:
-            if time.monotonic() > deadline:
+            if time.monotonic() > deadline + self.pauzirano_sekundi():
                 self.hit_limit = True
                 return
             try:

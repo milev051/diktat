@@ -73,10 +73,12 @@ class GeminiTok:
 
     def _transcribe_soniox(self, recorder):
         """Soniox stt-rt-v6: isti okvir uživo kao Gemini Live, zvuk ide u toku."""
-        komadi = self._tracked(recorder)
+        komadi = self._tracked(recorder, budi=True)
         prikaz = lambda tekst: self._live_preview(recorder, tekst)
+        # Pauza zatvara Soniox vezu: otvorena sesija se naplacuje i bez zvuka.
         sirovo = sonioxstt.recognize_live_stream(
-            komadi, self.cfg, timeout=LIVE_MREZNI_ROK, on_update=prikaz)
+            komadi, self.cfg, timeout=LIVE_MREZNI_ROK, on_update=prikaz,
+            pauzirano=lambda: bool(getattr(recorder, "pauza", False)))
         if recorder.cancelled:
             return ""
         self._settle_phase()
@@ -165,9 +167,13 @@ class GeminiTok:
             self._live_text_dirty = True
         # Kasnjenje se ne ispisuje: tacka u okviru postaje narandzasta i brze
         # pulsira, pa nema teksta koji treba procitati usred diktiranja.
-        kasni = bool(getattr(self, "_live_waiting", False))
+        pauza = bool(getattr(self, "_live_pauza", False)
+                     and getattr(recorder, "pauza", False))
+        kasni = bool(getattr(self, "_live_waiting", False)) and not pauza
         if hasattr(self.live_panel, "set_delayed"):
             self.live_panel.set_delayed(kasni)
+        if hasattr(self.live_panel, "set_paused"):
+            self.live_panel.set_paused(pauza)
         status = ""
         trace = getattr(self, "_live_trace", None)
         if show_diagnostics and trace is not None:

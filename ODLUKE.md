@@ -198,3 +198,9 @@
 - Traka uživo na telefonu se prikazuje kao `TYPE_ACCESSIBILITY_OVERLAY` preko servisa za upis (`InsertService`), radi pune neprozirnosti; Android 12+ običan prozor preko aplikacija koji propušta dodire zatamnjuje samo do ~80 %. Ako servis nije uključen, ostaje običan prozor.
 - Izvor: čet 936a1d84-76d3-45c3-aa29-514818d2ae18, korisnik 2026-11-30T11:34Z (snimak ekrana sa providnom trakom).
 
+
+## 2026-11-30, pauza diktata i okvir red po red (1.104)
+- Mac: prekidač dok snima: kratak pritisak = Stop (na puštanju), držanje duže od 0,2 s = pauza ili nastavak. Dok ne snima, držanje 0,2 s otvara meni (zamenjuje 0,5 s iz 1.92). Telefon: dodir na polje za unos ili na traku uživo = pauza ili nastavak.
+- Pauza ne snima zvuk i zatvara Soniox vezu (Soniox naplaćuje otvorenu sesiju i bez zvuka); nastavak otvara novu vezu i nastavlja tekst. Oznaka: plavo „⏸ Pauza“ ispred teksta, tekst siv.
+- Okvir uživo na Macu i telefonu raste red po red od 1 do 5 redova, posle toga stari redovi izlaze gore. Zamenjuje fiksnih 5 redova iz 1.99.
+- Izvor: čet d9c402a7-4942-42ac-90ba-acb5c368e5e2 (podčet Agent Desk 6), korisnik 2026-11-30T15:20Z.

@@ -70,9 +70,48 @@ def _tekst(tokeni) -> str:
 
 
 def recognize_live_stream(komadi, cfg, timeout=20, on_update=None,
-                          _ws_factory=WebSocket) -> str:
+                          _ws_factory=WebSocket, pauzirano=None) -> str:
     """Šalji komade dok stižu; vrati ceo prepis kad server završi.
+
+    Sa `pauzirano` (1.104) pauza zatvara vezu: Soniox naplaćuje celo trajanje
+    otvorene sesije, i kad se ne šalje zvuk (keepalive ne pomaže). Prvi zvuk
+    posle pauze otvara novu vezu, a tekst se nastavlja na prethodni.
     """
+    if pauzirano is None:
+        return _jedna_veza(komadi, cfg, timeout, on_update, _ws_factory)
+    izvor = iter(komadi)
+    delovi = []
+    stanje = {"kraj": False}
+
+    def spoji(tekst=""):
+        return " ".join(d for d in (*delovi, tekst.strip()) if d)
+
+    def deo(prvi):
+        yield prvi
+        for komad in izvor:
+            if komad:
+                yield komad
+            if pauzirano():
+                return
+        stanje["kraj"] = True
+
+    prikaz = None if on_update is None else (lambda t: on_update(spoji(t)))
+    while not stanje["kraj"]:
+        prvi = None
+        for komad in izvor:
+            if komad and not pauzirano():
+                prvi = komad
+                break
+        if prvi is None:
+            break
+        tekst = _jedna_veza(deo(prvi), cfg, timeout, prikaz, _ws_factory)
+        if tekst:
+            delovi.append(tekst)
+    return spoji()
+
+
+def _jedna_veza(komadi, cfg, timeout, on_update, _ws_factory) -> str:
+    """Jedna Soniox veza: šalji komade dok traju, vrati njen prepis."""
     api_key = key(cfg)
     konacni = []
     stanje = {"privremeni": [], "error": None, "kraj": False}

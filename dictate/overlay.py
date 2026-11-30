@@ -266,6 +266,20 @@ TITL_UGAO = 0.0
 TITL_TRAKA = (0.0, 0.0, 0.0, 1.0)
 TITL_TRAKA_KASNI = (1.00, 0.80, 0.05, 1.0)   # zuto: prepis kasni, mikrofon snima
 PLACEHOLDER = "Listening…"
+# 1.104: okvir raste red po red do LIVE_REDOVA, posle toga se vide samo
+# poslednji redovi (stari izlaze gore), bez velikog praznog pravougaonika.
+LIVE_REDOVA = 5
+# Pauza (1.104): plava oznaka ispred teksta, tekst posivi.
+PAUZA_OZNAKA = "⏸ Pauza  "
+PAUZA_BOJA = (0.45, 0.75, 1.0, 1.0)
+PAUZA_TEKST = 0.55
+
+
+def visina_za_redove(redova, visina_reda, razmak, pad) -> float:
+    """Visina okvira sa tacno `redova` redova teksta i luftom gore i dole."""
+    if redova <= 0:
+        return 0.0
+    return math.ceil(redova * visina_reda + (redova - 1) * razmak + 2 * pad)
 
 
 class TitlView(AppKit.NSView):
@@ -285,13 +299,14 @@ class TitlView(AppKit.NSView):
         self.storage.addLayoutManager_(self.lm)
         self.traka = TITL_TRAKA
         self.visina_reda = 0.0
+        self.pomak = 0.0
         return self
 
     def isFlipped(self):
         return True
 
     @objc.python_method
-    def postavi(self, text, boja, font):
+    def postavi(self, text, boja, font, oznaka=""):
         stil = AppKit.NSMutableParagraphStyle.alloc().init()
         stil.setAlignment_(AppKit.NSTextAlignmentLeft)
         stil.setLineBreakMode_(AppKit.NSLineBreakByWordWrapping)
@@ -302,9 +317,15 @@ class TitlView(AppKit.NSView):
             AppKit.NSForegroundColorAttributeName: boja,
             AppKit.NSParagraphStyleAttributeName: stil,
         }
-        self.storage.setAttributedString_(
-            AppKit.NSAttributedString.alloc().initWithString_attributes_(text, attrs)
-        )
+        niz = AppKit.NSMutableAttributedString.alloc().initWithString_attributes_(
+            oznaka + text, attrs)
+        if oznaka:
+            niz.addAttributes_range_(
+                {AppKit.NSForegroundColorAttributeName: _nscolor(PAUZA_BOJA),
+                 AppKit.NSFontAttributeName: AppKit.NSFont.systemFontOfSize_weight_(
+                     font.pointSize(), AppKit.NSFontWeightBold)},
+                AppKit.NSMakeRange(0, len(oznaka)))
+        self.storage.setAttributedString_(niz)
         self.setNeedsDisplay_(True)
 
     @objc.python_method
@@ -337,10 +358,17 @@ class TitlView(AppKit.NSView):
             return
         AppKit.NSColor.colorWithRed_green_blue_alpha_(*self.traka).set()
         AppKit.NSBezierPath.fillRect_(self.bounds())
+        # Kad ima vise od LIVE_REDOVA, tekst ide nagore (`pomak`) i sece se
+        # na unutrasnjem luftu, pa se vide samo poslednji redovi.
+        b = self.bounds()
+        AppKit.NSGraphicsContext.saveGraphicsState()
+        AppKit.NSBezierPath.clipRect_(NSMakeRect(
+            0, TITL_PAD_Y, b.size.width, max(0.0, b.size.height - 2 * TITL_PAD_Y)))
         self.lm.drawGlyphsForGlyphRange_atPoint_(
             AppKit.NSMakeRange(0, self.lm.numberOfGlyphs()),
-            AppKit.NSMakePoint(TITL_PAD_X, TITL_PAD_Y),
+            AppKit.NSMakePoint(TITL_PAD_X, TITL_PAD_Y - self.pomak),
         )
+        AppKit.NSGraphicsContext.restoreGraphicsState()
 
 
 class LivePanel:
@@ -363,6 +391,7 @@ class LivePanel:
         self._panel = None
         self._view = None
         self._delayed = False
+        self._paused = False
         self._visible = False
         self._text = ""
         self._font = AppKit.NSFont.systemFontOfSize_weight_(
@@ -417,8 +446,19 @@ class LivePanel:
         self._view.traka = TITL_TRAKA_KASNI if delayed else TITL_TRAKA
         self._crtaj()
 
+    def set_paused(self, paused: bool):
+        """Pauza: plava oznaka „⏸ Pauza“ ispred teksta, tekst posivi."""
+        paused = bool(paused)
+        self._build()
+        if paused == self._paused:
+            return
+        self._paused = paused
+        self._crtaj()
+
     def _boja_teksta(self):
         prazno = self._text in ("", PLACEHOLDER)
+        if self._paused:
+            return AppKit.NSColor.colorWithWhite_alpha_(PAUZA_TEKST, 1.0)
         if self._delayed:
             return AppKit.NSColor.colorWithWhite_alpha_(0.0, 0.6 if prazno else 0.95)
         return AppKit.NSColor.colorWithWhite_alpha_(1.0, 0.6 if prazno else 1.0)
@@ -430,10 +470,15 @@ class LivePanel:
         return min(LIVE_MAX_WIDTH, max(320.0, screen.visibleFrame().size.width - 160))
 
     def _height(self, text, width) -> float:
-        """Visina svih redova sa trakama, ogranicena da ne pokrije ekran."""
+        """Visina do LIVE_REDOVA redova; visak teksta ide nagore (`pomak`)."""
         self._view.sirina_teksta(width)
-        self._view.postavi(text or " ", self._boja_teksta(), self._font)
-        return min(LIVE_MAX_HEIGHT, self._view.visina())
+        self._view.postavi(text or " ", self._boja_teksta(), self._font,
+                           PAUZA_OZNAKA if self._paused else "")
+        sadrzaj = self._view.visina()
+        visina = min(LIVE_MAX_HEIGHT, sadrzaj, visina_za_redove(
+            LIVE_REDOVA, self._view.visina_reda, TITL_RAZMAK, TITL_PAD_Y))
+        self._view.pomak = max(0.0, sadrzaj - visina)
+        return visina
 
     def _crtaj(self):
         if not self._text:
@@ -478,3 +523,4 @@ class LivePanel:
         self._text = ""
         if self._view is not None:
             self.set_delayed(False)
+            self._paused = False

@@ -25,4 +25,8 @@ class OkvirTekstTest {
         assertEquals(0, OkvirTekst.pomak(40, 57))
         assertEquals(19, OkvirTekst.pomak(76, 57))
     }
+
+    @Test fun okvirRasteRedPoRedDoPet() {
+        assertEquals(listOf(1, 1, 2, 3, 4, 5, 5, 5), listOf(0, 1, 2, 3, 4, 5, 6, 40).map { OkvirTekst.redovaOkvira(it, 5) })
+    }
 }

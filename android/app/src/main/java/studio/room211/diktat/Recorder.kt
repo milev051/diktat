@@ -23,6 +23,13 @@ class Recorder(private val sampleRate: Int, private val tisina: Tisina? = null) 
     private var worker: Thread? = null
     @Volatile private var running = false
 
+    /**
+     * Pauza (1.104): mikrofon se zaista zaustavlja (`AudioRecord.stop`), pa
+     * se taj deo ne snima i nista ne ide na mrezu. Nastavak ga ponovo pokrece.
+     */
+    @Volatile
+    var pauza = false
+
     @Volatile
     var captured = 0L
         private set
@@ -51,6 +58,12 @@ class Recorder(private val sampleRate: Int, private val tisina: Tisina? = null) 
         worker = thread(name = "diktat-rec") {
             val size = minOf(4096, maxOf(minBuf, 2048))
             while (running) {
+                if (pauza) {
+                    if (rec.recordingState == AudioRecord.RECORDSTATE_RECORDING) runCatching { rec.stop() }
+                    Thread.sleep(40)
+                    continue
+                }
+                if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) runCatching { rec.startRecording() }
                 val chunk = ByteArray(size)
                 val read = rec.read(chunk, 0, size)
                 if (read > 0) {

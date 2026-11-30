@@ -3,7 +3,12 @@ package studio.room211.diktat
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.os.Build
 import android.view.Gravity
 import android.view.View
@@ -16,11 +21,15 @@ import android.widget.TextView
  * Okvir preko ekrana dok diktat traje (1.98): crna traka gore, od ivice do
  * ivice, 100 % neprovidna. Crno ide i ispod statusne trake, pa vrh telefona
  * izgleda kao jedan crni header; sat i ikonice sistem crta preko nje. Tastatura
- * dole ostaje slobodna. Fiksna visina tacno 5 redova (1.99), tekst levo, novi red ulazi
+ * dole ostaje slobodna. Do 5 redova (1.99); od 1.104 raste red po red, tekst levo, novi red ulazi
  * dole, a stari izlaze gore (vidi [OkvirTekst]). Ivice ravne (1.99). Zuta traka i crn tekst kad prepis kasni. Bez dugmeta.
  *
  * Prozor je FLAG_NOT_FOCUSABLE i FLAG_NOT_TOUCHABLE: polje u koje tekst ide
  * mora da zadrzi fokus, a dodiri prolaze kroz okvir.
+ *
+ * Pauza (1.104): dodir na tekst trake pauzira i nastavlja. Dodir hvata zaseban
+ * providan prozor ([dodir]) preko dela sa tekstom, ispod statusne trake, da
+ * crni prozor i dalje propusta dodire i da povlacenje obavestenja radi.
  */
 class Pilula(
     private val context: Context,
@@ -42,6 +51,12 @@ class Pilula(
     private var poslednjiTekst = ""
     private var pocetak = 0
     private var raspored = ""
+    private var redova = 1
+    private var pauzirano = false
+    private var dodir: View? = null
+
+    /** Postavlja servis: dodir na traku pauzira ili nastavlja snimanje. */
+    var onPauza: () -> Unit = {}
 
     /** Postavlja servis: snima li se ili se diktat jos zavrsava. */
     var jeAktivno: () -> Boolean = { true }
@@ -64,7 +79,7 @@ class Pilula(
                 posleSirocenja()
                 return
             }
-            postaviKasnjenje(proveraKasnjenja())
+            postaviKasnjenje(!pauzirano && proveraKasnjenja())
             // Okret ekrana: prozor preko drugih aplikacija se ne pravi iznova,
             // pa se sirina, statusna traka i izrez za kameru proveravaju ovde.
             if (kljucRasporeda() != raspored) primeniRaspored()
@@ -103,16 +118,57 @@ class Pilula(
         }
         pill = view
         preview = text
+        redova = 1
+        pauzirano = false
         val params = parametri()
         return runCatching { windows.addView(view, params) }.onSuccess {
             kasni = false
             poslednjiTekst = ""
             pocetak = 0
             view.post(sat)
+            dodajDodir()
         }.onFailure {
             pill = null
             preview = null
         }.isSuccess
+    }
+
+    /** Providan prozor preko teksta trake; dodir prebacuje pauzu. */
+    private fun dodajDodir() {
+        val v = View(ctx).apply {
+            isClickable = true
+            contentDescription = "Pauza diktata"
+            setOnClickListener { onPauza() }
+        }
+        if (runCatching { windows.addView(v, parametriDodira()) }.isSuccess) dodir = v
+    }
+
+    private fun parametriDodira(): WindowManager.LayoutParams {
+        val u = uvuceno()
+        return WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            visinaTeksta(preview!!),
+            tipProzora,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = 0
+            y = u.gore
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) fitInsetsTypes = 0
+        }
+    }
+
+    /** Pauza: plava oznaka „⏸ Pauza” ispred teksta, tekst posivi. */
+    fun pauza(da: Boolean) {
+        if (da == pauzirano) return
+        pauzirano = da
+        if (da) postaviKasnjenje(false)
+        preview?.let { postaviTekst(it) }
+        oboji()
     }
 
     fun osvezi(seconds: Int, busy: Boolean, polishing: Boolean) { /* No elapsed-time UI. */ }
@@ -127,8 +183,13 @@ class Pilula(
     }
 
     private fun postaviTekst(t: TextView) {
-        val deo = poslednjiTekst.substring(pocetak)
-        t.text = deo.ifBlank { LISTENING }
+        val deo = poslednjiTekst.substring(pocetak).ifBlank { LISTENING }
+        t.text = if (pauzirano) {
+            SpannableStringBuilder(PAUZA + deo).apply {
+                setSpan(ForegroundColorSpan(PLAVO), 0, PAUZA.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(StyleSpan(Typeface.BOLD), 0, PAUZA.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        } else deo
         // setText pravi nov raspored odmah kad view vec ima sirinu; post je
         // za prvi prikaz, dok sirina jos nije poznata.
         pomeri(t)
@@ -137,7 +198,15 @@ class Pilula(
 
     private fun pomeri(t: TextView) {
         val layout = t.layout ?: return
-        if (poslednjiTekst.isNotBlank()) {
+        // Okvir raste red po red do MAX_REDOVA (1.104), bez velike prazne trake.
+        val novih = OkvirTekst.redovaOkvira(layout.lineCount, MAX_REDOVA)
+        if (novih != redova) {
+            redova = novih
+            primeniRaspored()
+            return
+        }
+        // Za vreme pauze tekst ne raste, a oznaka bi pomerila brojanje znakova.
+        if (poslednjiTekst.isNotBlank() && !pauzirano) {
             val poceci = (0 until layout.lineCount).map { layout.getLineStart(it) }
             val novi = OkvirTekst.noviPocetak(pocetak, poceci)
             if (novi != pocetak) {
@@ -157,6 +226,7 @@ class Pilula(
         poslednjiTekst = tekst
         pocetak = 0
         kasni = false
+        pauzirano = false
         kartica.setColor(CRNO)
         t.text = tekst
         t.scrollTo(0, 0)
@@ -175,6 +245,7 @@ class Pilula(
         preview?.setTextColor(when {
             kasni && prazno -> 0xFF4D4D4D.toInt()
             kasni -> Color.BLACK
+            pauzirano -> SIVO_PAUZA
             prazno -> DIM
             else -> Color.WHITE
         })
@@ -185,12 +256,15 @@ class Pilula(
             it.removeCallbacks(sat)
             runCatching { windows.removeView(it) }
         }
+        dodir?.let { runCatching { windows.removeView(it) } }
+        dodir = null
         pill = null
         preview = null
+        pauzirano = false
     }
 
-    /** Pet redova teksta plus isti luft gore i dole kao do sada (12 dp). */
-    private fun visinaTeksta(t: TextView) = t.lineHeight * MAX_REDOVA + dp(12) * 2
+    /** Trenutni broj redova (1 do 5) plus isti luft gore i dole kao do sada (12 dp). */
+    private fun visinaTeksta(t: TextView) = t.lineHeight * redova + dp(12) * 2
 
     private data class Uvuceno(val gore: Int, val levo: Int, val desno: Int)
 
@@ -248,7 +322,11 @@ class Pilula(
     private fun primeniRaspored() {
         val v = pill ?: return
         val params = parametri()
+        preview?.let { t ->
+            t.layoutParams = t.layoutParams.apply { height = visinaTeksta(t) }
+        }
         runCatching { windows.updateViewLayout(v, params) }
+        dodir?.let { d -> runCatching { windows.updateViewLayout(d, parametriDodira()) } }
         preview?.let { t -> t.post { pomeri(t) } }
     }
 
@@ -259,6 +337,9 @@ class Pilula(
         // Natpis „Listening…” je siv, ali neproziran (1.103), da ne izgleda mutno.
         const val DIM = 0xFFB0B0B0.toInt()
         const val MAX_REDOVA = 5
+        const val PAUZA = "⏸ Pauza  "
+        const val PLAVO = 0xFF73BFFF.toInt()       // oznaka pauze, isto kao Mac
+        const val SIVO_PAUZA = 0xFF8C8C8C.toInt()  // tekst za vreme pauze
         const val SIROCE_MS = 3_000L
         const val CRNO = 0xFF000000.toInt()  // 100 % crno (od 1.98)
         const val ZUTO = 0xFFFFCC0D.toInt()  // neprovidno zuto (od 1.98)

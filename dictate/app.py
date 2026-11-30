@@ -111,6 +111,7 @@ class DictateApp(
         self._live_text_dirty = False
         self._live_last_update_at = 0.0
         self._live_waiting = False
+        self._live_pauza = False
         self._live_trace = None
         self._live_diag_drawn_at = 0.0
         # Okvir se gasi u trenutku zaustavljanja. Zastavicu dize nit tastera, a
@@ -217,6 +218,7 @@ class DictateApp(
             on_cancel=self._on_cancel,
             is_synthetic=insert.injecting,
             on_menu=self._zatrazi_meni,
+            on_pause=self._prebaci_pauzu,
         )
 
     def _zatrazi_meni(self):

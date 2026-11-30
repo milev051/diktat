@@ -40,10 +40,68 @@ object SonioxStt {
     fun tekst(tokeni: List<JSONObject>): String =
         tokeni.map { it.optString("text") }.filterNot { it.startsWith("<") }.joinToString("")
 
+    /**
+     * Soniox uzivo sa pauzom (1.104), isto kao `sonioxstt.recognize_live_stream`
+     * na Macu: pauza zatvara vezu, jer Soniox naplacuje celo trajanje otvorene
+     * sesije i kad nema zvuka. Prvi zvuk posle pauze otvara novu vezu, a tekst
+     * se nastavlja na prethodni. `komadi` vraca prazan niz dok nema zvuka.
+     */
     fun recognizeStream(
         cfg: Config,
         onUpdate: ((String) -> Unit)? = null,
         veza: AtomicReference<WSock?>? = null,
+        pauzirano: (() -> Boolean)? = null,
+        komadi: () -> ByteArray?,
+    ): String {
+        if (pauzirano == null) return jednaVeza(cfg, onUpdate, veza, komadi)
+        return podeliPoPauzama(pauzirano, komadi, onUpdate) { prikaz, deo ->
+            jednaVeza(cfg, prikaz, veza, deo)
+        }
+    }
+
+    internal fun spoji(delovi: List<String>, tekst: String = ""): String =
+        (delovi + tekst.trim()).filter { it.isNotBlank() }.joinToString(" ")
+
+    /**
+     * Deli tok na veze po pauzama. [veza] dobija komade jedne veze i vraca
+     * njen tekst; prikaz joj se daje vec spojen sa ranijim delovima.
+     */
+    internal fun podeliPoPauzama(
+        pauzirano: () -> Boolean,
+        komadi: () -> ByteArray?,
+        onUpdate: ((String) -> Unit)?,
+        veza: (((String) -> Unit)?, () -> ByteArray?) -> String,
+    ): String {
+        val delovi = mutableListOf<String>()
+        var kraj = false
+        while (!kraj) {
+            var prvi: ByteArray? = null
+            while (true) {
+                val k = komadi() ?: break
+                if (k.isNotEmpty() && !pauzirano()) { prvi = k; break }
+            }
+            val pocetni = prvi ?: break
+            var dat = false
+            var gotovo = false
+            val deo: () -> ByteArray? = deo@{
+                if (!dat) { dat = true; return@deo pocetni }
+                if (gotovo) return@deo null
+                if (pauzirano()) { gotovo = true; return@deo null }
+                val k = komadi()
+                if (k == null) { kraj = true; gotovo = true }
+                k
+            }
+            val prikaz = onUpdate?.let { u -> { t: String -> u(spoji(delovi, t)) } }
+            val tekst = veza(prikaz, deo)
+            if (tekst.isNotBlank()) delovi += tekst.trim()
+        }
+        return spoji(delovi)
+    }
+
+    private fun jednaVeza(
+        cfg: Config,
+        onUpdate: ((String) -> Unit)?,
+        veza: AtomicReference<WSock?>?,
         komadi: () -> ByteArray?,
     ): String {
         val key = cfg.sonioxApiKey.trim()

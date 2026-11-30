@@ -111,3 +111,10 @@
 - **Urađeno:** traka kao `TYPE_ACCESSIBILITY_OVERLAY` preko `InsertService`, `alpha = 1`; „Listening…” neproziran siv.
 - **Dokaz:** snimak pre: Agent Desk data/prilozi/936a1d84…/20261130-113400-Screenshot_20261130_123351_Chrome.webp (lični sadržaj, nije u repou). Snimak posle nije napravljen: telefon nije bio povezan preko adb. Android 125/125, izdanje v1.103.
 - **Status:** otvoreno (provera na telefonu).
+
+## 2026-11-30 16:30 · pauza diktata i okvir red po red (1.104)
+- **Citat korisnika:** „dodaj opciju da ukoliko tokom snimanja kliknem na tekst gde se upisuju poruke da se pauzira i da ne registruje nista sto se prica, neka to sluzi kao pauza i nemoj da trosi tokene a ukoliko kliknem ponovo neka nastavi; kada kliknem takodje neka da neku oznaku ili neka tekst promeni boju ili neka se nesto prikaze; to mozes isto i na kompjuteru da stavis samo sto bi za kompjuter stavio neki taster: ukoliko dok se snima zadrzim taster duze od 0,2 sekunde neka se pauzira, a ukoliko ne snima a zadrzim taster vise od 0,2 sekunde neka se pokrenu podesavanja (to vazi samo za kompjuter); i kada pocne sa snimanjem dok se ne dostigne 5 redova neka ide jedan po jedan red, nemoj da se pojavi odjednom veliki crni pravougaonik nego da se povecava kako se povecavaju redovi“
+- **Razlog:** pauza bez trošenja Soniox kredita; okvir ne sme odmah da bude velik crn pravougaonik.
+- **Urađeno:** Mac: držanje prekidača >0,2 s dok snima = pauza/nastavak, kratak pritisak = Stop na puštanju, držanje dok ne snima = meni. Telefon: dodir na polje za unos ili na traku = pauza/nastavak. Pauza zaustavlja snimanje zvuka i zatvara Soniox vezu. Oznaka „⏸ Pauza“ (plava) i siv tekst. Okvir na oba uređaja raste od 1 do 5 redova.
+- **Dokaz:** iteracije/snimci/1104-mac-okvir-1-red.png, 1104-mac-okvir-5-redova.png, 1104-mac-okvir-pauza.png (render probnog teksta). Telefon bez snimka: nije povezan preko adb. Python 425/425, Android 129/129.
+- **Status:** otvoreno (provera uživo: mikrofon, dodir na polje u Chrome-u/Agent Desku, prag 0,2 s na tasteru).
