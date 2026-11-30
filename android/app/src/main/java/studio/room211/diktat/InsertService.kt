@@ -34,6 +34,13 @@ class InsertService : AccessibilityService() {
 
         val isRunning: Boolean get() = instance != null
 
+        /**
+         * Kontekst za prozor trake (1.103). Prozor servisa pristupacnosti je
+         * pouzdan, pa ga sistem crta potpuno neprovidno i kad propusta dodire;
+         * obican prozor preko aplikacija Android 12+ tada svede na ~80 %.
+         */
+        fun kontekstZaTraku(): android.content.Context? = instance
+
         /** Vraca true ako je tekst zaista negde upisan. */
         fun insert(text: String, restoreClipboard: Boolean = false): Boolean =
             instance?.insertNow(text, restoreClipboard) ?: false

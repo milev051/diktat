@@ -1,6 +1,7 @@
 # Stanje
 _2026-11-30_
 - Folder je sada `/Users/milev051/Desktop/Projects/Android apps/20260904 Diktat` (ranije „20260904 Google Speech to Text”). Mac Diktat radi iz novog izvora; stara putanja ostaje samo u potpisanom `diktat.sh` do sledećeg `./make_app.sh install`.
+- 1.103 (telefon): traka uživo kao prozor pristupačnosti, potpuno neprovidna (Android 12+ je običan prozor zatamnjivao na ~80 %). Objavljeno https://github.com/milev051/diktat/releases/tag/v1.103. Otvoreno: provera na telefonu.
 - 1.102 (Mac): okvir uživo bez senke, neproziran crn prozor. Telefon nije menjan (uzrok tamo nije nađen; čeka snimak ekrana ako se ponovi). Objavljeno https://github.com/milev051/diktat/releases/tag/v1.102; Mac instaliran.
 - 1.101: Stop je kraj (Mac i telefon): upisuje se samo tekst sa okvira, ništa ne kasni u polje. Mac okvir crn, oštre ivice, dole na sredini. Objavljeno https://github.com/milev051/diktat/releases/tag/v1.101; Mac instaliran. Otvoreno: provera uživo.
 - 1.100 (telefon): Stop radi uvek (drugi pritisak tokom završavanja više ne pokreće novo snimanje), Stop u obaveštenju, dugme „Zaustavi i restartuj Diktat”, traka sama nestaje posle 3 s bez rada. Objavljeno https://github.com/milev051/diktat/releases/tag/v1.100. Otvoreno: provera na telefonu.

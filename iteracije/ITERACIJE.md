@@ -104,3 +104,10 @@
 - **Urađeno:** Mac okvir: neproziran prozor, crna pozadina, bez senke. Telefon pregledan, bez izmene.
 - **Dokaz:** render 5 redova, svi pikseli crni (Agent Desk data/prilozi/936a1d84…/mac-okvir-5-redova.png, probni tekst), Python 410/410.
 - **Status:** otvoreno (potvrda korisnika; ako je mislio na telefon, potreban snimak).
+
+## 2026-11-30 12:50 · traka na telefonu neprovidna (1.103)
+- **Citat korisnika:** „i dalje postoji problem to sto poslednji dan nije 100% crn” (plus snimak sa telefona: kroz traku „Listening…” vide se header i prvi redovi četa)
+- **Razlog:** traka na telefonu je bila providna.
+- **Urađeno:** traka kao `TYPE_ACCESSIBILITY_OVERLAY` preko `InsertService`, `alpha = 1`; „Listening…” neproziran siv.
+- **Dokaz:** snimak pre: Agent Desk data/prilozi/936a1d84…/20261130-113400-Screenshot_20261130_123351_Chrome.webp (lični sadržaj, nije u repou). Snimak posle nije napravljen: telefon nije bio povezan preko adb. Android 125/125, izdanje v1.103.
+- **Status:** otvoreno (provera na telefonu).

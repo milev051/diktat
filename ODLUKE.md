@@ -194,3 +194,7 @@
 - Mac okvir uživo je neproziran prozor bez senke, da oko donje ivice ne ostane sivi pojas. Dopuna odluke o crnom okviru iz 1.101.
 - Izvor: čet 936a1d84-76d3-45c3-aa29-514818d2ae18, korisnik 2026-11-30T11:27Z („poslednji dan nije 100% crn”, verovatno „poslednji deo/red”).
 
+## 2026-11-30, traka na telefonu kao prozor pristupačnosti (1.103)
+- Traka uživo na telefonu se prikazuje kao `TYPE_ACCESSIBILITY_OVERLAY` preko servisa za upis (`InsertService`), radi pune neprozirnosti; Android 12+ običan prozor preko aplikacija koji propušta dodire zatamnjuje samo do ~80 %. Ako servis nije uključen, ostaje običan prozor.
+- Izvor: čet 936a1d84-76d3-45c3-aa29-514818d2ae18, korisnik 2026-11-30T11:34Z (snimak ekrana sa providnom trakom).
+

@@ -28,7 +28,13 @@ class Pilula(
     private val granica: () -> Int,
     private val onStop: () -> Unit,
 ) {
-    private val windows = context.getSystemService(WindowManager::class.java)
+    // Bira se pri svakom prikazu (1.103): prozor servisa pristupacnosti kad je
+    // ukljucen, inace obican prozor preko aplikacija. Android 12+ obican prozor
+    // koji propusta dodire crta sa najvise ~80 % neprozirnosti (zastita od
+    // „prozirnih” prozora preko tudjih dugmadi), pa je traka bila providna.
+    private var ctx: Context = context
+    private var windows: WindowManager = context.getSystemService(WindowManager::class.java)
+    private var tipProzora = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
     private var pill: FrameLayout? = null
     private var preview: TextView? = null
     private val kartica = GradientDrawable()
@@ -68,7 +74,12 @@ class Pilula(
 
     fun prikazi(): Boolean {
         if (pill != null) return true
-        val text = TextView(context).apply {
+        val servis = InsertService.kontekstZaTraku()
+        ctx = servis ?: context
+        windows = ctx.getSystemService(WindowManager::class.java)
+        tipProzora = if (servis != null) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+                     else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        val text = TextView(ctx).apply {
             text = LISTENING
             textSize = 16f
             setTextColor(DIM)
@@ -86,7 +97,7 @@ class Pilula(
         }
         // Pravougaona traka, bez zaobljenja (1.99), potpuno neprovidna.
         kartica.setColor(CRNO)
-        val view = FrameLayout(context).apply {
+        val view = FrameLayout(ctx).apply {
             background = kartica
             addView(text, FrameLayout.LayoutParams(-1, visinaTeksta(text)))
         }
@@ -162,8 +173,8 @@ class Pilula(
     private fun oboji() {
         val prazno = poslednjiTekst.isBlank()
         preview?.setTextColor(when {
-            kasni && prazno -> 0x8C000000.toInt()
-            kasni -> 0xEB000000.toInt()
+            kasni && prazno -> 0xFF4D4D4D.toInt()
+            kasni -> Color.BLACK
             prazno -> DIM
             else -> Color.WHITE
         })
@@ -211,7 +222,7 @@ class Pilula(
         return WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             u.gore + visinaTeksta(t),
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            tipProzora,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
@@ -220,6 +231,7 @@ class Pilula(
             PixelFormat.OPAQUE,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
+            alpha = 1f
             x = 0
             y = 0
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -244,7 +256,8 @@ class Pilula(
 
     private companion object {
         const val LISTENING = "Listening…"
-        const val DIM = 0x8CFFFFFF.toInt()
+        // Natpis „Listening…” je siv, ali neproziran (1.103), da ne izgleda mutno.
+        const val DIM = 0xFFB0B0B0.toInt()
         const val MAX_REDOVA = 5
         const val SIROCE_MS = 3_000L
         const val CRNO = 0xFF000000.toInt()  // 100 % crno (od 1.98)
