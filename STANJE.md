@@ -1,4 +1,7 @@
 # Stanje
+_2026-11-30_
+- Folder je sada `/Users/milev051/Desktop/Projects/Android apps/20260904 Diktat` (ranije „20260904 Google Speech to Text”). Mac Diktat radi iz novog izvora; stara putanja ostaje samo u potpisanom `diktat.sh` do sledećeg `./make_app.sh install`.
+- Prototip okvira gore: `prototipovi/okvir-gore/index.html` (A/B/C). Sledeći korak: korisnik bira varijantu, pa ugradnja u `Pilula.kt` (fiksna visina 3 reda, tekst bez sečenja početka).
 _2026-11-29_
 - 1.97: telefon uvek završava upis jednim razmakom (Soniox i Gemini su ga gubili u `LivePrenos.ostatak`, koji trimuje). Mac nije imao problem. Objavljeno https://github.com/milev051/diktat/releases/tag/v1.97. Otvoreno: provera na telefonu sa dva uzastopna diktata.
 - 1.96: Mac zaglavljivanje posle Stop popravljeno: PortAudio brava sa rokom (osvežavanje 0,5 s, otvaranje 3 s), zatvaranje strima van brave; nov dnevnik `~/Library/Application Support/Diktat/dnevnik.log` (start/stop/oslobođen/greška, stek svih niti kad osigurač radi). Objavljeno https://github.com/milev051/diktat/releases/tag/v1.96; Mac instaliran. Otvoreno: ako se ponovi, pročitati stek iz dnevnik.log.

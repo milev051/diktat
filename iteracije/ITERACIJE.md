@@ -55,3 +55,17 @@
 - **Urađeno:** upis na telefonu uvek završava jednim razmakom, za sve servise; Mac je već tako radio.
 - **Dokaz:** LivePrenosTest (sonioxPosleStopaZadrzavaRazmakNaKraju, razmakNaKrajuBezDuplihIBezPosleReda). Snimak nije potreban: nema vidljive izmene interfejsa.
 - **Status:** zadržano.
+
+## 2026-11-30 10:20 · okvir diktata gore (prototip, telefon)
+- **Citat korisnika:** „da ovo sto pricam ide od ivice do ivice i da bude 100% neprovidno ... moze da se pojavi gore skroz uz gornji deo telefona i da bude neprovidno crno, fiksne visine ... maksimalna visina 3 reda ... mislim da je bolje uz gornju ivicu jer onda mogu da kucam na tastaturi”
+- **Razlog:** okvir dole prekriva polje za unos i tastaturu, a reči skaču levo-desno dok se tekst prilagođava.
+- **Urađeno:** samo prototip prototipovi/okvir-gore/index.html: A crno gore, B boja headera sa linijom, C dole iznad tastature; fiksno 3 reda (16 sp, padding 14/12 iz Pilula.kt 1.97), simulacija diktata i kašnjenja. Pravi kod nije menjan.
+- **Dokaz:** prototipovi/okvir-gore/snimci/ (A-pun, A-kasni, A-tacka, A-tastatura, B-tamna, B-teget, B-svetla, C-dole). Uzrok skakanja: pregled šalje text.takeLast(450), pa se početak teksta pomera i redovi se prelamaju iznova.
+- **Status:** otvoreno (čeka izbor varijante).
+
+## 2026-11-30 10:25 · preimenovanje foldera
+- **Citat korisnika:** „ipak promeni umesto google speech-to-text da se zove diktat i ovaj folder i popravi ukoliko neki linkovi puknu da se ponovo povezu”
+- **Razlog:** nije naveden.
+- **Urađeno:** folder `20260904 Google Speech to Text` → `20260904 Diktat`; četovi u Agent Desku, `data/projekti.md` i `~/Library/Application Support/Diktat/izvor` pokazuju na novu putanju; Mac Diktat ponovo pokrenut preko `./make_app.sh kod`.
+- **Dokaz:** `./run.sh tests` 406/406, Android unit testovi 121/121, Diktat.log „pokretanje” 2026-11-30 10:22. Snimak nije potreban: nema vidljive izmene.
+- **Status:** zadržano; otvoreno: `IZVOR` u potpisanom `/Applications/Diktat.app` do sledećeg `install`.
