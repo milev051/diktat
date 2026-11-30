@@ -97,3 +97,10 @@
 - **Urađeno:** Mac i telefon: na Stop samo tekst sa okvira, zakasneli ostatak samo u istoriju; Mac okvir crn, oštre ivice, dole.
 - **Dokaz:** `tests/test_stop_bez_kasnjenja.py` (4 testa), Python 410/410, Android 125/125, izdanje v1.101.
 - **Status:** otvoreno (provera uživo).
+
+## 2026-11-30 12:40 · Mac okvir bez senke (1.102)
+- **Citat korisnika:** „i dalje postoji problem to sto poslednji dan nije 100% crn”
+- **Razlog:** okvir nije izgledao potpuno crn na donjem delu; tačno mesto nije navedeno.
+- **Urađeno:** Mac okvir: neproziran prozor, crna pozadina, bez senke. Telefon pregledan, bez izmene.
+- **Dokaz:** render 5 redova, svi pikseli crni (Agent Desk data/prilozi/936a1d84…/mac-okvir-5-redova.png, probni tekst), Python 410/410.
+- **Status:** otvoreno (potvrda korisnika; ako je mislio na telefon, potreban snimak).

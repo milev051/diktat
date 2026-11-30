@@ -190,3 +190,7 @@
 - Mac okvir uživo: potpuno crn, oštre ivice, dole na sredini ekrana iznad Dock-a, ista širina; žuta pri kašnjenju ostaje, neprovidna.
 - Izvor: čet 936a1d84-76d3-45c3-aa29-514818d2ae18, korisnik 2026-11-30T10:33Z („skroz crnu pozadinu sa ostrim ivicama koje ce se nalaziti na dnu ekrana na centru … popravi da ukoliko zatvori diktat da se ne ispisuje nista nakon toga”).
 
+## 2026-11-30, Mac okvir bez senke (1.102)
+- Mac okvir uživo je neproziran prozor bez senke, da oko donje ivice ne ostane sivi pojas. Dopuna odluke o crnom okviru iz 1.101.
+- Izvor: čet 936a1d84-76d3-45c3-aa29-514818d2ae18, korisnik 2026-11-30T11:27Z („poslednji dan nije 100% crn”, verovatno „poslednji deo/red”).
+

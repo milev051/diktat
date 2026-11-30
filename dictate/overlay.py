@@ -387,9 +387,11 @@ class LivePanel:
             False,
         )
         panel.setLevel_(AppKit.NSScreenSaverWindowLevel)
-        panel.setOpaque_(False)
-        panel.setBackgroundColor_(AppKit.NSColor.clearColor())
-        panel.setHasShadow_(True)
+        # 1.102: neprovidan crn prozor bez senke. Senka je ispod donje ivice
+        # pravila sivi, providan pojas, pa okvir nije izgledao potpuno crn.
+        panel.setOpaque_(True)
+        panel.setBackgroundColor_(AppKit.NSColor.blackColor())
+        panel.setHasShadow_(False)
         panel.setIgnoresMouseEvents_(True)
         panel.setReleasedWhenClosed_(False)
         panel.setHidesOnDeactivate_(False)
