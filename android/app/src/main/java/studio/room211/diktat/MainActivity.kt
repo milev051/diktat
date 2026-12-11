@@ -438,19 +438,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun compactProvider(): ViewGroup {
-        val providers = listOf("gemini_live", "google", "soniox")
+        val providers = listOf("gemini_live", "gemini_live_1", "google", "soniox")
         val spinner = android.widget.Spinner(this).apply {
             adapter = android.widget.ArrayAdapter(this@MainActivity,
                 android.R.layout.simple_spinner_dropdown_item,
-                listOf("Gemini 3.5 Transcribe Live", "Google Speech-to-Text", "Soniox"))
+                listOf("Gemini 3.5 Transcribe Live", "Gemini Transcribe Live 1", "Google Speech-to-Text", "Soniox"))
             setSelection(providers.indexOf(cfg.transcriptionProvider).coerceAtLeast(0))
             contentDescription = "Transcription service"
             onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
                     cfg.transcriptionProvider = providers[position]
+                    val isGemini = GeminiStt.isGeminiProvider(providers[position])
                     if (::geminiKeyRow.isInitialized) geminiKeyRow.visibility =
-                        if (providers[position] == "gemini_live") View.VISIBLE else View.GONE
+                        if (isGemini) View.VISIBLE else View.GONE
                     if (::sonioxKeyRow.isInitialized) sonioxKeyRow.visibility =
                         if (providers[position] == "soniox") View.VISIBLE else View.GONE
                 }
@@ -508,7 +509,7 @@ class MainActivity : AppCompatActivity() {
         geminiKeyRow.addView(geminiCheck, LinearLayout.LayoutParams(dp(56), dp(56)).apply {
             marginStart = dp(8)
         })
-        geminiKeyRow.visibility = if (cfg.transcriptionProvider == "gemini_live") View.VISIBLE else View.GONE
+        geminiKeyRow.visibility = if (GeminiStt.enabled(cfg)) View.VISIBLE else View.GONE
         checkGeminiKey()
         return geminiKeyRow
     }
@@ -738,10 +739,11 @@ class MainActivity : AppCompatActivity() {
             ) { cfg.geminiLivePreview = it })
         }
         val showProviderOptions: (String) -> Unit = { provider ->
+            val isGemini = GeminiStt.isGeminiProvider(provider)
             googleRecording.visibility =
-                if (provider == "google" || provider == "gemini_live") View.VISIBLE else View.GONE
+                if (provider == "google" || isGemini) View.VISIBLE else View.GONE
             openAiRecording.visibility = if (provider == "openai") View.VISIBLE else View.GONE
-            geminiRecording.visibility = if (provider == "gemini_live") View.VISIBLE else View.GONE
+            geminiRecording.visibility = if (isGemini) View.VISIBLE else View.GONE
         }
 
         box.addView(body(this, "Provider transkripcije"))
@@ -752,6 +754,7 @@ class MainActivity : AppCompatActivity() {
                     "google" to "Google Speech-to-Text",
                     "openai" to "OpenAI GPT Transcribe",
                     "gemini_live" to "Gemini 3.5 Transcribe Live",
+                    "gemini_live_1" to "Gemini Transcribe Live 1",
                 ),
                 cfg.transcriptionProvider,
             ) { provider ->

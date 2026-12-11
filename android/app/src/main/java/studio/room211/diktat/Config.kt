@@ -106,7 +106,7 @@ class Config(context: Context) {
     val longRecording: Boolean
         get() = when (transcriptionProvider) {
             "openai" -> openAiLongRecording
-            "gemini_live", "soniox" -> true
+            "gemini_live", "gemini_live_1", "soniox" -> true
             else -> continuous
         }
 
@@ -202,7 +202,7 @@ class Config(context: Context) {
         get() = MobilePolicy.MAX_SECONDS
 
     var geminiLivePreview: Boolean
-        get() = transcriptionProvider == "gemini_live" || transcriptionProvider == "soniox"
+        get() = GeminiStt.isGeminiProvider(transcriptionProvider) || transcriptionProvider == "soniox"
         set(v) = prefs.edit().putBoolean("gemini_live_preview", v).apply()
 
     /**

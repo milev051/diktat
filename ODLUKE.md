@@ -204,3 +204,9 @@
 - Pauza ne snima zvuk i zatvara Soniox vezu (Soniox naplaćuje otvorenu sesiju i bez zvuka); nastavak otvara novu vezu i nastavlja tekst. Oznaka: plavo „⏸ Pauza“ ispred teksta, tekst siv.
 - Okvir uživo na Macu i telefonu raste red po red od 1 do 5 redova, posle toga stari redovi izlaze gore. Zamenjuje fiksnih 5 redova iz 1.99.
 - Izvor: čet d9c402a7-4942-42ac-90ba-acb5c368e5e2 (podčet Agent Desk 6), korisnik 2026-11-30T15:20Z.
+
+
+## 2026-12-11, uvek commit, APK i GitHub izdanje posle izmene
+- Odluka: posle svake izmene u projektu Diktat uvek podići verziju, commitovati, uraditi push na `main`, napraviti Android release APK (`cd android && ./build.sh`), objaviti novo GitHub izdanje sa APK-om (`milev051/diktat`) i lokalno ažurirati Mac (`./make_app.sh kod`). Pravilo se upisuje u `README.md`.
+- Razlog: korisnik: „da, to uvek radi, upisi negde u readme da se zna“.
+- Izvor: čet b805ddae-2c83-4775-a51e-ef08e3e64ae1, 2026-12-11T11:51Z.

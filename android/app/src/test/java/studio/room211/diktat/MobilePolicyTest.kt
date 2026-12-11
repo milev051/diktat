@@ -8,12 +8,13 @@ class MobilePolicyTest {
         for (old in listOf(null, "openai", "gemini", "", "gemini_live"))
             assertEquals("gemini_live", MobilePolicy.provider(old))
         assertEquals("google", MobilePolicy.provider("google"))
+        assertEquals("gemini_live_1", MobilePolicy.provider("gemini_live_1"))
         assertEquals("soniox", MobilePolicy.provider("soniox"))
-        assertEquals(setOf("google", "gemini_live", "soniox"), MobilePolicy.providers)
+        assertEquals(setOf("google", "gemini_live", "gemini_live_1", "soniox"), MobilePolicy.providers)
     }
     @Test fun `snimanje do sat vremena, Gemini do granice sesije`() {
         for (provider in MobilePolicy.providers) {
-            val ocekivano = if (provider == "gemini_live") 600 else 3600
+            val ocekivano = if (GeminiStt.isGeminiProvider(provider)) 600 else 3600
             assertEquals(provider, ocekivano, Granica.sekundi(provider, true, MobilePolicy.MAX_SECONDS,
                 3600, MobilePolicy.MAX_SECONDS, 30))
         }

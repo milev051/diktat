@@ -5,7 +5,7 @@ import time
 import AppKit
 from Foundation import NSAttributedString, NSMakeRect, NSMakeSize
 
-from . import audio, config, hotkey, sonioxstt
+from . import audio, config, geministt, hotkey, sonioxstt
 from .upis import VELICINA_ISTORIJE
 
 
@@ -15,6 +15,7 @@ from .upis import VELICINA_ISTORIJE
 PROVIDER_TITLES = {
     "google": "Google Speech-to-Text",
     "gemini_live": "Gemini 3.5 Transcribe Live",
+    "gemini_live_1": "Gemini Transcribe Live 1",
     "soniox": "Soniox",
 }
 
@@ -495,7 +496,11 @@ class SettingsWindow:
 
     def _kljuc_vidljiv(self, servis) -> bool:
         """Polje kljuca: samo uz svoj servis, kad ga ikonica otvori ili kljuca nema."""
-        if self._provider() != servis:
+        trenutni = self._provider()
+        if servis == "gemini_live":
+            if not geministt.is_gemini_provider(trenutni):
+                return False
+        elif trenutni != servis:
             return False
         return self._kljuc_otvoren or not self._ima_kljuc(servis)
 

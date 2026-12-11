@@ -40,6 +40,7 @@ class LazniWs:
 class Izbor(unittest.TestCase):
     def test_prepoznaje_svoj_izvor(self):
         self.assertTrue(geministt.enabled(cfg(transcription_provider="gemini_live")))
+        self.assertTrue(geministt.enabled(cfg(transcription_provider="gemini_live_1")))
 
     def test_ostali_izvori_ga_ne_ukljucuju(self):
         self.assertFalse(geministt.enabled(cfg(transcription_provider="google")))
@@ -57,6 +58,14 @@ class Izbor(unittest.TestCase):
 
     def test_model_je_live(self):
         self.assertEqual(geministt.model_for(), geministt.LIVE_MODEL)
+        self.assertEqual(
+            geministt.model_for(cfg(transcription_provider="gemini_live")),
+            "gemini-3.5-transcribe-live",
+        )
+        self.assertEqual(
+            geministt.model_for(cfg(transcription_provider="gemini_live_1")),
+            "gemini-transcribe-live-1",
+        )
 
     def test_stari_mac_prikaz_preuzima_novi_direktan_unos(self):
         migrated = config._migrate(
@@ -91,6 +100,12 @@ class Setup(unittest.TestCase):
     def test_trazi_tekst_i_prepis(self):
         setup = geministt._live_setup(cfg())["setup"]
         self.assertEqual(setup["model"], f"models/{geministt.LIVE_MODEL}")
+        self.assertEqual(setup["generationConfig"]["responseModalities"], ["TEXT"])
+        self.assertEqual(setup["inputAudioTranscription"]["languageCodes"], ["sr-RS"])
+
+    def test_setup_za_gemini_transcribe_live_1(self):
+        setup = geministt._live_setup(cfg(transcription_provider="gemini_live_1"))["setup"]
+        self.assertEqual(setup["model"], "models/gemini-transcribe-live-1")
         self.assertEqual(setup["generationConfig"]["responseModalities"], ["TEXT"])
         self.assertEqual(setup["inputAudioTranscription"]["languageCodes"], ["sr-RS"])
 

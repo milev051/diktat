@@ -37,7 +37,8 @@ class CompactDesktop(unittest.TestCase):
 
     def test_limit_jedan_sat_gemini_14_minuta(self):
         # Od 1.93: sat vremena; Gemini Live sesija ima granicu ~15 min.
-        for provider, granica in (('google', 3600), ('soniox', 3600), ('gemini_live', 600)):
+        for provider, granica in (('google', 3600), ('soniox', 3600),
+                                  ('gemini_live', 600), ('gemini_live_1', 600)):
             app = DictateApp.__new__(DictateApp)
             app.cfg = self.load(dict(compact_desktop_v1=True,
                                      transcription_provider=provider))
@@ -49,7 +50,12 @@ class CompactDesktop(unittest.TestCase):
         cfg = self.load(dict(compact_desktop_v1=True, transcription_provider='google'))
         self.assertEqual(cfg['transcription_provider'], 'google')
         self.assertTrue(cfg['live_preview'])
-        self.assertEqual(set(settings_window.PROVIDER_TITLES), {'google', 'gemini_live', 'soniox'})
+        self.assertEqual(
+            set(settings_window.PROVIDER_TITLES),
+            {'google', 'gemini_live', 'gemini_live_1', 'soniox'},
+        )
+        cfg_live1 = self.load(dict(compact_desktop_v1=True, transcription_provider='gemini_live_1'))
+        self.assertEqual(cfg_live1['transcription_provider'], 'gemini_live_1')
 
     def test_escape_clears_every_kind_of_mouse_binding(self):
         app = DictateApp.__new__(DictateApp)
@@ -77,7 +83,7 @@ class SettingsLayout(unittest.TestCase):
         import AppKit
         from types import SimpleNamespace
         AppKit.NSApplication.sharedApplication()
-        for provider in ('google', 'gemini_live'):
+        for provider in ('google', 'gemini_live', 'gemini_live_1'):
             cfg = config.desktop_policy(dict(config.DEFAULTS))
             cfg['transcription_provider'] = provider
             config.desktop_policy(cfg)

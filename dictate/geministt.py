@@ -34,6 +34,11 @@ WS_ENDPOINT = (
 )
 
 LIVE_MODEL = "gemini-3.5-transcribe-live"
+LIVE_MODEL_1 = "gemini-transcribe-live-1"
+LIVE_MODELS = {
+    "gemini_live": LIVE_MODEL,
+    "gemini_live_1": LIVE_MODEL_1,
+}
 
 USER_AGENT = "Diktat/1.0"
 MIN_AUDIO_BYTES = 6400          # 0.2 s mono PCM-a na 16 kHz
@@ -84,17 +89,24 @@ class GeminiSttError(Exception):
         self.retryable = retryable
 
 
+def is_gemini_provider(name: str) -> bool:
+    """Da li je naziv jedan od Gemini Transcribe Live provajdera."""
+    return str(name or "").lower() in LIVE_MODELS
+
+
 def enabled(cfg) -> bool:
     """Da li je Gemini Transcribe Live izabran kao izvor transkripcije."""
-    return provider(cfg) == "gemini_live"
+    return is_gemini_provider(provider(cfg))
 
 
 def provider(cfg) -> str:
     return str(cfg.get("transcription_provider", "google")).lower()
 
 
-def model_for(_cfg=None) -> str:
-    return LIVE_MODEL
+def model_for(cfg=None) -> str:
+    if cfg is None:
+        return LIVE_MODEL
+    return LIVE_MODELS.get(provider(cfg), LIVE_MODEL)
 
 
 def _key(cfg) -> str:
@@ -159,7 +171,7 @@ def post_process(text: str, cfg) -> str:
 
 def _live_setup(cfg) -> dict:
     return {"setup": {
-        "model": f"models/{LIVE_MODEL}",
+        "model": f"models/{model_for(cfg)}",
         "generationConfig": {"responseModalities": ["TEXT"]},
         "inputAudioTranscription": {"languageCodes": _language_codes(cfg)},
     }}

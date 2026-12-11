@@ -1,3 +1,13 @@
+# Stalno pravilo objave (obavezno posle svake izmene)
+
+Posle svake izmene Diktata **uvek**:
+1. Podigni `versionCode` i `versionName` u `android/app/build.gradle.kts`.
+2. Pokreni `./run.sh tests` i `cd android && ./gradlew testDebugUnitTest`.
+3. Napravi Android release APK: `cd android && ./build.sh`.
+4. Commituj relevantne izmene i uradi `git push` na `main`.
+5. Objavi novo GitHub izdanje sa APK-om na `milev051/diktat` (`gh release create vX.Y android/app/build/outputs/apk/release/app-release.apk -R milev051/diktat -t "Diktat X.Y" --target main`).
+6. Lokalno instaliraj izmene na Mac: `./make_app.sh kod`.
+
 # Aktuelna desktop pravila, 2026-11-04
 
 Mac koristi kompaktan engleski meni iz `settings_window.py` i fiksnu politiku `config.desktop_policy`.

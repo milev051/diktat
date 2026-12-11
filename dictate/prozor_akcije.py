@@ -10,7 +10,7 @@ import time
 
 import AppKit
 
-from . import apitest, autostart, config, dijagnostika, hotkey, insert, rezerva, settings_window
+from . import apitest, autostart, config, dijagnostika, geministt, hotkey, insert, rezerva, settings_window
 
 
 def sacuvaj_soniox_kljuc(vrednost: str, putanja=None):
@@ -40,7 +40,7 @@ class ProzorAkcije:
         if self._settings_window_ui is None:
             self._settings_window_ui = settings_window.SettingsWindow(self)
         self._settings_window_ui.show()
-        if self.cfg.get("transcription_provider") == "gemini_live":
+        if geministt.enabled(self.cfg):
             self._check_api_keys(None)
         # Svako otvaranje pita GitHub, ali ne cesce od jednom u minuti: dva
         # brza klika na ikonicu ne treba da budu dva zahteva.
@@ -123,7 +123,7 @@ class ProzorAkcije:
                 settings_window.provider_from_title(title)
             )
             config.desktop_policy(self.cfg)
-            if self.cfg["transcription_provider"] == "gemini_live":
+            if geministt.enabled(self.cfg):
                 self._check_api_keys(None)
         elif key == "input_device":
             self.cfg["input_device"] = (

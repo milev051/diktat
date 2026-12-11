@@ -1,5 +1,16 @@
 # Diktat
 
+## Obavezno pravilo posle svake izmene
+
+Posle svake izmene u ovom projektu **uvek** uradi ceo ciklus objave:
+1. Podigni `versionCode` (+1) i `versionName` (sledeći broj, npr. `1.106`) u `android/app/build.gradle.kts`.
+2. Pokreni testove: `./run.sh tests` i `cd android && ./gradlew testDebugUnitTest`.
+3. Napravi Android release APK: `cd android && ./build.sh`.
+4. Commituj relevantne izmene (kod, testovi, dokumentacija, beleške) i uradi `git push` na `main`.
+5. Objavi novo GitHub izdanje sa APK-om na `milev051/diktat`:
+   `gh release create vX.Y android/app/build/outputs/apk/release/app-release.apk -R milev051/diktat -t "Diktat X.Y" --target main`
+6. Lokalno instaliraj izmene na Mac: `./make_app.sh kod` (posle objave, da instalirana kopija dobije tačnu oznaku verzije bez zastavice `LOKALNA-POPRAVKA`).
+
 ## macOS: kompaktan meni, 2026-11-04
 
 Ovaj odeljak zamenjuje starija macOS uputstva ispod. Android ekran podešavanja prati isti skup: engleski, bez naslova grupa, Gemini Live ili Google, nezavisna pravila i istorija. Verzija se ne ispisuje.
@@ -246,16 +257,20 @@ instalaciju, koju `Instaliraj.command` sam prepozna.
 Razvojna kopija (pokrenuta iz foldera projekta) se ne ažurira sama: tu važe
 `git pull` pa dvoklik na `Instaliraj.command`.
 
-**Objavljivanje nove verzije.** Mac i telefon čitaju isto izdanje, pa jedno
+**Objavljivanje nove verzije (obavezno posle svake izmene).** Mac i telefon čitaju isto izdanje, pa jedno
 izdanje pokriva oba. Izdanje mora da nosi APK (telefon uzima prvi `.apk`), a
-oznaka mora biti veća od prethodne i od `versionName` u
-`android/app/build.gradle.kts`:
+oznaka mora biti veća od prethodne i jednaka novom `versionName` u
+`android/app/build.gradle.kts` (uz podignut `versionCode`):
 
 ```bash
-git push                                  # kod mora biti na main pre izdanja
-cd android && ./build.sh
-gh release create v1.67 app/build/outputs/apk/release/app-release.apk \
-  -R milev051/diktat -t "Diktat 1.67" --target main
+# 1. podigni versionCode i versionName u android/app/build.gradle.kts
+./run.sh tests && (cd android && ./gradlew testDebugUnitTest)
+cd android && ./build.sh && cd ..
+git add <relevantni fajlovi> && git commit -m "Diktat X.Y: ..."
+git push origin main                      # kod mora biti na main pre izdanja
+gh release create vX.Y android/app/build/outputs/apk/release/app-release.apk \
+  -R milev051/diktat -t "Diktat X.Y" --target main
+./make_app.sh kod                         # lokalna instalacija na Mac sa novim tagom
 ```
 
 Mac iz izdanja uzima kod sa `main` u trenutku objave, telefon APK.

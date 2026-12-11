@@ -31,6 +31,11 @@ object GeminiStt {
     class GeminiSttException(message: String, val retryable: Boolean = false) : Exception(message)
 
     const val LIVE_MODEL = "gemini-3.5-transcribe-live"
+    const val LIVE_MODEL_1 = "gemini-transcribe-live-1"
+    val LIVE_MODELS = mapOf(
+        "gemini_live" to LIVE_MODEL,
+        "gemini_live_1" to LIVE_MODEL_1,
+    )
     const val WS_ENDPOINT =
         "wss://generativelanguage.googleapis.com/ws/" +
             "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
@@ -64,9 +69,15 @@ object GeminiStt {
     const val MIN_AUDIO_BYTES = 6_400          // 0.2 s mono PCM-a na 16 kHz
     private const val CONNECT_TIMEOUT_MS = 30_000
 
-    fun enabled(cfg: Config): Boolean = cfg.transcriptionProvider == "gemini_live"
+    fun isGeminiProvider(provider: String): Boolean = provider in LIVE_MODELS
 
-    fun modelFor(): String = LIVE_MODEL
+    fun enabled(cfg: Config): Boolean = isGeminiProvider(cfg.transcriptionProvider)
+
+    fun modelFor(cfg: Config? = null): String =
+        cfg?.let { LIVE_MODELS[it.transcriptionProvider] } ?: LIVE_MODEL
+
+    fun modelForProvider(provider: String): String =
+        LIVE_MODELS[provider] ?: LIVE_MODEL
 
     private fun key(cfg: Config): String {
         val k = cfg.polishApiKey.trim()
@@ -87,7 +98,7 @@ object GeminiStt {
 
     fun liveSetup(cfg: Config): JSONObject {
         val setup = JSONObject()
-            .put("model", "models/$LIVE_MODEL")
+            .put("model", "models/${modelFor(cfg)}")
             .put("generationConfig", JSONObject().put(
                 "responseModalities", org.json.JSONArray(listOf("TEXT"))
             ))
