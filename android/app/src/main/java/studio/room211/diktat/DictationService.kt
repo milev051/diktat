@@ -377,6 +377,12 @@ class DictationService : Service() {
             )
             tekst = GeminiStt.postProcess(sirov, cfg)
             if (tekst.isBlank()) problem = "Ništa nije prepoznato"
+        } catch (e: GeminiStt.GeminiSttException) {
+            // Obnova veze nije uspela: tekst koji je vec stigao ide u polje,
+            // a greska se javlja uz njega (12.12.2026).
+            tekst = GeminiStt.postProcess(e.delimicno, cfg)
+            problem = (e.message ?: "Gemini Transcribe Live nije uspeo") +
+                if (tekst.isNotBlank()) " · prepoznat tekst je upisan" else ""
         } catch (e: Exception) {
             problem = e.message ?: "Gemini Transcribe Live nije uspeo"
         } finally {

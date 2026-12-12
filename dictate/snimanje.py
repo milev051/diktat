@@ -415,6 +415,17 @@ class Snimanje:
             )
             self._release_recorder(recorder)
 
+        # Tok je pukao pre Stop-a (12.12.2026: Gemini Live zatvorio vezu usred
+        # diktata). Do sada je prikazan tekst odlazio samo u istoriju, jer je
+        # pravilo 1.101 pustalo u polje samo ono sto je Stop zatekao na okviru,
+        # a Stop se nije ni desio: okvir nestane, tekst nigde. Sada greska ima
+        # isti ishod kao Stop: vidljiv prepis ide u polje, pa se javlja greska.
+        if (error and self._strim_uzivo() and not recorder.cancelled
+                and not getattr(recorder, "zaustavljen", False)):
+            self._unesi_vidljivi_prepis(recorder)
+            if getattr(recorder, "prikaz_u_polju", ""):
+                error = f"{error[:120]} · prepoznat tekst je upisan"
+
         # Ticket dodeljen u _release_recorder mora da se preda tacno jednom,
         # inace red ubacivanja stane zauvek.
         ticket = recorder.ticket

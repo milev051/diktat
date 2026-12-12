@@ -29,7 +29,50 @@ import kotlin.concurrent.thread
  */
 object GeminiStt {
 
-    class GeminiSttException(message: String, val retryable: Boolean = false) : Exception(message)
+    class GeminiSttException(
+        message: String,
+        val retryable: Boolean = false,
+        /** Tekst koji je stigao pre greske; greska ga nikad ne odbacuje. */
+        var delimicno: String = "",
+    ) : Exception(message) {
+        /** Samo potvrdjene celine, za obnovu veze. */
+        var potvrdjeno: String = delimicno
+        /** Zvuk poslat posle poslednje potvrdjene celine; ide ponovo novoj vezi. */
+        var nepotvrdjenZvuk: ByteArray = ByteArray(0)
+    }
+
+    /**
+     * Server ume da zatvori Live vezu usred diktata (12.12.2026, Mac: „This
+     * model is currently experiencing high demand" posle 9 s), a posle ~10 min
+     * salje `goAway`. Tada se otvara nova veza; brojac se vraca na nulu cim
+     * veza vrati tekst. Isto kao `LIVE_MAX_OBNOVA` u `dictate/geministt.py`.
+     */
+    const val LIVE_MAX_OBNOVA = 3
+    var obnovaPauzaMs = 500L
+    const val LIVE_PONOVI_SEKUNDI = 30
+
+    private fun spoji(vararg delovi: String): String =
+        delovi.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
+
+    /** Izvor komada koji pamti kraj snimanja i prima vracen zvuk. */
+    internal class Izvor(private val komadi: () -> ByteArray?) {
+        private val vraceno = ArrayDeque<ByteArray>()
+        var iscrpljen = false
+            private set
+
+        fun vrati(komad: ByteArray, napred: Boolean = false) {
+            if (komad.isEmpty()) return
+            if (napred) vraceno.addFirst(komad) else vraceno.addLast(komad)
+        }
+
+        val imaZvuka: Boolean get() = vraceno.isNotEmpty() || !iscrpljen
+
+        fun sledeci(): ByteArray? {
+            vraceno.removeFirstOrNull()?.let { return it }
+            if (iscrpljen) return null
+            return komadi() ?: run { iscrpljen = true; null }
+        }
+    }
 
     const val LIVE_MODEL = "gemini-transcribe-live-1"
     // "gemini_live_1" je naziv iz 1.106; Config ga prevodi na "gemini_live",
@@ -168,6 +211,64 @@ object GeminiStt {
         veza: AtomicReference<WSock?>? = null,
         komadi: () -> ByteArray?,
     ): String {
+        if (onUpdate == null && onFinal == null && onInterim == null) {
+            return jednaVeza(cfg, null, null, null, veza, Izvor(komadi))
+        }
+        return obnavljaj(komadi, onUpdate) { prikaz, izvor ->
+            jednaVeza(cfg, prikaz, onFinal, onInterim, veza, izvor)
+        }
+    }
+
+    /**
+     * Prekid veze usred diktata: potvrdjen tekst ostaje ispred, a zvuk posle
+     * poslednje potvrdjene celine i jos neposlat zvuk idu u novu vezu. Ako
+     * obnova ne uspe, greska nosi sav dotad prepoznat tekst (`delimicno`).
+     */
+    internal fun obnavljaj(
+        komadi: () -> ByteArray?,
+        onUpdate: ((String) -> Unit)?,
+        veza: (((String) -> Unit)?, Izvor) -> String,
+    ): String {
+        val izvor = Izvor(komadi)
+        var prethodno = ""
+        var viseci = ""
+        var obnove = 0
+        while (true) {
+            val pre = prethodno
+            val prikaz: ((String) -> Unit)? = onUpdate?.let { cb -> { t -> cb(spoji(pre, t)) } }
+            try {
+                val tekst = veza(prikaz, izvor)
+                return spoji(prethodno, tekst.ifBlank { viseci })
+            } catch (e: GeminiSttException) {
+                if (e.delimicno.isNotBlank()) obnove = 0
+                val novo = e.delimicno.ifBlank { viseci }
+                e.delimicno = spoji(prethodno, novo)
+                if (!e.retryable || obnove >= LIVE_MAX_OBNOVA) throw e
+                if (e.nepotvrdjenZvuk.isNotEmpty()) {
+                    izvor.vrati(e.nepotvrdjenZvuk, napred = true)
+                    prethodno = spoji(prethodno, e.potvrdjeno)
+                    viseci = if (novo.startsWith(e.potvrdjeno)) {
+                        novo.substring(e.potvrdjeno.length).trim()
+                    } else novo
+                } else if (e.potvrdjeno.isNotBlank()) {
+                    prethodno = spoji(prethodno, e.potvrdjeno)
+                }
+                if (!izvor.imaZvuka) throw e
+                obnove++
+                if (obnovaPauzaMs > 0) Thread.sleep(obnovaPauzaMs)
+            }
+        }
+    }
+
+    private fun jednaVeza(
+        cfg: Config,
+        onUpdate: ((String) -> Unit)?,
+        onFinal: ((String) -> Unit)?,
+        onInterim: ((String) -> Unit)?,
+        veza: AtomicReference<WSock?>?,
+        izvor: Izvor,
+    ): String {
+        val komadi = izvor::sledeci
         val rate = cfg.sampleRate
         // 16-bit mono: dva bajta po semplu, pa je komad od 100ms rate/10*2.
         val korak = maxOf(2, (rate / 1000) * LIVE_CHUNK_MS * 2)
@@ -207,7 +308,7 @@ object GeminiStt {
 
                 if (onUpdate != null || onFinal != null || onInterim != null) {
                     return streamWithPreview(
-                        ws, komadi, ::posalji, korak, rate, onUpdate, onFinal, onInterim
+                        ws, izvor, ::posalji, korak, rate, onUpdate, onFinal, onInterim
                     )
                 }
 
@@ -292,7 +393,7 @@ object GeminiStt {
 
     private fun streamWithPreview(
         ws: WSock,
-        komadi: () -> ByteArray?,
+        izvor: Izvor,
         posalji: (ByteArray) -> Unit,
         korak: Int,
         rate: Int,
@@ -305,6 +406,9 @@ object GeminiStt {
         val sent = AtomicBoolean(false)
         val finished = CountDownLatch(1)
         val error = AtomicReference<Exception?>(null)
+        val zvuk = ArrayDeque<ByteArray>()
+        var zvukBajtova = 0
+        val granica = rate * LIVE_PONOVI_SEKUNDI * 2
         ws.setTimeout(500)
 
         fun prikazi() {
@@ -328,7 +432,11 @@ object GeminiStt {
                         continue
                     }
                     if (raw == null) {
-                        if (delovi.isEmpty() && interim.isBlank() && ws.closeReason.isNotEmpty()) {
+                        // Zatvaranje pre kraja snimanja je prekid, ne kraj:
+                        // ranije se ovde samo izlazilo, a zvuk je i dalje isao
+                        // u zatvorenu vezu i vise nista se nije prepisivalo.
+                        if (!sent.get() || ws.closeCode !in listOf(null, 1000) ||
+                            (delovi.isEmpty() && interim.isBlank() && ws.closeReason.isNotEmpty())) {
                             throw GeminiSttException(zatvoreno(ws), prolazno(ws))
                         }
                         break
@@ -342,6 +450,7 @@ object GeminiStt {
                     lastMessage = System.currentTimeMillis()
                     val final = liveText(message)
                     if (final.isNotBlank()) {
+                        synchronized(zvuk) { zvuk.clear(); zvukBajtova = 0 }
                         delovi.add(final)
                         interim = ""
                         if (onFinal != null) runCatching { onFinal(final) }
@@ -363,20 +472,39 @@ object GeminiStt {
             }
         }
 
+        fun posaljiIZapamti(data: ByteArray) {
+            posalji(data)
+            synchronized(zvuk) {
+                zvuk.addLast(data)
+                zvukBajtova += data.size
+                while (zvukBajtova > granica && zvuk.size > 1) zvukBajtova -= zvuk.removeFirst().size
+            }
+        }
+
         var remainder = ByteArray(0)
         try {
             while (true) {
-                error.get()?.let { throw it }
-                val chunk = komadi() ?: break
+                error.get()?.let { greska ->
+                    izvor.vrati(remainder)
+                    throw greska
+                }
+                val chunk = izvor.sledeci() ?: break
                 if (chunk.isEmpty()) continue
                 remainder += chunk
                 val whole = remainder.size - (remainder.size % korak)
                 if (whole > 0) {
-                    posalji(remainder.copyOfRange(0, whole))
+                    try {
+                        posaljiIZapamti(remainder.copyOfRange(0, whole))
+                    } catch (e: WSock.WSException) {
+                        izvor.vrati(remainder)
+                        throw e
+                    }
                     remainder = remainder.copyOfRange(whole, remainder.size)
                 }
             }
-            posalji(remainder + ByteArray((rate * LIVE_TAIL_SILENCE).toInt() * 2))
+            // Ostatak je govor i pamti se za obnovu; rep tisine se ne pamti.
+            posaljiIZapamti(remainder)
+            posalji(ByteArray((rate * LIVE_TAIL_SILENCE).toInt() * 2))
             ws.sendText(JSONObject().put(
                 "realtimeInput", JSONObject().put("audioStreamEnd", true)
             ).toString())
@@ -392,6 +520,19 @@ object GeminiStt {
                 if (onFinal != null) runCatching { onFinal(interim) }
             }
             return delovi.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ").trim()
+        } catch (e: Exception) {
+            // Prekid usred diktata: sve sto je vec stiglo putuje uz gresku.
+            val greska = when (e) {
+                is GeminiSttException -> e
+                is WSock.WSException -> GeminiSttException("Gemini Transcribe Live: ${e.message}", e.retryable)
+                else -> GeminiSttException("Gemini Transcribe Live: ${e.message}", true)
+            }
+            greska.delimicno = spoji(*delovi.toTypedArray(), interim)
+            greska.potvrdjeno = spoji(*delovi.toTypedArray())
+            greska.nepotvrdjenZvuk = synchronized(zvuk) {
+                zvuk.fold(ByteArray(0)) { acc, b -> acc + b }
+            }
+            throw greska
         } finally {
             sent.set(true)
         }
