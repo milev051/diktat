@@ -9,12 +9,13 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
 /**
- * `gemini-3.5-transcribe-live` kao izvor transkripcije, preko Live API-ja.
+ * `gemini-transcribe-live-1` kao izvor transkripcije, preko Live API-ja
+ * (Gemini 3.5 Transcribe Live uklonjen u 1.107).
  *
  * Prevod `dictate/geministt.py` — ako se logika menja, menja se na oba mesta.
  *
  * Zasto bas Live varijanta: besplatne kvote (AI Studio, 28.08.2026) su za
- * `gemini-3.5-transcribe` 3 u minuti / 25 dnevno, a za Live bez granice. 25
+ * obicni transcribe 3 u minuti / 25 dnevno, a za Live bez granice. 25
  * dnevno ne znaci nista za svakodnevni rad, pa obicna varijanta nije ni
  * ugradjena.
  *
@@ -30,11 +31,12 @@ object GeminiStt {
 
     class GeminiSttException(message: String, val retryable: Boolean = false) : Exception(message)
 
-    const val LIVE_MODEL = "gemini-3.5-transcribe-live"
-    const val LIVE_MODEL_1 = "gemini-transcribe-live-1"
+    const val LIVE_MODEL = "gemini-transcribe-live-1"
+    // "gemini_live_1" je naziv iz 1.106; Config ga prevodi na "gemini_live",
+    // a ovde ostaje da i neprevedena vrednost dobije isti model.
     val LIVE_MODELS = mapOf(
         "gemini_live" to LIVE_MODEL,
-        "gemini_live_1" to LIVE_MODEL_1,
+        "gemini_live_1" to LIVE_MODEL,
     )
     const val WS_ENDPOINT =
         "wss://generativelanguage.googleapis.com/ws/" +

@@ -28,6 +28,11 @@ class Config(context: Context) {
             .putBoolean("polish_dedupe", false)
             .putBoolean("update_check_on_start", true)
             .remove("polish").remove("groq_api_key").remove("openai_api_key")
+        // 1.107: Gemini 3.5 Transcribe Live uklonjen; izbor iz 1.106 prelazi
+        // na jedini Gemini izvor. Kljuc (polish_api_key) se ne dira.
+        if (prefs.getString("transcription_provider", null) == "gemini_live_1") {
+            edit.putString("transcription_provider", "gemini_live")
+        }
         if (!prefs.getBoolean("compact_android_v1", false)) {
             edit.putString("transcription_provider", "gemini_live")
                 .putBoolean("compact_android_v1", true)
@@ -66,8 +71,8 @@ class Config(context: Context) {
     /**
      * Provider osnovnog transkribovanja; Google ostaje podrazumevan.
      *
-     * "gemini_live" je `gemini-3.5-transcribe-live` preko Live API-ja. Obicna
-     * varijanta `gemini-3.5-transcribe` NIJE ugradjena: na besplatnom nivou ima
+     * "gemini_live" je `gemini-transcribe-live-1` preko Live API-ja (Gemini 3.5
+     * Transcribe Live uklonjen u 1.107). Obicna varijanta transcribe NIJE ugradjena: na besplatnom nivou ima
      * 25 zahteva dnevno, sto za svakodnevni rad ne znaci nista. Nepoznata
      * vrednost bezbedno pada na Google.
      */
@@ -106,7 +111,7 @@ class Config(context: Context) {
     val longRecording: Boolean
         get() = when (transcriptionProvider) {
             "openai" -> openAiLongRecording
-            "gemini_live", "gemini_live_1", "soniox" -> true
+            "gemini_live", "soniox" -> true
             else -> continuous
         }
 

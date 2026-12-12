@@ -1,8 +1,11 @@
-"""`gemini-3.5-transcribe-live` kao izvor transkripcije, preko Live API-ja.
+"""`gemini-transcribe-live-1` kao izvor transkripcije, preko Live API-ja.
+
+Gemini 3.5 Transcribe Live je uklonjen u 1.107; stari izbori u config.json
+(`gemini_live_1`) se prevode na jedini Gemini izvor `gemini_live`.
 
 Zašto baš Live varijanta, a ne obična: besplatne kvote (AI Studio → Rate Limit,
-28.08.2026) su `gemini-3.5-transcribe` **3 u minuti / 25 dnevno**, a
-`gemini-3.5-transcribe-live` **bez granice** (20K tokena u minuti, što je oko
+28.08.2026) su obični transcribe **3 u minuti / 25 dnevno**, a Live
+**bez granice** (20K tokena u minuti, što je oko
 800s zvuka — diktat to ne dostiže). Dvadeset pet dnevno ne znači ništa za
 svakodnevni rad, pa obična varijanta nije ni ostala u aplikaciji.
 
@@ -33,11 +36,13 @@ WS_ENDPOINT = (
     "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 )
 
-LIVE_MODEL = "gemini-3.5-transcribe-live"
-LIVE_MODEL_1 = "gemini-transcribe-live-1"
+LIVE_MODEL = "gemini-transcribe-live-1"
+# "gemini_live" je jedini Gemini izvor. "gemini_live_1" je naziv iz 1.106,
+# kad su postojala dva modela; config.py ga prevodi, a ovde ostaje da i
+# neprevedena podešavanja dobiju isti model.
 LIVE_MODELS = {
     "gemini_live": LIVE_MODEL,
-    "gemini_live_1": LIVE_MODEL_1,
+    "gemini_live_1": LIVE_MODEL,
 }
 
 USER_AGENT = "Diktat/1.0"

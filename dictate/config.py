@@ -13,7 +13,7 @@ CONFIG_PATH = ROOT / "config.json"
 
 # Izvori transkripcije; nepoznata vrednost bezbedno pada na Google, da
 # postojece instalacije nastave da rade.
-PROVIDERS = ("google", "openai", "gemini_live", "gemini_live_1", "soniox")
+PROVIDERS = ("google", "openai", "gemini_live", "soniox")
 # Jedini jezik prepoznavanja. Ne cita se iz config.json: stari
 # `language_codes` je znao da ostavi drugi kod, a prazno na Live API-ju
 # znaci da model sam bira jezik.
@@ -22,8 +22,9 @@ JEZIK = "sr-RS"
 DEFAULTS = {
     # --- Prepoznavanje ---
     # "google" = besplatni Web Speech endpoint; "openai" = GPT transkripcija;
-    # "gemini_live" = gemini-3.5-transcribe-live preko Live API-ja.
-    # "gemini_live_1" = gemini-transcribe-live-1 preko Live API-ja.
+    # "gemini_live" = gemini-transcribe-live-1 preko Live API-ja. Gemini 3.5
+    # Transcribe Live je uklonjen u 1.107; "gemini_live_1" iz 1.106 se
+    # prevodi na "gemini_live" (kljuc ostaje isti polish_api_key).
     # "soniox" = Soniox stt-rt-v6 uzivo (kljuc u ~/.config/diktat/soniox_api_key).
     # Obicni "gemini" (gemini-3.5-transcribe) je uklonjen: 25 zahteva dnevno
     # na besplatnom nivou ne znaci nista za svakodnevni rad.
@@ -147,7 +148,7 @@ def desktop_policy(cfg):
     always loads this policy, so old settings cannot re-enable removed features.
     """
     if (not cfg.get("compact_desktop_v1")
-            or cfg.get("transcription_provider") not in ("google", "gemini_live", "gemini_live_1", "soniox")):
+            or cfg.get("transcription_provider") not in ("google", "gemini_live", "soniox")):
         cfg["transcription_provider"] = "gemini_live"
     cfg.update(update_check=True, hotkey_section=True, hotkey_grave=False, samo_zarezi=False,
                compact_desktop_v1=True, mode="toggle", continuous=True, continuous_max_seconds=3600,
@@ -200,6 +201,10 @@ def _migrate(cfg: dict, saved=None) -> dict:
     # Izvor transkripcije je jedan izbor. Nepoznata ili stara vrednost bezbedno
     # ostaje na Google-u, da postojece instalacije nastave da rade.
     izvor = str(cfg.get("transcription_provider", "google")).lower()
+    # 1.107: Gemini 3.5 Transcribe Live uklonjen; izbor iz 1.106 prelazi na
+    # jedini Gemini izvor, a kljuc (polish_api_key) ostaje gde je bio.
+    if izvor == "gemini_live_1":
+        izvor = "gemini_live"
     cfg["transcription_provider"] = (
         izvor if izvor in PROVIDERS else "google"
     )

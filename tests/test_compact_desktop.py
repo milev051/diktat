@@ -2,7 +2,7 @@
 import json
 import unittest
 from unittest.mock import Mock, patch
-from dictate import config, settings_window, apitest
+from dictate import config, settings_window, apitest, geministt
 from dictate.app import DictateApp
 from dictate.prozor_akcije import ProzorAkcije
 
@@ -52,10 +52,20 @@ class CompactDesktop(unittest.TestCase):
         self.assertTrue(cfg['live_preview'])
         self.assertEqual(
             set(settings_window.PROVIDER_TITLES),
-            {'google', 'gemini_live', 'gemini_live_1', 'soniox'},
+            {'google', 'gemini_live', 'soniox'},
         )
-        cfg_live1 = self.load(dict(compact_desktop_v1=True, transcription_provider='gemini_live_1'))
-        self.assertEqual(cfg_live1['transcription_provider'], 'gemini_live_1')
+        self.assertEqual(settings_window.PROVIDER_TITLES['gemini_live'],
+                         'Gemini Transcribe Live 1')
+
+    def test_stari_gemini_izbori_prelaze_na_live_1_bez_gubitka_kljuca(self):
+        # 1.107: Gemini 3.5 Transcribe Live je uklonjen. I stari "gemini_live"
+        # (3.5) i "gemini_live_1" (1.106) sada rade sa gemini-transcribe-live-1.
+        for staro in ('gemini_live', 'gemini_live_1'):
+            cfg = self.load(dict(compact_desktop_v1=True, transcription_provider=staro,
+                                 polish_api_key='test-kljuc'))
+            self.assertEqual(cfg['transcription_provider'], 'gemini_live', staro)
+            self.assertEqual(cfg['polish_api_key'], 'test-kljuc', staro)
+            self.assertEqual(geministt.model_for(cfg), 'gemini-transcribe-live-1', staro)
 
     def test_escape_clears_every_kind_of_mouse_binding(self):
         app = DictateApp.__new__(DictateApp)
@@ -83,7 +93,7 @@ class SettingsLayout(unittest.TestCase):
         import AppKit
         from types import SimpleNamespace
         AppKit.NSApplication.sharedApplication()
-        for provider in ('google', 'gemini_live', 'gemini_live_1'):
+        for provider in ('google', 'gemini_live'):
             cfg = config.desktop_policy(dict(config.DEFAULTS))
             cfg['transcription_provider'] = provider
             config.desktop_policy(cfg)

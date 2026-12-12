@@ -14,8 +14,7 @@ from .upis import VELICINA_ISTORIJE
 # se doda treci izvor — bas to se i desilo kad su dosli Gemini modeli.
 PROVIDER_TITLES = {
     "google": "Google Speech-to-Text",
-    "gemini_live": "Gemini 3.5 Transcribe Live",
-    "gemini_live_1": "Gemini Transcribe Live 1",
+    "gemini_live": "Gemini Transcribe Live 1",
     "soniox": "Soniox",
 }
 

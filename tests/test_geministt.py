@@ -1,4 +1,4 @@
-"""Gemini 3.5 Transcribe Live — oblik setup poruke i citanje odgovora.
+"""Gemini Transcribe Live 1 — oblik setup poruke i citanje odgovora.
 
 Bez mreze: proverava se sta se salje i kako se cita ono sto stigne. Endpoint se
 ne moze pozvati u testu, pa je ovo jedina odbrana od tihe greske u imenu polja.
@@ -60,7 +60,7 @@ class Izbor(unittest.TestCase):
         self.assertEqual(geministt.model_for(), geministt.LIVE_MODEL)
         self.assertEqual(
             geministt.model_for(cfg(transcription_provider="gemini_live")),
-            "gemini-3.5-transcribe-live",
+            "gemini-transcribe-live-1",
         )
         self.assertEqual(
             geministt.model_for(cfg(transcription_provider="gemini_live_1")),

@@ -210,3 +210,9 @@
 - Odluka: posle svake izmene u projektu Diktat uvek podići verziju, commitovati, uraditi push na `main`, napraviti Android release APK (`cd android && ./build.sh`), objaviti novo GitHub izdanje sa APK-om (`milev051/diktat`) i lokalno ažurirati Mac (`./make_app.sh kod`). Pravilo se upisuje u `README.md`.
 - Razlog: korisnik: „da, to uvek radi, upisi negde u readme da se zna“.
 - Izvor: čet b805ddae-2c83-4775-a51e-ef08e3e64ae1, 2026-12-11T11:51Z.
+
+
+## 2026-12-12, uklonjen Gemini 3.5 Transcribe Live, ostaje samo Gemini Transcribe Live 1
+- Odluka: iz macOS i Android verzije Diktata uklanja se `Gemini 3.5 Transcribe Live` (`gemini-3.5-transcribe-live`), a ostaje samo `Gemini Transcribe Live 1` (`gemini-transcribe-live-1`), uz kompatibilnost starih podešavanja (`gemini_live` / `gemini_live_1`).
+- Razlog: korisnik: „izbaci ipak 3.5 transcribe, ne treba nam vise“.
+- Izvor: čet b805ddae-2c83-4775-a51e-ef08e3e64ae1, 2026-12-12T13:07Z.

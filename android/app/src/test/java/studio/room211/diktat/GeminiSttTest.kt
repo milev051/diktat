@@ -16,9 +16,8 @@ class GeminiSttTest {
 
     @Test
     fun modelIKonstante() {
-        assertEquals("gemini-3.5-transcribe-live", GeminiStt.LIVE_MODEL)
-        assertEquals("gemini-transcribe-live-1", GeminiStt.LIVE_MODEL_1)
-        assertEquals("gemini-3.5-transcribe-live", GeminiStt.modelForProvider("gemini_live"))
+        assertEquals("gemini-transcribe-live-1", GeminiStt.LIVE_MODEL)
+        assertEquals("gemini-transcribe-live-1", GeminiStt.modelForProvider("gemini_live"))
         assertEquals("gemini-transcribe-live-1", GeminiStt.modelForProvider("gemini_live_1"))
         assertTrue(GeminiStt.isGeminiProvider("gemini_live"))
         assertTrue(GeminiStt.isGeminiProvider("gemini_live_1"))

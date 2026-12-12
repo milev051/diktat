@@ -16,7 +16,7 @@ Posle svake izmene u ovom projektu **uvek** uradi ceo ciklus objave:
 Ovaj odeljak zamenjuje starija macOS uputstva ispod. Android ekran podešavanja prati isti skup: engleski, bez naslova grupa, Gemini Live ili Google, nezavisna pravila i istorija. Verzija se ne ispisuje.
 - Prozor `Speech to Text` je na engleskom, u jednoj uskoj koloni (sadržaj 248 px, sa marginama 272 px) bez naslova nad kontrolama i grupama, sa razmakom od 4 px. Nema stavke ni brojača u menu baru. Podešavanja se otvaraju pri pokretanju aplikacije i ostaju dok se ne pritisne Esc ili X. Klik u drugu aplikaciju ih ne zatvara. Ponovno pokretanje i dalje zaustavlja staru instancu. Checkboxovi su prvi. Na dnu su, jedno pored drugog, dugme miša i Quit. Dugme miša ima okvir i natpis unutra, levo. Istorija ima levo poravnat natpis, skrol bez vidljivog klizača i 10 px unutrašnjeg razmaka. Nazivi mikrofona, servisa i ključa ostaju dostupni čitaču ekrana.
 - Verzija se ne prikazuje i nema dugmeta za ažuriranje. Nova GitHub verzija se preuzima i instalira sama, tek kada nema snimanja ni teksta koji čeka upis.
-- Početni servis je Gemini 3.5 Transcribe Live. Može se izabrati i Google Speech-to-Text; izbor se pamti.
+- Početni servis je Gemini Transcribe Live 1 (`gemini-transcribe-live-1`). Može se izabrati i Google Speech-to-Text ili Soniox; izbor se pamti. Gemini 3.5 Transcribe Live je uklonjen u 1.107; ko je imao izabran bilo koji Gemini model (`gemini_live` ili `gemini_live_1`) automatski prelazi na Gemini Transcribe Live 1 sa istim ključem.
 - Aktivacija je uvek prekidač. Neprekidno snimanje je uključeno, a oba servisa automatski staju posle 600 sekundi i traže novu aktivaciju.
 - Oba servisa prikazuju prepis u okviru za snimanje: tamna kartica sa crvenom tačkom koja pulsira. Na Androidu kartica ima samo tekst i mali Stop, bez brojača.
 - Jedno dugme `Record mouse button` stoji levo od `Quit`, u istom redu na dnu. Prikazuje snimljeno dugme ili taster unutar okvira. Natpis je poravnat ulevo. Ponovni klik snima drugo; Esc tokom snimanja briše prečicu i ostavlja prozor otvoren. Esc van snimanja zatvara prozor.
@@ -74,7 +74,7 @@ U **Podešavanja → Snimanje i tekst** biraš jedan od tri izvora; Google je po
 |---|---|---|---|
 | **Transkripcija: Google** | Web Speech (Chromium) | ugrađen javni | ~30 s |
 | **Transkripcija: OpenAI GPT** | `gpt-transcribe` | OpenAI | do 60 min |
-| **Transkripcija: Gemini 3.5 Transcribe Live** | `gemini-3.5-transcribe-live` | Gemini | 120 s podrazumevano |
+| **Transkripcija: Gemini Transcribe Live 1** | `gemini-transcribe-live-1` | Gemini | 600 s |
 
 OpenAI šalje jedan završen snimak tek posle Stop-a na Audio Transcriptions API;
 potrebno je da uneseš svoj OpenAI API ključ u **AI → API ključevi → OpenAI API
@@ -160,7 +160,7 @@ Mana: komadi sa mikrofona se čitaju samo jednom, pa neuspeo poziv nema šta da
 ponovi. Na telefonu takav diktat propada. Mac zato usput čuva zvuk dok prepis
 ne uspe (vidi **Sačuvani snimci** ispod).
 
-> **Obična `gemini-3.5-transcribe` varijanta je isprobana pa uklonjena.** Na
+> **Obična (ne-Live) transcribe varijanta je isprobana pa uklonjena.** Na
 > besplatnom nivou ima 3 zahteva u minuti i **25 dnevno**, što za svakodnevni
 > rad ne znači ništa. Live varijanta nema ni jednu ni drugu granicu.
 
@@ -381,7 +381,7 @@ izvora, tekstualna pravila i ostale opcije nalaze se u prozoru Podešavanja.
 |---|---|---|
 | `language` | `sr-RS` | uvek srpski; drugi kod se pri čitanju vraća na `sr-RS` |
 | `api_key` | `""` | prazno = ugrađeni javni ključ |
-| `transcription_provider` | `google` | `google`, `openai` ili `gemini_live`; međusobno isključivi izbor |
+| `transcription_provider` | `gemini_live` | `google`, `gemini_live` (Gemini Transcribe Live 1) ili `soniox`; stari `gemini_live_1` se prevodi u `gemini_live` |
 | `openai_api_key` | `""` | OpenAI Platform ključ; ne čuvati ga u repozitorijumu |
 | `openai_output_script` | `auto` | `auto`, `cyrillic` ili `latin` |
 | `openai_long_recording` | `true` | dugi OpenAI diktat, sa sigurnosnim limitom |

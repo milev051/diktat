@@ -438,11 +438,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun compactProvider(): ViewGroup {
-        val providers = listOf("gemini_live", "gemini_live_1", "google", "soniox")
+        val providers = listOf("gemini_live", "google", "soniox")
         val spinner = android.widget.Spinner(this).apply {
             adapter = android.widget.ArrayAdapter(this@MainActivity,
                 android.R.layout.simple_spinner_dropdown_item,
-                listOf("Gemini 3.5 Transcribe Live", "Gemini Transcribe Live 1", "Google Speech-to-Text", "Soniox"))
+                listOf("Gemini Transcribe Live 1", "Google Speech-to-Text", "Soniox"))
             setSelection(providers.indexOf(cfg.transcriptionProvider).coerceAtLeast(0))
             contentDescription = "Transcription service"
             onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
@@ -753,8 +753,7 @@ class MainActivity : AppCompatActivity() {
                 listOf(
                     "google" to "Google Speech-to-Text",
                     "openai" to "OpenAI GPT Transcribe",
-                    "gemini_live" to "Gemini 3.5 Transcribe Live",
-                    "gemini_live_1" to "Gemini Transcribe Live 1",
+                    "gemini_live" to "Gemini Transcribe Live 1",
                 ),
                 cfg.transcriptionProvider,
             ) { provider ->

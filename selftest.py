@@ -26,7 +26,6 @@ IMENA = {
     "google": "Google Web Speech",
     "openai": f"OpenAI {openai.MODEL}",
     "gemini_live": f"Gemini {geministt.LIVE_MODEL}",
-    "gemini_live_1": f"Gemini {geministt.LIVE_MODEL_1}",
 }
 
 
