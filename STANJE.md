@@ -1,9 +1,10 @@
 # Stanje
 _2026-12-12_
+- 1.109 (Mac i telefon): tekst se nikad ne gubi: obnova čuva sav prikazan tekst (i međurezultat), zastoj pokreće obnovu, posle pada mikrofon snima do Stop-a i ceo zvuk se prepisuje drugim putem (dopuna u clipboard i istoriju), neuspelo lepljenje ide u clipboard. Python 446/446, Android 139/139. Odluka u ODLUKE.md.
 - 1.108 (Mac i telefon): prekid Gemini Live veze usred diktata (npr. „high demand") više ne briše tekst: veza se sama obnavlja, a ako ne uspe, prepoznat tekst ide u polje uz grešku. Python 434/434, Android 136/136.
 - 1.107 (Mac i telefon): uklonjen Gemini 3.5 Transcribe Live; jedini Gemini izvor je **Gemini Transcribe Live 1** (`gemini-transcribe-live-1`, provajder `gemini_live`). Stari izbori `gemini_live` i `gemini_live_1` prelaze na njega, ključ ostaje. Python 428/428, Android 131/131.
-- Sledeći korak: provera uživo na Macu i telefonu (Gemini Transcribe Live 1, dug diktat; u `Diktat.log` tražiti „obnova“).
-- Otvoreno: sesije 33 i 34 (12.12. 19:43) mikrofon se oslobodio 0,1 s posle starta, pa „nije vratio prepis“; uzrok nije tražen.
+- Sledeći korak: provera uživo na Macu i telefonu (Gemini Transcribe Live 1, dug diktat; u `Diktat.log` tražiti „obnova“, u `dnevnik.log` „rezervni_prepis“).
+- Sesije koje se same otkažu 0,1 s posle starta (33, 34, 21–24) verovatno su zadržan prekidač od 0,2 s (otkaz i meni), ne kvar prepisa; otkaz se ne beleži u dnevnik, pa nije potvrđeno.
 - Otvoreno: provera uživo za `gemini-transcribe-live-1` i ranija provera na telefonu (1.104–1.105: pauza diktata i tekst „Listening…“).
 _Ranije (sažetak)_
 - 1.106 (2026-12-11): dodat Gemini Transcribe Live 1 uz 3.5; stalno pravilo objave u `README.md` i `CLAUDE.md`.

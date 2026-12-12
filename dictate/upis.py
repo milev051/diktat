@@ -33,7 +33,8 @@ class RedUpisa:
     """
 
     def __init__(self, upisi, upisi_deo, ceka_celinu, za_obradu, posle,
-                 upisi_preview=None, kraj_live=None, on_wait=None, arhiva=None, clipboard=None, cuvaj_clipboard=None):
+                 upisi_preview=None, kraj_live=None, on_wait=None, arhiva=None, clipboard=None, cuvaj_clipboard=None,
+                 neuspeh=None):
         self._upisi = upisi
         self._upisi_deo = upisi_deo
         self._upisi_preview = upisi_preview
@@ -50,6 +51,11 @@ class RedUpisa:
         self._arhiva = arhiva
         self._cuvaj_clipboard = cuvaj_clipboard or (lambda: False)
         self._clipboard = clipboard
+        # Lepljenje nije uspelo: tekst UVEK ide u clipboard (i kad je čuvanje
+        # u clipboard-u isključeno) i korisnik dobija poruku. Ranije je
+        # `clipboard` radio samo uz `save_clipboard`, pa je tekst ostajao samo
+        # u istoriji (12.12.2026).
+        self._neuspeh = neuspeh
         self._run_id = uuid.uuid4().hex
         self._sacuvani_tekst = {}
         self._istorija: list[str] = arhiva.istorija() if arhiva is not None else []
@@ -124,7 +130,9 @@ class RedUpisa:
                 return
         except Exception:
             traceback.print_exc()
-        if self._clipboard is not None:
+        if self._neuspeh is not None:
+            self._bezbedno(self._neuspeh, tekst)
+        elif self._clipboard is not None:
             self._bezbedno(self._clipboard, tekst)
 
     def _kopiraj_izabrani_prepis(self, tekst):

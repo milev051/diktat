@@ -31,8 +31,8 @@ class GeminiPrekidTest {
             veza++
             if (veza == 1) {
                 izvor.sledeci()
-                prikaz?.invoke("Prvi deo. Dru")
-                throw prekid("Prvi deo. Dru", "Prvi deo.", byteArrayOf(9, 9))
+                prikaz?.invoke("Prvi deo. Drugi")
+                throw prekid("Prvi deo. Drugi", "Prvi deo.", byteArrayOf(9, 9))
             }
             var n = 0
             while (true) { val k = izvor.sledeci() ?: break; n += k.size }
@@ -54,7 +54,7 @@ class GeminiPrekidTest {
             veza++
             if (veza == 1) {
                 izvor.sledeci()
-                throw prekid("Prvi deo. Dru", "Prvi deo.", byteArrayOf(9, 9))
+                throw prekid("Prvi deo. Drugi", "Prvi deo.", byteArrayOf(9, 9))
             }
             assertTrue(izvor.sledeci() != null)
             "Drugi deo."
@@ -75,6 +75,38 @@ class GeminiPrekidTest {
             ""
         }
         assertEquals("Prvi deo. Dru", tekst)
+    }
+
+    @Test
+    fun samoMedjurezultatOstajePosleObnove() {
+        // 12.12.2026, sesija 20: 346 znakova samo kao medjurezultat, pa prekid.
+        val prikazi = mutableListOf<String>()
+        var veza = 0
+        val tekst = GeminiStt.obnavljaj({ null }, { prikazi += it }) { prikaz, izvor ->
+            veza++
+            if (veza == 1) {
+                izvor.sledeci()
+                prikaz?.invoke("dugacak tekst bez kraja")
+                throw prekid("dugacak tekst bez kraja", "", byteArrayOf(9, 9))
+            }
+            while (izvor.sledeci() != null) {}
+            prikaz?.invoke("bez kraja nastavak")
+            "bez kraja nastavak"
+        }
+        assertEquals("dugacak tekst bez kraja nastavak", tekst)
+        assertEquals(listOf("dugacak tekst bez kraja", "dugacak tekst bez kraja nastavak"), prikazi)
+    }
+
+    @Test
+    fun ostatakPosleKrajaPrikaza() {
+        assertEquals("ali kasnije.", GeminiStt.ostatak("rekao sam da dolazim", "Rekao sam da dolazim, ali kasnije."))
+        assertEquals("ceo tekst", GeminiStt.ostatak("nesto sasvim drugo", "ceo tekst"))
+    }
+
+    @Test
+    fun spojSkidaPonovljeneReci() {
+        assertEquals("idem kuci sutra ujutru", GeminiStt.spojiBezPonavljanja("idem kuci sutra", "Sutra ujutru"))
+        assertEquals("a b", GeminiStt.spojiBezPonavljanja("a", "b"))
     }
 
     @Test

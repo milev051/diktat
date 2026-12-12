@@ -204,7 +204,7 @@ def nalepi_clipboard() -> None:
     _send_cmd_v()
 
 
-def insert_live(text: str) -> None:
+def insert_live(text: str) -> bool:
     """Dodaj potvrđenu celinu na kraj aktivnog polja dok korisnik diktira.
 
     Korisnik može da klikne raniju reč i ispravi je. Pre sledeće celine kursor
@@ -212,7 +212,7 @@ def insert_live(text: str) -> None:
     """
     text = webstt.glasovne_komande(text)
     if not text:
-        return
+        return True
     global _live_field, _live_preview_blocked
     if _live_field is not None:
         element, preview = _live_field
@@ -225,9 +225,9 @@ def insert_live(text: str) -> None:
             if replacement is None:
                 # Korisnik je promenio nas rep. Njegov unos ima prednost;
                 # puna potvrda bi samo ponovila isti govor.
-                return
+                return True
             if replacement is not None and _ax_set(element, replacement):
-                return
+                return True
         # Fokus se promenio: ukloni nas nedovrseni rep iz starog polja, ako ga
         # korisnik nije dirao, pa potvrdeni tekst upisi u trenutno polje.
         if current is not None:
@@ -238,17 +238,16 @@ def insert_live(text: str) -> None:
     if _agent_desk_active():
         # Unicode CGEvent i AXValue nisu pouzdan DOM input u WKWebView-u.
         # Ne šalji Cmd+Down: unos ostaje na korisnikovom mestu kursora.
-        _deliver(text, lambda: _paste(text))
-        return
+        return _deliver(text, lambda: _paste(text)) is not False
     if "\n" in text:
         # Kucan prelom stize kao Enter i u caskanju salje poruku, pa ide
         # lepljenjem, na kraj polja kao i ostatak.
         def paste_at_end():
             _type_unicode("", move_to_end=True)
             _paste(text)
-        _deliver(text, paste_at_end)
-        return
-    _deliver(text, lambda: _type_unicode(text, move_to_end=True))
+        return _deliver(text, paste_at_end) is not False
+    # Nepotvrđen upis vraća False: red upisa tada tekst stavlja u clipboard.
+    return _deliver(text, lambda: _type_unicode(text, move_to_end=True)) is not False
 
 
 def _replace_live_suffix(current: str, old: str, new: str) -> str | None:

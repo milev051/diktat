@@ -10,7 +10,7 @@ import threading
 import time
 import traceback
 
-from . import audio, config, dijagnostika, dnevnik, geministt, insert, rezerva, sonioxstt
+from . import audio, config, dijagnostika, dnevnik, geministt, insert, nastavak, rezerva, sonioxstt
 from .pomoc import _short_error
 
 # Koliko posle repa STOP sme da ceka pre nego sto osigurac oslobodi mikrofon.
@@ -456,6 +456,19 @@ class Snimanje:
         sacuvan = snimak is not None and snimak.putanja.exists()
         if sacuvan:
             self._sacuvani_dirty = True
+        # Deo zvuka je ostao bez prepisa (veza pala, zastala ili vratila
+        # grešku): ceo rezervni snimak se prepisuje drugim putem, a ono što
+        # fali iza već upisanog teksta ide u clipboard i istoriju (ODLUKE
+        # 2026-12-12). U polje se ne kuca ništa posle Stop-a (pravilo 1.101).
+        if (error and sacuvan and not recorder.cancelled and self._strim_uzivo()
+                and self.cfg.get("rezervni_prepis", True)):
+            threading.Thread(
+                target=self._rezervni_prepis,
+                args=(recorder, snimak, najbolji),
+                name="diktat-rezervni-prepis", daemon=True,
+            ).start()
+            error = f"{error[:120]} · prepisujem ostatak iz rezervnog snimka"
+            sacuvan = False     # poruka o sačuvanom snimku stiže posle prepisa
 
         dodatak = insert.ostatak_prepisa(u_polju, najbolji)
         # 1.101: posle Stop-a nista ne stize u polje sa zakasnjenjem. Na Stop je
@@ -519,6 +532,78 @@ class Snimanje:
             # Zakasneli ostatak se ne kuca, ali ostaje u istoriji (1.101).
             self.upis.zapamti(najbolji if kasni_tekst else u_polju, sesija=recorder.session)
         self.upis.predaj(ticket, "", recorder.session)
+
+    def _rezervni_prepis(self, recorder, snimak, vec):
+        """Prepiši ceo rezervni snimak drugim putem i dopuni ono što fali.
+
+        Drugi put: za Gemini Live je to Soniox (ako ima ključ), pa Gemini bez
+        živog prikaza; za Soniox je to Gemini, pa Soniox iznova. Rezultat ide
+        u istoriju (ceo diktat) i u clipboard (samo dopuna), uz poruku.
+        """
+        sesija = getattr(recorder, "session", None)
+        try:
+            pcm, _rate = rezerva.Sacuvan(snimak.putanja).procitaj()
+            ceo = self._prepisi_drugim_putem(pcm)
+        except Exception as exc:  # noqa: BLE001
+            dnevnik.zapisi("rezervni_prepis_greska", sesija=sesija, tip=type(exc).__name__)
+            traceback.print_exc()
+            poruka = (f"Rezervni prepis nije uspeo ({_short_error(exc)[:80]}) · "
+                      "snimak je sačuvan u Podešavanjima")
+            self._javi_posle(poruka)
+            return
+        ceo = geministt.post_process(ceo, self.cfg)
+        dopuna = nastavak.ostatak(vec, ceo)
+        dnevnik.zapisi("rezervni_prepis", sesija=sesija, znakova=len(ceo), dopuna=len(dopuna))
+        if not dopuna:
+            snimak.obrisi()
+            self._sacuvani_dirty = True
+            self._settle_phase("(rezervni prepis: ništa nije falilo)")
+            return
+        self.upis.zapamti(nastavak.spoji(vec, dopuna), sesija=sesija)
+        try:
+            insert.set_clipboard(dopuna)
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+        snimak.obrisi()
+        self._sacuvani_dirty = True
+        poruka = (f"Dopuna iz rezervnog snimka ({len(dopuna.split())} reči) je u "
+                  "clipboard-u (⌘V) i u istoriji.")
+        self._javi_posle(poruka)
+
+    def _lepljenje_nije_uspelo(self, tekst):
+        """Polje nije primilo tekst: clipboard + istorija + jasna poruka."""
+        try:
+            insert.set_clipboard(tekst)
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+        # U istoriji je već: red upisa čuva diktat pre upisa (`zapamti`).
+        dnevnik.zapisi("lepljenje_neuspelo", znakova=len(tekst))
+        self._javi_posle("Polje nije primilo tekst: tekst je u clipboard-u (⌘V) i u istoriji.")
+
+    def _javi_posle(self, poruka):
+        """Poruka posle završenog diktata; nov diktat koji već snima se ne dira."""
+        self._zapamti_problem(poruka)
+        with self._session_lock:
+            if self._recorder is not None or self._starting:
+                return
+            self.state.set(phase="error", message=poruka)
+
+    def _prepisi_drugim_putem(self, pcm: bytes) -> str:
+        if geministt.enabled(self.cfg):
+            putevi = (sonioxstt.recognize, geministt.recognize)
+        else:
+            putevi = (geministt.recognize, sonioxstt.recognize)
+        poslednja = None
+        for put in putevi:
+            try:
+                tekst = put(pcm, self.cfg)
+                if (tekst or "").strip():
+                    return tekst
+            except Exception as exc:  # noqa: BLE001
+                poslednja = exc
+        if poslednja is not None:
+            raise poslednja
+        return ""
 
     def _strim_uzivo(self) -> bool:
         """Servis koji prepisuje dok se govori i pokazuje tekst u okviru."""

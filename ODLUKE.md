@@ -216,3 +216,11 @@
 - Odluka: iz macOS i Android verzije Diktata uklanja se `Gemini 3.5 Transcribe Live` (`gemini-3.5-transcribe-live`), a ostaje samo `Gemini Transcribe Live 1` (`gemini-transcribe-live-1`), uz kompatibilnost starih podešavanja (`gemini_live` / `gemini_live_1`).
 - Razlog: korisnik: „izbaci ipak 3.5 transcribe, ne treba nam vise“.
 - Izvor: čet b805ddae-2c83-4775-a51e-ef08e3e64ae1, 2026-12-12T13:07Z.
+
+## 2026-12-12, izgovoren tekst se nikad ne gubi (1.109)
+- Odluka (agent, po zadatku glavnog četa): za sve izvore uživo (Gemini Live, Soniox), na Macu i telefonu, tekst se samo dopunjuje. Obnova veze nastavlja isti okvir: sav prikazan tekst, i međurezultat, ostaje ispred, a zvuk od poslednje promene teksta minus 1,5 s ide ponovo novoj vezi; reči koje se na spoju ponove skidaju se (`nastavak.spoji`). Zastoj bez zatvaranja veze (10 s bez poruke servera uz bar 5 s govora) pokreće obnovu.
+- Kad obnova ne uspe: mikrofon ne staje, snima se do Stop-a. Na Stop se upisuje tekst sa okvira, a ceo zvuk sesije (Mac: rezervni snimak na disku, telefon: samo u memoriji) prepisuje se drugim putem (Gemini Live → Soniox ako ima ključ, pa Gemini bez prikaza; Soniox → Gemini). Deo koji fali iza upisanog teksta ide u **clipboard i istoriju**, ne u polje, jer posle Stop-a se u polje ne kuca ništa (pravilo 1.101). Uspeo rezervni prepis briše snimak; neuspeo ga ostavlja u Podešavanjima.
+- Neuspelo lepljenje na Macu: tekst uvek ide u clipboard (i kad je „čuvaj u clipboard-u“ isključeno) uz poruku „Polje nije primilo tekst: tekst je u clipboard-u (⌘V) i u istoriji“. Telefon je to već radio („Kopirano“).
+- Razlog: korisnik 2026-12-12T19:37Z: „nemojte da vas to nikada da tekst koji izgovaram bude izgubljen na bilo koji nacin neka na kraju krajeva ovo input polje ostane tako kako jeste a samo neka se nadogradi ono sto pricam“. Dokaz kvara: istorija prepisa sesije 20 (20:35:40) pala sa 346 na 8 znakova posle obnove iz 1.108.
+- Cena odluke: na spoju posle obnove ume da se ponovi deo reči (npr. „Dru Drugi“), jer je ponavljanje manje loše od gubitka.
+- Izvor: čet 82ffa7c9-b774-4934-b99d-3bf39bd38fa4 (podčet „Diktat: tekst se nikad ne gubi“), 2026-12-12.

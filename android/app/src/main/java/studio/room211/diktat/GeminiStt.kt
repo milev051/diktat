@@ -49,10 +49,46 @@ object GeminiStt {
      */
     const val LIVE_MAX_OBNOVA = 3
     var obnovaPauzaMs = 500L
-    const val LIVE_PONOVI_SEKUNDI = 30
+    const val LIVE_PONOVI_SEKUNDI = 120
+    /** Zvuk od poslednje promene teksta minus ovoliko ide ponovo novoj vezi. */
+    const val LIVE_PREKLOP_MS = 1_500L
+    /** Zastoj bez zatvaranja veze: bez poruke ovoliko, uz bar LIVE_ZASTOJ_GLAS_MS govora. */
+    var zastojMs = 10_000L
+    var zastojGlasMs = 5_000L
+    private const val PRAG_GLASA = 0.03
 
     private fun spoji(vararg delovi: String): String =
         delovi.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
+
+    private fun norm(rec: String) = rec.lowercase().filter { it.isLetterOrDigit() || it == '_' }
+
+    /** `pre` + `novo` bez reci koje se ponavljaju na spoju (isto kao `nastavak.spoji`). */
+    fun spojiBezPonavljanja(pre: String, novo: String): String {
+        val a = pre.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        var b = novo.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (a.isEmpty()) return b.joinToString(" ")
+        if (b.isEmpty()) return a.joinToString(" ")
+        val na = a.takeLast(12).map(::norm)
+        val nb = b.take(12).map(::norm)
+        for (k in minOf(na.size, nb.size) downTo 1) {
+            if (na.takeLast(k) == nb.take(k) && na.takeLast(k).any { it.isNotEmpty() }) {
+                b = b.drop(k)
+                break
+            }
+        }
+        return (a + b).joinToString(" ")
+    }
+
+    private fun vrh(pcm: ByteArray): Double {
+        var top = 0
+        var i = 0
+        while (i + 1 < pcm.size) {
+            val v = (pcm[i].toInt() and 0xFF) or (pcm[i + 1].toInt() shl 8)
+            top = maxOf(top, kotlin.math.abs(v.toShort().toInt()))
+            i += 32
+        }
+        return top / 32768.0
+    }
 
     /** Izvor komada koji pamti kraj snimanja i prima vracen zvuk. */
     internal class Izvor(private val komadi: () -> ByteArray?) {
@@ -230,29 +266,22 @@ object GeminiStt {
         veza: (((String) -> Unit)?, Izvor) -> String,
     ): String {
         val izvor = Izvor(komadi)
+        // Sav tekst iz palih veza, i medjurezultat; nikad se ne odbacuje
+        // (12.12.2026: obnova je bacala medjurezultat od 346 znakova).
         var prethodno = ""
-        var viseci = ""
         var obnove = 0
         while (true) {
             val pre = prethodno
-            val prikaz: ((String) -> Unit)? = onUpdate?.let { cb -> { t -> cb(spoji(pre, t)) } }
+            val prikaz: ((String) -> Unit)? = onUpdate?.let { cb -> { t -> cb(spojiBezPonavljanja(pre, t)) } }
             try {
                 val tekst = veza(prikaz, izvor)
-                return spoji(prethodno, tekst.ifBlank { viseci })
+                return spojiBezPonavljanja(prethodno, tekst)
             } catch (e: GeminiSttException) {
                 if (e.delimicno.isNotBlank()) obnove = 0
-                val novo = e.delimicno.ifBlank { viseci }
-                e.delimicno = spoji(prethodno, novo)
+                prethodno = spojiBezPonavljanja(prethodno, e.delimicno)
+                e.delimicno = prethodno
                 if (!e.retryable || obnove >= LIVE_MAX_OBNOVA) throw e
-                if (e.nepotvrdjenZvuk.isNotEmpty()) {
-                    izvor.vrati(e.nepotvrdjenZvuk, napred = true)
-                    prethodno = spoji(prethodno, e.potvrdjeno)
-                    viseci = if (novo.startsWith(e.potvrdjeno)) {
-                        novo.substring(e.potvrdjeno.length).trim()
-                    } else novo
-                } else if (e.potvrdjeno.isNotBlank()) {
-                    prethodno = spoji(prethodno, e.potvrdjeno)
-                }
+                if (e.nepotvrdjenZvuk.isNotEmpty()) izvor.vrati(e.nepotvrdjenZvuk, napred = true)
                 if (!izvor.imaZvuka) throw e
                 obnove++
                 if (obnovaPauzaMs > 0) Thread.sleep(obnovaPauzaMs)
@@ -406,9 +435,16 @@ object GeminiStt {
         val sent = AtomicBoolean(false)
         val finished = CountDownLatch(1)
         val error = AtomicReference<Exception?>(null)
-        val zvuk = ArrayDeque<ByteArray>()
+        // (vreme slanja, zvuk): posle prekida ide ponovo sve od poslednje
+        // promene teksta minus LIVE_PREKLOP_MS.
+        val zvuk = ArrayDeque<Pair<Long, ByteArray>>()
         var zvukBajtova = 0
+        var glasOdPoruke = 0L
         val granica = rate * LIVE_PONOVI_SEKUNDI * 2
+        fun promenjeno() = synchronized(zvuk) {
+            val od = System.currentTimeMillis() - LIVE_PREKLOP_MS
+            while (zvuk.isNotEmpty() && zvuk.first().first < od) zvukBajtova -= zvuk.removeFirst().second.size
+        }
         ws.setTimeout(500)
 
         fun prikazi() {
@@ -423,7 +459,15 @@ object GeminiStt {
                     val raw = try {
                         ws.recvText()
                     } catch (_: WSock.WSTimeout) {
-                        if (!sent.get()) continue
+                        if (!sent.get()) {
+                            // Zastoj: mikrofon salje govor, a server cuti bez
+                            // zatvaranja veze. Obnova ne gubi nista.
+                            val glas = synchronized(zvuk) { glasOdPoruke }
+                            if (glas >= zastojGlasMs && System.currentTimeMillis() - lastMessage >= zastojMs) {
+                                throw GeminiSttException("Gemini Transcribe Live je zastao (${zastojMs / 1000} s bez odgovora)", true)
+                            }
+                            continue
+                        }
                         val waitMs = if (interim.isNotBlank()) LIVE_IDLE_MS else LIVE_QUIET_MS
                         if (System.currentTimeMillis() - lastMessage >= waitMs) {
                             if (delovi.isNotEmpty() || interim.isNotBlank()) break
@@ -448,9 +492,10 @@ object GeminiStt {
                         )
                     }
                     lastMessage = System.currentTimeMillis()
+                    synchronized(zvuk) { glasOdPoruke = 0 }
                     val final = liveText(message)
                     if (final.isNotBlank()) {
-                        synchronized(zvuk) { zvuk.clear(); zvukBajtova = 0 }
+                        promenjeno()
                         delovi.add(final)
                         interim = ""
                         if (onFinal != null) runCatching { onFinal(final) }
@@ -459,6 +504,7 @@ object GeminiStt {
                     } else {
                         val temporary = liveInterim(message)
                         if (temporary.isNotBlank()) {
+                            if (temporary != interim) promenjeno()
                             interim = temporary
                             if (onInterim != null) runCatching { onInterim(temporary) }
                             prikazi()
@@ -474,10 +520,12 @@ object GeminiStt {
 
         fun posaljiIZapamti(data: ByteArray) {
             posalji(data)
+            if (data.isEmpty()) return
             synchronized(zvuk) {
-                zvuk.addLast(data)
+                zvuk.addLast(System.currentTimeMillis() to data)
                 zvukBajtova += data.size
-                while (zvukBajtova > granica && zvuk.size > 1) zvukBajtova -= zvuk.removeFirst().size
+                if (vrh(data) >= PRAG_GLASA) glasOdPoruke += data.size * 1000L / 2 / rate
+                while (zvukBajtova > granica && zvuk.size > 1) zvukBajtova -= zvuk.removeFirst().second.size
             }
         }
 
@@ -530,12 +578,33 @@ object GeminiStt {
             greska.delimicno = spoji(*delovi.toTypedArray(), interim)
             greska.potvrdjeno = spoji(*delovi.toTypedArray())
             greska.nepotvrdjenZvuk = synchronized(zvuk) {
-                zvuk.fold(ByteArray(0)) { acc, b -> acc + b }
+                val out = java.io.ByteArrayOutputStream()
+                zvuk.forEach { out.write(it.second) }
+                out.toByteArray()
             }
             throw greska
         } finally {
             sent.set(true)
         }
+    }
+
+    /**
+     * Deo prepisa celog snimka koji dolazi posle vec prikazanog teksta
+     * (isto kao `nastavak.ostatak`). Ako se kraj prikaza ne nadje, vraca se
+     * ceo prepis: bolje dvaput isti tekst u clipboard-u nego izgubljen deo.
+     */
+    fun ostatak(vec: String, ceo: String): String {
+        val a = vec.trim().split(Regex("\\s+")).map(::norm).filter { it.isNotEmpty() }
+        val reci = ceo.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val b = reci.map(::norm)
+        if (a.isEmpty()) return reci.joinToString(" ")
+        for (k in minOf(6, a.size) downTo 2) {
+            val rep = a.takeLast(k)
+            for (i in b.size - k downTo 0) {
+                if (b.subList(i, i + k) == rep) return reci.drop(i + k).joinToString(" ")
+            }
+        }
+        return reci.joinToString(" ")
     }
 
     /** Gotov snimak — zvuk se salje odjednom, posle Stop-a. */

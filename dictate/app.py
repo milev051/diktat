@@ -157,6 +157,7 @@ class DictateApp(
             ceka_celinu=self._deferred,
             za_obradu=self._za_obradu,
             posle=self._posle_upisa,
+            neuspeh=self._lepljenje_nije_uspelo,
         )
         self._session_seq = 0
         # Delovi diktata koji cekaju AI obradu, po sesiji (obrada.py).

@@ -27,7 +27,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import abbrev, webstt
+from . import abbrev, nastavak, webstt
 from . import openai as openai_mod
 from .wsock import WebSocket, WebSocketError, WebSocketTimeout
 
@@ -92,9 +92,20 @@ LIVE_FIRST_SECONDS = 4.0
 # obnovi više puta, a server koji odbija svaku vezu se ne pokušava beskonačno.
 LIVE_MAX_OBNOVA = 3
 LIVE_OBNOVA_PAUZA = 0.5
-# Zvuk poslat posle poslednje potvrđene celine šalje se ponovo novoj vezi:
-# server ga je primio, ali prepis nije stigao. Granica čuva memoriju.
-LIVE_PONOVI_SEKUNDI = 30
+# Zvuk poslat posle poslednje promene teksta šalje se ponovo novoj vezi:
+# server ga je primio, ali prepis nije stigao. Preklop pokriva kašnjenje
+# međurezultata za zvukom (~0.5-1 s); ponovljene reči skida `nastavak.spoji`.
+LIVE_PONOVI_SEKUNDI = 120
+LIVE_PREKLOP = 1.5
+# Zastoj bez zatvaranja veze: toliko sekundi bez ijedne poruke servera, dok je
+# poslato bar `LIVE_ZASTOJ_GLAS` sekundi govora. Međurezultati inače stižu
+# svakih ~0.5 s dok se govori (Diktat-live.log, 05.10.2026), ali ume i da
+# preskoči međurezultate do pauze; 10 s bez ičega uz 5 s govora je zastoj.
+# Lažna uzbuna ne gubi ništa: nova veza dobija sav nepotvrđen zvuk.
+# Tišina se ne računa: tada server i treba da ćuti.
+LIVE_ZASTOJ = 10.0
+LIVE_ZASTOJ_GLAS = 5.0
+PRAG_GLASA = 0.03          # isto kao rezerva.PRAG_TISINE
 
 
 class GeminiSttError(Exception):
@@ -417,6 +428,14 @@ def recognize_stream(komadi, cfg, timeout=180, on_update=None,
     return " ".join(deo.strip() for deo in delovi if deo.strip()).strip()
 
 
+def _vrh(pcm: bytes) -> float:
+    """Priblizan vrh amplitude (svaki 16. sempl), kao `audio.peak`."""
+    top = 0
+    for i in range(0, len(pcm) - 1, 32):
+        top = max(top, abs(int.from_bytes(pcm[i:i + 2], "little", signed=True)))
+    return min(1.0, top / 32768.0)
+
+
 def _stream_with_preview(ws, komadi, posalji, korak, rate, on_update,
                          on_final, on_interim, on_diagnostic=None):
     """Čitaj Live odgovore paralelno sa slanjem zvuka za živi režim.
@@ -424,9 +443,14 @@ def _stream_with_preview(ws, komadi, posalji, korak, rate, on_update,
     Potvrđene celine se prosleđuju čim stignu. Međurezultat sme da se menja,
     pa se samo prikazuje i ne dodaje u `delovi` dok ne stigne konačna celina.
     Tako reči ne mogu da se dupliraju.
+
+    Zvuk se pamti sa vremenom slanja: posle prekida veze ponovo se šalje sve
+    što je poslato od poslednje promene teksta (minus `LIVE_PREKLOP`), jer za
+    taj zvuk prepis još nije stigao.
     """
     delovi = []
-    stanje = {"interim": "", "error": None, "zvuk": [], "zvuk_bajtova": 0}
+    stanje = {"interim": "", "error": None, "zvuk": [], "promena": time.monotonic(),
+              "glas_od_poruke": 0.0}
     zvuk_lock = threading.Lock()
     poslato = threading.Event()
     procitano = threading.Event()
@@ -450,28 +474,37 @@ def _stream_with_preview(ws, komadi, posalji, korak, rate, on_update,
         if on_diagnostic is not None:
             on_diagnostic(kind, value)
 
+    def promenjeno():
+        """Tekst se promenio: zvuk stariji od `LIVE_PREKLOP` je prepisan."""
+        sada = time.monotonic()
+        with zvuk_lock:
+            stanje["promena"] = sada
+            granica = sada - LIVE_PREKLOP
+            stanje["zvuk"] = [z for z in stanje["zvuk"] if z[0] >= granica]
+
     def citaj():
         zadnja_poruka = time.monotonic()
         try:
             while True:
                 try:
                     if not ws.wait_readable(0.5):
-                        if not poslato.is_set():
-                            continue
-                        if not delovi and not stanje["interim"]:
-                            rok = LIVE_FIRST_SECONDS
-                        elif stanje["interim"]:
-                            rok = LIVE_IDLE_SECONDS
-                        else:
-                            rok = LIVE_QUIET_SECONDS
-                        if time.monotonic() - zadnja_poruka >= rok:
-                            if delovi or stanje["interim"]:
-                                break
-                            raise GeminiSttError("Gemini Transcribe Live nije vratio prepis.", True)
-                        continue
-                    poruka = ws.recv_json()
+                        poruka = WebSocketTimeout
+                    else:
+                        poruka = ws.recv_json()
                 except WebSocketTimeout:
+                    poruka = WebSocketTimeout
+                if poruka is WebSocketTimeout:
                     if not poslato.is_set():
+                        # Zastoj: mikrofon šalje govor, a server ćuti. Veza
+                        # nije zatvorena, pa bez ovoga diktat samo stoji.
+                        with zvuk_lock:
+                            glas = stanje["glas_od_poruke"]
+                        if (glas >= LIVE_ZASTOJ_GLAS and
+                                time.monotonic() - zadnja_poruka >= LIVE_ZASTOJ):
+                            pozovi_dijagnostiku("stall", glas)
+                            raise GeminiSttError(
+                                f"Gemini Transcribe Live je zastao ({LIVE_ZASTOJ:.0f} s bez odgovora)",
+                                True)
                         continue
                     if not delovi and not stanje["interim"]:
                         rok = LIVE_FIRST_SECONDS
@@ -495,17 +528,17 @@ def _stream_with_preview(ws, komadi, posalji, korak, rate, on_update,
                         f"Live API: {str(poruka['error'])[:200]}", retryable=True
                     )
                 zadnja_poruka = time.monotonic()
+                with zvuk_lock:
+                    stanje["glas_od_poruke"] = 0.0
                 if "goAway" in poruka or "go_away" in poruka:
                     # Najava zatvaranja (~10 min veze); obnova je u
                     # `recognize_live_stream`, ovde se samo beleži.
                     pozovi_dijagnostiku("go_away", 0)
                 tekst = _live_text(poruka)
                 if tekst:
-                    with zvuk_lock:
-                        stanje["zvuk"] = []
-                        stanje["zvuk_bajtova"] = 0
                     delovi.append(tekst)
                     stanje["interim"] = ""
+                    promenjeno()
                     pozovi_dijagnostiku("final", len(tekst))
                     pozovi(on_final, tekst)
                     pozovi(on_interim, "")
@@ -513,6 +546,8 @@ def _stream_with_preview(ws, komadi, posalji, korak, rate, on_update,
                 else:
                     medju = _live_interim(poruka)
                     if medju:
+                        if medju != stanje["interim"]:
+                            promenjeno()
                         stanje["interim"] = medju
                         pozovi_dijagnostiku("interim", len(medju))
                         pozovi(on_interim, medju)
@@ -524,15 +559,20 @@ def _stream_with_preview(ws, komadi, posalji, korak, rate, on_update,
 
     reader = threading.Thread(target=citaj, name="gemini-live-preview", daemon=True)
     reader.start()
-    granica = int(rate * LIVE_PONOVI_SEKUNDI) * 2
 
     def posalji_i_zapamti(data):
         posalji(data)
+        if not data:
+            return
+        sekundi = len(data) / 2 / rate
         with zvuk_lock:
-            stanje["zvuk"].append(data)
-            stanje["zvuk_bajtova"] += len(data)
-            while stanje["zvuk_bajtova"] > granica and len(stanje["zvuk"]) > 1:
-                stanje["zvuk_bajtova"] -= len(stanje["zvuk"].pop(0))
+            stanje["zvuk"].append((time.monotonic(), data))
+            if _vrh(data) >= PRAG_GLASA:
+                stanje["glas_od_poruke"] += sekundi
+            # Memorija: najviše `LIVE_PONOVI_SEKUNDI` zvuka bez prepisa.
+            vise = sum(len(z[1]) for z in stanje["zvuk"]) - int(rate * LIVE_PONOVI_SEKUNDI) * 2
+            while vise > 0 and len(stanje["zvuk"]) > 1:
+                vise -= len(stanje["zvuk"].pop(0)[1])
 
     try:
         return _salji_i_cekaj(ws, komadi, posalji_i_zapamti, posalji, korak,
@@ -547,7 +587,7 @@ def _stream_with_preview(ws, komadi, posalji, korak, rate, on_update,
         exc.delimicno = _spoji(*delovi, stanje["interim"])
         exc.potvrdjeno = _spoji(*delovi)
         with zvuk_lock:
-            exc.nepotvrdjen_zvuk = b"".join(stanje["zvuk"])
+            exc.nepotvrdjen_zvuk = b"".join(z[1] for z in stanje["zvuk"])
         raise exc
     finally:
         poslato.set()
@@ -624,43 +664,39 @@ def recognize_live_stream(komadi, cfg, timeout=180, on_update=None,
     """Strimuj zvuk dok traje snimanje; vrati prepis kad snimanje stane.
 
     Komadi sa mikrofona se čitaju samo jednom, pa se ceo diktat ne ponavlja.
-    Ali kad server zatvori vezu usred diktata (opterećenje, `goAway` posle
-    ~10 min), otvara se nova veza: potvrđen tekst ostaje ispred, zvuk posle
-    poslednje potvrđene celine i zvuk koji još nije poslat idu u novu vezu.
-    Ako obnova ne uspe, greška nosi sav dotad prepoznat tekst (`delimicno`).
+    Kad veza pukne ili zastane usred diktata (opterećenje, `goAway` posle
+    ~10 min, server koji ćuti), otvara se nova veza i nastavlja ISTI tekst:
+    sve što je već prikazano (i međurezultat) ostaje ispred, a zvuk za koji
+    prepis još nije stigao ide ponovo, uz `LIVE_PREKLOP` preklopa. Reči koje se
+    zbog preklopa ponove na spoju skida `nastavak.spoji`.
+
+    Ako obnova ne uspe, greška nosi sav dotad prepoznat tekst (`delimicno`);
+    zvuk bez prepisa ostaje u rezervnom snimku i prepisuje se drugim putem
+    (`snimanje._rezervni_prepis`).
     """
     izvor = _Izvor(komadi)
-    prethodno = ""          # potvrđene celine iz palih veza
-    viseci = ""             # međurezultat pale veze; zvuk mu ide ponovo
+    prethodno = ""          # sav tekst iz palih veza; nikad se ne odbacuje
     obnove = 0
     while True:
         def prikaz(tekst, _pre=prethodno):
             if on_update is not None:
-                on_update(_spoji(_pre, tekst))
+                on_update(nastavak.spoji(_pre, tekst))
         try:
             tekst = recognize_stream(
                 izvor, cfg, timeout=timeout, on_update=prikaz,
                 on_final=on_final, on_interim=on_interim,
                 on_diagnostic=on_diagnostic,
             )
-            # Ponovo poslat zvuk je dao prepis; ako nije, ostaje stari
-            # međurezultat, da se ne izgubi ni pola rečenice.
-            return _spoji(prethodno, tekst or viseci)
+            return nastavak.spoji(prethodno, tekst)
         except GeminiSttError as exc:
             if exc.delimicno:
                 obnove = 0          # veza je radila; novi prekid je nov slučaj
-            novo = exc.delimicno or viseci
-            exc.delimicno = _spoji(prethodno, novo)
+            prethodno = nastavak.spoji(prethodno, exc.delimicno)
+            exc.delimicno = prethodno
             if not exc.retryable or obnove >= LIVE_MAX_OBNOVA:
                 raise
             if exc.nepotvrdjen_zvuk:
                 izvor.vrati(exc.nepotvrdjen_zvuk, napred=True)
-                prethodno = _spoji(prethodno, exc.potvrdjeno)
-                viseci = novo[len(exc.potvrdjeno):].strip() if novo.startswith(exc.potvrdjeno) else novo
-            elif exc.potvrdjeno:
-                prethodno = _spoji(prethodno, exc.potvrdjeno)
-            # Veza bez ijednog poslatog zvuka (odbijena pri otvaranju) ne menja
-            # ništa: vraćen zvuk još čeka u izvoru, a uz njega i `viseci`.
             if not izvor.ima_zvuka:
                 raise
             obnove += 1
@@ -669,6 +705,7 @@ def recognize_live_stream(komadi, cfg, timeout=180, on_update=None,
                     on_diagnostic("reconnect", obnove)
                 except Exception:
                     pass
-            print(f"[diktat] Gemini Live veza prekinuta ({exc}); obnova {obnove}",
+            print(f"[diktat] Gemini Live veza prekinuta ({exc}); obnova {obnove}, "
+                  f"tekst {len(prethodno)} znakova ostaje, ponovo {len(exc.nepotvrdjen_zvuk) / 2 / int(cfg.get('sample_rate', 16000)):.1f} s zvuka",
                   flush=True)
             time.sleep(LIVE_OBNOVA_PAUZA)

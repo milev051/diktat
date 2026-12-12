@@ -7,7 +7,7 @@ rep obicnog aktivnog polja; potvrda ga zakljucava.
 import time
 from contextlib import nullcontext
 
-from . import dijagnostika, geministt, insert, kasnjenje, rezerva, sonioxstt
+from . import dijagnostika, geministt, insert, kasnjenje, nastavak, rezerva, sonioxstt
 
 LIVE_MREZNI_ROK = 20
 
@@ -54,6 +54,7 @@ class GeminiTok:
         except Exception as exc:
             if trace is not None:
                 trace.mark("error", type(exc).__name__)
+            self._snimaj_do_stopa(recorder, komadi)
             raise
         finally:
             if trace is not None:
@@ -76,13 +77,37 @@ class GeminiTok:
         komadi = self._tracked(recorder, budi=True)
         prikaz = lambda tekst: self._live_preview(recorder, tekst)
         # Pauza zatvara Soniox vezu: otvorena sesija se naplacuje i bez zvuka.
-        sirovo = sonioxstt.recognize_live_stream(
-            komadi, self.cfg, timeout=LIVE_MREZNI_ROK, on_update=prikaz,
-            pauzirano=lambda: bool(getattr(recorder, "pauza", False)))
+        try:
+            sirovo = sonioxstt.recognize_live_stream(
+                komadi, self.cfg, timeout=LIVE_MREZNI_ROK, on_update=prikaz,
+                pauzirano=lambda: bool(getattr(recorder, "pauza", False)))
+        except Exception:
+            self._snimaj_do_stopa(recorder, komadi)
+            raise
         if recorder.cancelled:
             return ""
         self._settle_phase()
         return geministt.post_process(sirovo, self.cfg)
+
+    def _snimaj_do_stopa(self, recorder, komadi):
+        """Veza je pala za stalno: mikrofon NE staje, snima se do Stop-a.
+
+        Ranije je pad veze gasio i mikrofon, pa se korisniku diktat presekao
+        usred rečenice. Zvuk ide u rezervni snimak (pumpa u `_tracked`), a
+        posle Stop-a ga `_rezervni_prepis` prepisuje drugim putem.
+        """
+        if recorder.cancelled or getattr(recorder, "snimak", None) is None:
+            return
+        self._live_napomena = ("Veza je pala. Snimam dalje; posle Stop-a "
+                               "prepisujem ostatak drugim putem.")
+        self._live_text_dirty = True
+        try:
+            for _ in komadi:
+                pass
+        except Exception:
+            pass
+        finally:
+            self._live_napomena = ""
 
     def _live_preview_on(self) -> bool:
         return bool(self.cfg.get("live_preview", True))
@@ -93,6 +118,11 @@ class GeminiTok:
             if (recorder.cancelled or recorder.zaustavljen
                     or self._recorder is not recorder):
                 return
+            # Prikaz se samo dopunjuje: tekst koji izvor posle nove veze
+            # pošalje iz početka ide IZA već prikazanog (nastavak.Prikaz).
+            if getattr(recorder, "prikaz", None) is None:
+                recorder.prikaz = nastavak.Prikaz()
+            tekst = recorder.prikaz.dodaj(tekst)
             text = geministt.post_process(tekst, self.cfg).strip()
             if not text:
                 return
@@ -113,10 +143,11 @@ class GeminiTok:
                 trace.mark("field_skip", insert.live_failure_reason())
 
     def _apply_live_field_final(self, text):
-        insert.insert_live(text)
+        ok = insert.insert_live(text)
         trace = getattr(self, "_live_trace", None)
         if trace is not None:
             trace.mark("field_final", len(text))
+        return ok
 
     def _live_queue_wait(self, session, seconds):
         trace = getattr(self, "_live_trace", None)
@@ -174,7 +205,7 @@ class GeminiTok:
             self.live_panel.set_delayed(kasni)
         if hasattr(self.live_panel, "set_paused"):
             self.live_panel.set_paused(pauza)
-        status = ""
+        status = getattr(self, "_live_napomena", "") or ""
         trace = getattr(self, "_live_trace", None)
         if show_diagnostics and trace is not None:
             status = "\n".join(filter(None, (status, trace.snapshot())))

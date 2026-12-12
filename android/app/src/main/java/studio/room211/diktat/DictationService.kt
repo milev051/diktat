@@ -28,6 +28,8 @@ class DictationService : Service() {
     companion object {
         private const val KOPIRANO = "Kopirano"
         private const val KOPIRANO_MS = 1_500L
+        /** Rezerva u memoriji: najvise 10 min zvuka (16 kHz, 16 bit). */
+        private const val REZERVA_MAX_BAJTOVA = 16_000 * 2 * 600
         // Isti prag tisine kao rezerva.PRAG_TISINE na Macu.
         private const val PRAG_GLASA = 0.03
         const val ACTION_TOGGLE = "studio.room211.diktat.TOGGLE"
@@ -327,6 +329,11 @@ class DictationService : Service() {
         var totalBytes = 0L
         var tekst = ""
         var problem: String? = null
+        // Rezerva (12.12.2026): zvuk sesije SAMO u memoriji dok sesija traje,
+        // da se deo bez prepisa posle pada veze prepise drugim putem. Na disk
+        // se ne pise, kao i do sada.
+        val ceoZvuk = java.io.ByteArrayOutputStream()
+        var izvorZaRezervu: (() -> ByteArray?)? = null
         try {
             var zavrseno = false
             val onUpdate: (String) -> Unit = { raw ->
@@ -346,6 +353,7 @@ class DictationService : Service() {
                 when {
                     chunk != null -> {
                         totalBytes += chunk.size
+                        if (ceoZvuk.size() < REZERVA_MAX_BAJTOVA) ceoZvuk.write(chunk)
                         if (peakLevel(chunk) >= PRAG_GLASA) kasnjenje.glasKomad(
                             android.os.SystemClock.elapsedRealtime(),
                             chunk.size * 1000L / 2 / cfg.sampleRate,
@@ -359,6 +367,7 @@ class DictationService : Service() {
                         recorder = null
                         if (rest.isNotEmpty()) {
                             totalBytes += rest.size
+                            if (ceoZvuk.size() < REZERVA_MAX_BAJTOVA) ceoZvuk.write(rest)
                             rest
                         } else {
                             null
@@ -367,6 +376,7 @@ class DictationService : Service() {
                     else -> null
                 }
             }
+            izvorZaRezervu = izvor
             val sirov = if (SonioxStt.enabled(cfg)) {
                 // Pauza zatvara Soniox vezu: otvorena sesija se naplacuje i bez zvuka.
                 SonioxStt.recognizeStream(cfg, onUpdate = onUpdate,
@@ -383,8 +393,12 @@ class DictationService : Service() {
             tekst = GeminiStt.postProcess(e.delimicno, cfg)
             problem = (e.message ?: "Gemini Transcribe Live nije uspeo") +
                 if (tekst.isNotBlank()) " · prepoznat tekst je upisan" else ""
+            snimajDoStopa(izvorZaRezervu)
+            rezervniPrepis(ceoZvuk.toByteArray(), GeminiStt.postProcess(e.delimicno, cfg))
         } catch (e: Exception) {
             problem = e.message ?: "Gemini Transcribe Live nije uspeo"
+            snimajDoStopa(izvorZaRezervu)
+            rezervniPrepis(ceoZvuk.toByteArray(), prepis.vidjeno())
         } finally {
             if (recorder === rec) {
                 runCatching { rec.stop() }
@@ -406,6 +420,46 @@ class DictationService : Service() {
         val poruka = problem
         handler.post {
             deliver(tekst, poruka, myTicket, last = true, sesija = mojaSesija)
+        }
+    }
+
+    /** Veza je pala za stalno: mikrofon ne staje, zvuk ide u rezervu do Stop-a. */
+    private fun snimajDoStopa(izvor: (() -> ByteArray?)?) {
+        if (izvor == null) return
+        while (!sesijaZavrsena.get()) {
+            izvor() ?: break
+        }
+    }
+
+    /**
+     * Ceo zvuk sesije se prepisuje drugim putem (Soniox za Gemini, Gemini za
+     * Soniox); deo koji fali iza prikazanog teksta ide u istoriju i clipboard
+     * (posle Stop-a se u polje ne kuca nista, pravilo 1.101).
+     */
+    private fun rezervniPrepis(pcm: ByteArray, vec: String) {
+        if (pcm.size < GeminiStt.MIN_AUDIO_BYTES) return
+        thread(name = "diktat-rezervni-prepis") {
+            val putevi: List<() -> String> = if (SonioxStt.enabled(cfg)) {
+                listOf({ GeminiStt.recognize(pcm, cfg) })
+            } else {
+                listOf({ SonioxStt.recognize(pcm, cfg) }, { GeminiStt.recognize(pcm, cfg) })
+            }
+            var ceo = ""
+            for (put in putevi) {
+                ceo = runCatching { put() }.getOrDefault("")
+                if (ceo.isNotBlank()) break
+            }
+            ceo = GeminiStt.postProcess(ceo, cfg).trim()
+            val dopuna = GeminiStt.ostatak(vec, ceo)
+            handler.post {
+                if (ceo.isBlank()) {
+                    toast("Rezervni prepis nije uspeo; deo diktata posle pada veze nije prepisan.")
+                } else if (dopuna.isNotBlank()) {
+                    cfg.addHistory(GeminiStt.spojiBezPonavljanja(vec, dopuna))
+                    copyToClipboard(dopuna)
+                    toast("Dopuna iz rezervnog prepisa je u clipboard-u i istoriji.")
+                }
+            }
         }
     }
 
