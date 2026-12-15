@@ -1,5 +1,6 @@
 # Stanje
-_2026-12-12_
+_2026-12-15_
+- 1.110 (Mac): ispravka sredine prepisa od Gemini Live 1 više ne dopisuje ceo tekst ponovo (`nastavak.Prikaz`). Halucinacije modela (strani engleski tekst) i dalje mogu da se pojave; ako se ponavljaju, probati Soniox. Python 448/448, Android 139/139.
 - 1.109 (Mac i telefon): tekst se nikad ne gubi: obnova čuva sav prikazan tekst (i međurezultat), zastoj pokreće obnovu, posle pada mikrofon snima do Stop-a i ceo zvuk se prepisuje drugim putem (dopuna u clipboard i istoriju), neuspelo lepljenje ide u clipboard. Python 446/446, Android 139/139. Odluka u ODLUKE.md.
 - 1.108 (Mac i telefon): prekid Gemini Live veze usred diktata (npr. „high demand") više ne briše tekst: veza se sama obnavlja, a ako ne uspe, prepoznat tekst ide u polje uz grešku. Python 434/434, Android 136/136.
 - 1.107 (Mac i telefon): uklonjen Gemini 3.5 Transcribe Live; jedini Gemini izvor je **Gemini Transcribe Live 1** (`gemini-transcribe-live-1`, provajder `gemini_live`). Stari izbori `gemini_live` i `gemini_live_1` prelaze na njega, ključ ostaje. Python 428/428, Android 131/131.

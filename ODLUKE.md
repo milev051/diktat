@@ -224,3 +224,9 @@
 - Razlog: korisnik 2026-12-12T19:37Z: „nemojte da vas to nikada da tekst koji izgovaram bude izgubljen na bilo koji nacin neka na kraju krajeva ovo input polje ostane tako kako jeste a samo neka se nadogradi ono sto pricam“. Dokaz kvara: istorija prepisa sesije 20 (20:35:40) pala sa 346 na 8 znakova posle obnove iz 1.108.
 - Cena odluke: na spoju posle obnove ume da se ponovi deo reči (npr. „Dru Drugi“), jer je ponavljanje manje loše od gubitka.
 - Izvor: čet 82ffa7c9-b774-4934-b99d-3bf39bd38fa4 (podčet „Diktat: tekst se nikad ne gubi“), 2026-12-12.
+
+## 2026-12-15, ispravka modela nije nova veza (1.110)
+- Odluka (agent): `nastavak.Prikaz` smatra tekst novom vezom samo kad se prve 4 reči razlikuju ili je novi tekst kraći od pola starog; inače ga zamenjuje. Dopuna odluke 1.109: tekst se i dalje nikad ne gubi kad veza počne iz početka.
+- Razlog: Gemini Transcribe Live 1 prepravlja sredinu prepisa, a pravilo od 40 znakova je svaku takvu ispravku dopisivalo kao ceo nov tekst (poruka 2026-12-15T19:15Z sa desetak ponavljanja).
+- Cena: ako model prepravi baš prve 4 reči i promena je dublja od 40 znakova, tekst se dopiše kao ranije (ponavljanje, ne gubitak).
+- Izvor: Agent Desk čet 401d91ca (podčet četa „EndLess sajt“), 2026-12-15.

@@ -160,6 +160,26 @@ class PrikazSamoRaste(unittest.TestCase):
         p.dodaj("dobar dan svima")
         self.assertEqual(p.dodaj("dobar dan svim ljudima"), "dobar dan svim ljudima")
 
+    def test_ispravka_sredine_ne_ponavlja_tekst(self):
+        # 15.12.2026: LLM prepis ubaci pa izbaci tekst usred diktata; svaka
+        # takva ispravka je ranije dopisivala ceo tekst ponovo (X, X+Y, ...).
+        p = nastavak.Prikaz()
+        x = "sto se tice walking groups dela i dalje bih zablurovao jos uvek ovu sekciju"
+        p.dodaj(x)
+        p.dodaj(x + " draft 1 mental outline intro acknowledge the user's request")
+        p.dodaj(x + " to jest pozadinu te slike zato sto delo je previse tesko za citanje")
+        kraj = p.dodaj(x.replace("zablurovao", "blurovao") + " to jest pozadinu te slike zato sto deluje previse tesko za citanje ovih slova")
+        self.assertEqual(kraj.count("walking groups"), 1)
+        self.assertNotIn("mental outline", kraj)
+        self.assertTrue(kraj.endswith("ovih slova"))
+
+    def test_nova_veza_sa_drugim_pocetkom_i_dalje_ide_iza(self):
+        p = nastavak.Prikaz()
+        p.dodaj("prvi deo diktata koji je dugačak više od četrdeset znakova")
+        self.assertEqual(p.dodaj("sasvim nov pocetak posle obnove veze koji je takodje dugacak"),
+                         "prvi deo diktata koji je dugačak više od četrdeset znakova "
+                         "sasvim nov pocetak posle obnove veze koji je takodje dugacak")
+
     def test_spoj_skida_ponovljene_reci(self):
         self.assertEqual(nastavak.spoji("idem kući sutra", "Sutra ujutru"), "idem kući sutra ujutru")
 

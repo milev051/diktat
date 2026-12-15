@@ -10,6 +10,13 @@ pravila koja važe za svaki izvor (Gemini, Soniox, Google):
 - `Prikaz` prati šta izvor šalje; kad izvor odjednom pošalje mnogo kraći ili
   sasvim drugačiji tekst (nova veza, nova sesija), stari tekst ostaje kao
   osnova, a novi se dopisuje iza njega.
+
+15.12.2026 (Agent Desk, 19:15Z): poruka je stigla sa istim tekstom ponovljenim
+desetak puta (X, X+Y, X+Y+Z). Gemini Transcribe Live 1 je LLM i ume da
+prepravi i sredinu teksta (ubaci pa izbaci „draft 1 mental outline“), pa je
+svaka takva ispravka dublja od 40 znakova tumačena kao nova veza i ceo tekst
+je ponovo dopisan. Nova veza se sada prepoznaje samo kad tekst ne počinje
+istim rečima ili je upola kraći; ispravka koja čuva početak zamenjuje tekst.
 """
 
 import re
@@ -53,6 +60,20 @@ def _zajednicki_pocetak(a: str, b: str) -> int:
     return n
 
 
+# Koliko prvih reči mora da se poklopi da bi dublja promena bila ispravka
+# istog teksta, a ne nova veza.
+POCETAK_RECI = 4
+
+
+def _nova_veza(staro: str, novo: str) -> bool:
+    """Novi tekst ne nastavlja stari: drugačiji početak ili upola kraći."""
+    if len(novo) < len(staro) / 2:
+        return True
+    a = [r for r in (_norm(x) for x in staro.split()) if r][:POCETAK_RECI]
+    b = [r for r in (_norm(x) for x in novo.split()) if r][:POCETAK_RECI]
+    return a != b
+
+
 class Prikaz:
     """Tekst koji se prikazuje i čuva: osnova + poslednji tekst izvora."""
 
@@ -65,7 +86,8 @@ class Prikaz:
         if not tekst:
             return self.tekst()
         staro = self.sirovo
-        if staro and _zajednicki_pocetak(staro, tekst) < len(staro) - ISPRAVKA_ZNAKOVA:
+        if (staro and _zajednicki_pocetak(staro, tekst) < len(staro) - ISPRAVKA_ZNAKOVA
+                and _nova_veza(staro, tekst)):
             # Izvor je počeo iz početka: ono što je već prikazano ostaje.
             self.osnova = spoji(self.osnova, staro)
         self.sirovo = tekst
