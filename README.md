@@ -11,6 +11,10 @@ Posle svake izmene u ovom projektu **uvek** uradi ceo ciklus objave:
    `gh release create vX.Y android/app/build/outputs/apk/release/app-release.apk -R milev051/diktat -t "Diktat X.Y" --target main`
 6. Lokalno instaliraj izmene na Mac: `./make_app.sh kod` (posle objave, da instalirana kopija dobije tačnu oznaku verzije bez zastavice `LOKALNA-POPRAVKA`).
 
+## Android: zaključavanje zaustavlja snimanje (1.111)
+
+Zaključavanje telefona ili gašenje ekrana dok se snima (i tokom pauze i obnove veze) radi isto što i Stop: mikrofon se odmah gasi, a izgovoreno ide uobičajenim putem. Ako polje nije dostupno, tekst ide u clipboard i istoriju. Posle otključavanja snimanje se ne nastavlja samo. Dok se snima, ekran se ne gasi sam zbog isteka vremena; uz zaboravljenu pauzu to važi 10 minuta. Kod: `Zakljucavanje.kt`.
+
 ## macOS: kompaktan meni, 2026-11-04
 
 Ovaj odeljak zamenjuje starija macOS uputstva ispod. Android ekran podešavanja prati isti skup: engleski, bez naslova grupa, Gemini Live ili Google, nezavisna pravila i istorija. Verzija se ne ispisuje.

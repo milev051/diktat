@@ -1,5 +1,7 @@
 # Stanje
-_2026-12-15_
+_2026-12-25_
+- 1.111 (Android): zaključavanje ili gašenje ekrana tokom snimanja radi kao Stop; ekran se ne gasi sam dok se snima. Python 448/448, Android 143/143. Na pravom telefonu nije provereno.
+- Sledeći korak: proba na telefonu (zaključavanje tokom diktata, pauze i sa glasovne tastature; istek ekrana).
 - 1.110 (Mac): ispravka sredine prepisa od Gemini Live 1 više ne dopisuje ceo tekst ponovo (`nastavak.Prikaz`). Halucinacije modela (strani engleski tekst) i dalje mogu da se pojave; ako se ponavljaju, probati Soniox. Python 448/448, Android 139/139.
 - 1.109 (Mac i telefon): tekst se nikad ne gubi: obnova čuva sav prikazan tekst (i međurezultat), zastoj pokreće obnovu, posle pada mikrofon snima do Stop-a i ceo zvuk se prepisuje drugim putem (dopuna u clipboard i istoriju), neuspelo lepljenje ide u clipboard. Python 446/446, Android 139/139. Odluka u ODLUKE.md.
 - 1.108 (Mac i telefon): prekid Gemini Live veze usred diktata (npr. „high demand") više ne briše tekst: veza se sama obnavlja, a ako ne uspe, prepoznat tekst ide u polje uz grešku. Python 434/434, Android 136/136.

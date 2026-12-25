@@ -189,7 +189,7 @@ class InsertService : AccessibilityService() {
     @Synchronized
     private fun insertNow(text: String, restoreClipboard: Boolean): Boolean {
         repeat(TRIES) {
-            val node = findEditable()
+            val node = findEditable()?.takeUnless { zakljucanEkran(it) }
             if (node != null) {
                 // Native PASTE sam razlikuje natpis i tekst i postuje kursor.
                 // node.text se nikad ne nadovezuje: WebView ume da prijavi
@@ -207,7 +207,7 @@ class InsertService : AccessibilityService() {
                 }
                 // SET_TEXT je dozvoljen samo kad nema sadrzaja za cuvanje.
                 // Ne ponavljaj PASTE posle uspesnog upisa.
-                val fallbackNode = findEditable()
+                val fallbackNode = findEditable()?.takeUnless { zakljucanEkran(it) }
                 if (fallbackNode != null) {
                     try {
                         val replacement = InputContent.setTextFallback(
@@ -231,6 +231,11 @@ class InsertService : AccessibilityService() {
         putOnClipboard(text)
         return false
     }
+
+    /** Polje zakljucanog ekrana (PIN, lozinka): diktat tu nikad ne ide (1.111). */
+    private fun zakljucanEkran(node: AccessibilityNodeInfo): Boolean =
+        Zakljucavanje.zakljucan(this) &&
+            (node.isPassword || node.packageName?.toString() == "com.android.systemui")
 
     private fun currentClip(): String =
         getSystemService(ClipboardManager::class.java)

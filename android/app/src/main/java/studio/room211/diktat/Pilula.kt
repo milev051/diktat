@@ -80,11 +80,26 @@ class Pilula(
                 return
             }
             postaviKasnjenje(!pauzirano && proveraKasnjenja())
+            drziEkran(sada)
             // Okret ekrana: prozor preko drugih aplikacija se ne pravi iznova,
             // pa se sirina, statusna traka i izrez za kameru proveravaju ovde.
             if (kljucRasporeda() != raspored) primeniRaspored()
             v.postDelayed(this, 500)
         }
+    }
+
+    /**
+     * Ekran se ne gasi sam dok se snima (1.111), jer ugasen ekran znaci Stop.
+     * Zaboravljena pauza posle [PAUZA_BUDAN_MS] pusta ekran da se ugasi.
+     */
+    private var drzi = true
+    private var pauzaOd = 0L
+
+    private fun drziEkran(sada: Long) {
+        val treba = jeAktivno() && (!pauzirano || sada - pauzaOd < PAUZA_BUDAN_MS)
+        if (treba == drzi) return
+        drzi = treba
+        primeniRaspored()
     }
 
     fun prikazi(): Boolean {
@@ -123,6 +138,7 @@ class Pilula(
         preview = text
         redova = 1
         pauzirano = false
+        drzi = true
         val params = parametri()
         return runCatching { windows.addView(view, params) }.onSuccess {
             kasni = false
@@ -171,6 +187,7 @@ class Pilula(
     fun pauza(da: Boolean) {
         if (da == pauzirano) return
         pauzirano = da
+        if (da) pauzaOd = android.os.SystemClock.elapsedRealtime()
         if (da) postaviKasnjenje(false)
         preview?.let { postaviTekst(it) }
         oboji()
@@ -306,7 +323,8 @@ class Pilula(
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                (if (drzi) WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON else 0),
             PixelFormat.OPAQUE,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -346,6 +364,7 @@ class Pilula(
         const val PLAVO = 0xFF73BFFF.toInt()       // oznaka pauze, isto kao Mac
         const val SIVO_PAUZA = 0xFF8C8C8C.toInt()  // tekst za vreme pauze
         const val SIROCE_MS = 3_000L
+        const val PAUZA_BUDAN_MS = 10 * 60_000L
         const val CRNO = 0xFF000000.toInt()  // 100 % crno (od 1.98)
         const val ZUTO = 0xFFFFCC0D.toInt()  // neprovidno zuto (od 1.98)
     }

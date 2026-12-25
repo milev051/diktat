@@ -35,6 +35,11 @@ class GlasovnaTastatura : InputMethodService() {
     private var recorder: Recorder? = null
     private var pocetak = 0L
     private var obradjuje = false
+    private val zakljucavanje by lazy { Zakljucavanje.za(this) }
+    private var panel: View? = null
+    /** Posle Stop-a zbog zakljucavanja snimanje ne krece samo (1.111). */
+    private var zaustavljenZakljucavanjem = false
+    private var poljeNaPocetku: Pair<String?, Int>? = null
     private var natpis: TextView? = null
     private var brojac: TextView? = null
     private val tik = Runnable { osvezi() }
@@ -91,18 +96,25 @@ class GlasovnaTastatura : InputMethodService() {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(10) })
-        }
+        }.also { panel = it }
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         cfg = Config(this)
-        if (recorder == null && !obradjuje) pocni()
+        if (zaustavljenZakljucavanjem) {
+            if (!obradjuje) natpis?.text = "Snimanje zaustavljeno. Dodirni za povratak."
+            return
+        }
+        if (recorder == null && !obradjuje && Zakljucavanje.ekranUpaljen(this)) pocni()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         // Korisnik je otisao iz polja: snimak nema gde da ode.
-        if (recorder != null) odbaci()
+        if (recorder != null) {
+            // Zakljucavanje sakrije tastaturu: to je Stop, ne otkaz (1.111).
+            if (Zakljucavanje.ekranUpaljen(this)) odbaci() else zaustaviZbogZakljucavanja()
+        }
         super.onFinishInputView(finishingInput)
     }
 
@@ -119,9 +131,26 @@ class GlasovnaTastatura : InputMethodService() {
             return
         }
         pocetak = System.currentTimeMillis()
+        poljeNaPocetku = polje()
+        panel?.keepScreenOn = true
+        zakljucavanje.prati { zaustaviZbogZakljucavanja() }
         natpis?.text = "Slušam… dodirni za kraj"
         boja("#1C8F3D")
         handler.post(tik)
+    }
+
+    private fun polje() = currentInputEditorInfo?.let { it.packageName to it.fieldId }
+
+    private fun zaustaviZbogZakljucavanja() {
+        if (recorder == null) return
+        zaustavljenZakljucavanjem = true
+        Zakljucavanje.budanZaPrepis(this)
+        zavrsi()
+    }
+
+    private fun pustiEkran() {
+        zakljucavanje.pusti()
+        panel?.keepScreenOn = false
     }
 
     private fun osvezi() {
@@ -143,6 +172,7 @@ class GlasovnaTastatura : InputMethodService() {
         val snimac = recorder ?: return vratiTastaturu()
         handler.removeCallbacks(tik)
         recorder = null
+        pustiEkran()
         val pcm = snimac.stop()
         cfg.addRecordedSeconds(pcm.size / 2.0 / cfg.sampleRate)
         obradjuje = true
@@ -157,7 +187,7 @@ class GlasovnaTastatura : InputMethodService() {
                         // Razmak na kraju, osim kad se diktat zavrsio komandom
                         // „novi red": tada prelom pojede i razmak.
                         val gotov = TextPolish.glasovneKomande(t.trim() + " ").trimStart()
-                        currentInputConnection?.commitText(gotov, 1)
+                        upisi(gotov)
                         cfg.addHistory(gotov)
                     }
                     vratiTastaturu()
@@ -169,6 +199,15 @@ class GlasovnaTastatura : InputMethodService() {
         }
     }
 
+    /** Polje, a ako vise nije dostupno (zakljucan telefon), clipboard. */
+    private fun upisi(tekst: String) {
+        val uPolje = !zaustavljenZakljucavanjem ||
+            (!Zakljucavanje.zakljucan(this) && polje() == poljeNaPocetku)
+        if (uPolje && currentInputConnection?.commitText(tekst, 1) == true) return
+        getSystemService(android.content.ClipboardManager::class.java)
+            ?.setPrimaryClip(android.content.ClipData.newPlainText("diktat", tekst))
+    }
+
     private fun otkazi() {
         odbaci()
         vratiTastaturu()
@@ -176,11 +215,13 @@ class GlasovnaTastatura : InputMethodService() {
 
     private fun odbaci() {
         handler.removeCallbacks(tik)
+        pustiEkran()
         recorder?.stop()?.let { cfg.addRecordedSeconds(it.size / 2.0 / cfg.sampleRate) }
         recorder = null
     }
 
     private fun vratiTastaturu() {
+        zaustavljenZakljucavanjem = false
         val vraceno = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             switchToPreviousInputMethod()
         } else false

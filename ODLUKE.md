@@ -230,3 +230,10 @@
 - Razlog: Gemini Transcribe Live 1 prepravlja sredinu prepisa, a pravilo od 40 znakova je svaku takvu ispravku dopisivalo kao ceo nov tekst (poruka 2026-12-15T19:15Z sa desetak ponavljanja).
 - Cena: ako model prepravi baš prve 4 reči i promena je dublja od 40 znakova, tekst se dopiše kao ranije (ponavljanje, ne gubitak).
 - Izvor: Agent Desk čet 401d91ca (podčet četa „EndLess sajt“), 2026-12-15.
+
+## 2026-12-25, zaključavanje telefona zaustavlja snimanje (1.111, Android)
+- Odluka (korisnik): zaključavanje telefona tokom snimanja prekida snimanje. Izvor: čet 2225a31a (podčet 658dac0a), 2026-12-25.
+- (agent) Signal je `ACTION_SCREEN_OFF`, prijavljen dinamički samo dok se snima. Ponaša se kao Stop: u režimu uživo upisuje se prikazan tekst (pravilo 1.101), u ostalim se snimak prepisuje do kraja uz parcijalnu bravu procesora (3 min). U polje zaključanog ekrana (lozinka, systemui) tekst ne ide.
+- (agent) Ekran se ne gasi sam dok se snima (`FLAG_KEEP_SCREEN_ON` na traci, `keepScreenOn` na glasovnoj tastaturi). Zašto: ranije je snimanje preživljavalo istek ekrana, a sada bi ga istek prekinuo. Zaboravljena pauza pušta ekran posle 10 min. `SttService` nema svoj prozor, pa koristi `SCREEN_DIM_WAKE_LOCK` (zastarela, ali radi), najviše 10 min.
+- Nova dozvola `WAKE_LOCK` (obična, bez pitanja korisniku).
+

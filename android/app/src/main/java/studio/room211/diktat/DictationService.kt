@@ -82,6 +82,7 @@ class DictationService : Service() {
         }
     }
     private var recorder: Recorder? = null
+    private val zakljucavanje by lazy { Zakljucavanje.za(this) }
     private lateinit var pilula: Pilula
     private var startedAt = 0L
     private var busy = false
@@ -199,6 +200,7 @@ class DictationService : Service() {
         pauzaUkupno = 0L
         kasnjenje.reset()
         pilula.prikazi()
+        zakljucavanje.prati { zaustaviZbogZakljucavanja() }
         tick()
         if (cfg.longRecording) {
             if (uzivo()) thread { geminiLiveLoop() } else thread { segmentLoop() }
@@ -213,6 +215,16 @@ class DictationService : Service() {
         if (uzivo() && (busy || prepis.vidjeno().isNotEmpty())) prisilnoZavrsi()
     }
 
+    /**
+     * Zakljucavanje ili ugasen ekran = Stop, i tokom pauze i obnove veze
+     * (1.111). Nista se samo ne nastavlja posle otkljucavanja.
+     */
+    private fun zaustaviZbogZakljucavanja() {
+        if (!isRecording) return
+        Zakljucavanje.budanZaPrepis(this)
+        stopRecording()
+    }
+
     /** Servisi koji šalju zvuk dok snimanje traje (Gemini Live, Soniox). */
     private fun uzivo() = GeminiStt.enabled(cfg) || SonioxStt.enabled(cfg)
 
@@ -222,6 +234,8 @@ class DictationService : Service() {
         // ponovo da zakaze brojanje.
         prijemZaustavljen = true
         isRecording = false
+        zakljucavanje.pusti()
+        pilula.pauza(false)
         // Skida se SAMO tajmer. Ranije je ovde stajalo removeCallbacksAndMessages(null),
         // sto je brisalo i `deliver` poruke koje su radne niti vec postavile u red:
         // prepoznat segment bi nestao, `expected` bi zauvek stao, `pending` nikad
@@ -497,6 +511,7 @@ class DictationService : Service() {
         handler.removeCallbacks(tickRunnable)
         prijemZaustavljen = true
         isRecording = false
+        zakljucavanje.pusti()
         liveVeza.get()?.abort()
         runCatching { recorder?.stop() }
         recorder = null
@@ -848,6 +863,7 @@ class DictationService : Service() {
         } else ""
         prijemZaustavljen = true
         isRecording = false
+        zakljucavanje.pusti()
         handler.removeCallbacks(tickRunnable)
         handler.removeCallbacks(salvageRunnable)
         handler.removeCallbacks(watchdogRunnable)
@@ -936,6 +952,7 @@ class DictationService : Service() {
         handler.removeCallbacks(watchdogRunnable)
         handler.removeCallbacks(salvageRunnable)
         if (!sesijaZavrsena.get()) zapamtiOdmah()
+        zakljucavanje.pusti()
         liveVeza.get()?.abort()
         recorder?.stop()
         pilula.sakrij()

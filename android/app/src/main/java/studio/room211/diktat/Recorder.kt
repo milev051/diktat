@@ -16,10 +16,14 @@ import kotlin.concurrent.thread
  * rezimu snimanje traje koliko treba, a sat vremena bi u baferu bilo preko
  * 100 MB. Potrosac skuplja samo tekuci segment i pusta ga cim ga posalje.
  */
-class Recorder(private val sampleRate: Int, private val tisina: Tisina? = null) {
+class Recorder(
+    private val sampleRate: Int,
+    private val tisina: Tisina? = null,
+    private val otvoriMikrofon: (Int) -> Mikrofon = ::sistemskiMikrofon,
+) {
 
     private val queue = LinkedBlockingQueue<ByteArray>()
-    private var record: AudioRecord? = null
+    private var record: Mikrofon? = null
     private var worker: Thread? = null
     @Volatile private var running = false
 
@@ -34,43 +38,32 @@ class Recorder(private val sampleRate: Int, private val tisina: Tisina? = null) 
     var captured = 0L
         private set
 
-    @SuppressLint("MissingPermission")
     fun start() {
-        val minBuf = AudioRecord.getMinBufferSize(
-            sampleRate,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-        )
-        val rec = AudioRecord(
-            MediaRecorder.AudioSource.VOICE_RECOGNITION,
-            sampleRate,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            maxOf(minBuf, sampleRate),   // bar sekunda, da ne pucketa
-        )
-        check(rec.state == AudioRecord.STATE_INITIALIZED) { "Mikrofon nije dostupan" }
-
+        val rec = otvoriMikrofon(sampleRate)
         record = rec
         running = true
-        rec.startRecording()
+        rec.pokreni()
         runCatching { tisina?.pocni() }
 
         worker = thread(name = "diktat-rec") {
-            val size = minOf(4096, maxOf(minBuf, 2048))
+            val size = rec.komad
             while (running) {
                 if (pauza) {
-                    if (rec.recordingState == AudioRecord.RECORDSTATE_RECORDING) runCatching { rec.stop() }
+                    if (rec.snima) runCatching { rec.zaustavi() }
                     Thread.sleep(40)
                     continue
                 }
-                if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) runCatching { rec.startRecording() }
+                if (!rec.snima) runCatching { rec.pokreni() }
                 val chunk = ByteArray(size)
-                val read = rec.read(chunk, 0, size)
+                val read = rec.citaj(chunk)
                 if (read > 0) {
                     captured += read
                     queue.put(if (read == size) chunk else chunk.copyOf(read))
                 }
             }
+            // Mikrofon gasi nit koja ga cita, cim se zatrazi kraj: potrosac
+            // moze da pozove `stop` tek kasnije (1.111).
+            runCatching { rec.zaustavi() }
         }
     }
 
@@ -103,7 +96,10 @@ class Recorder(private val sampleRate: Int, private val tisina: Tisina? = null) 
         runCatching { tisina?.vrati() }
         worker?.join(1000)
         worker = null
-        record?.runCatching { stop(); release() }
+        record?.let { m ->
+            runCatching { m.zaustavi() }
+            runCatching { m.pusti() }
+        }
         record = null
 
         val rest = ByteArrayOutputStream()
@@ -123,5 +119,41 @@ class Recorder(private val sampleRate: Int, private val tisina: Tisina? = null) 
         }
         all.write(stop())
         return all.toByteArray()
+    }
+}
+
+/** Ono sto [Recorder] trazi od mikrofona; u testu ga menja lazni. */
+interface Mikrofon {
+    /** Koliko bajtova cita odjednom. */
+    val komad: Int
+    val snima: Boolean
+    fun pokreni()
+    fun zaustavi()
+    fun citaj(bafer: ByteArray): Int
+    fun pusti()
+}
+
+@SuppressLint("MissingPermission")
+private fun sistemskiMikrofon(sampleRate: Int): Mikrofon {
+    val minBuf = AudioRecord.getMinBufferSize(
+        sampleRate,
+        AudioFormat.CHANNEL_IN_MONO,
+        AudioFormat.ENCODING_PCM_16BIT,
+    )
+    val rec = AudioRecord(
+        MediaRecorder.AudioSource.VOICE_RECOGNITION,
+        sampleRate,
+        AudioFormat.CHANNEL_IN_MONO,
+        AudioFormat.ENCODING_PCM_16BIT,
+        maxOf(minBuf, sampleRate),   // bar sekunda, da ne pucketa
+    )
+    check(rec.state == AudioRecord.STATE_INITIALIZED) { "Mikrofon nije dostupan" }
+    return object : Mikrofon {
+        override val komad = minOf(4096, maxOf(minBuf, 2048))
+        override val snima get() = rec.recordingState == AudioRecord.RECORDSTATE_RECORDING
+        override fun pokreni() = rec.startRecording()
+        override fun zaustavi() = rec.stop()
+        override fun citaj(bafer: ByteArray) = rec.read(bafer, 0, bafer.size)
+        override fun pusti() = rec.release()
     }
 }
