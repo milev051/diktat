@@ -18,7 +18,8 @@ Niti:
   glavna       rumps / AppKit petlja + tajmer koji 20 puta u sekundi osvezava
                ikonicu, okvir i prozor
   pynput       event tap za taster
-  mikrofon     cita zvuk nezavisno od mreze (`_tracked`)
+  mikrofon     cita zvuk nezavisno od mreze (`_tracked`); sam mikrofon drzi
+               pomocni proces (`mikrofon.py`)
   sesija       prepoznavanje jednog diktata
 
 AppKit se dira iskljucivo iz glavne niti; radne niti samo upisuju u `State`.
@@ -32,7 +33,7 @@ import objc
 import rumps
 
 from . import (
-    audio, autostart, config, debugdump, geministt, hotkey, insert, obrada, overlay,
+    audio, autostart, config, debugdump, geministt, hotkey, insert, mikrofon, obrada, overlay,
     rezerva, settings_window, zvuk,
 )
 from .snimanje import Snimanje
@@ -200,6 +201,7 @@ class DictateApp(
         self._najavi_sacuvane = False
 
         def zagrej():
+            mikrofon.zagrej()
             audio.microphone_granted()
             self._prozor_moze = True
 
@@ -398,7 +400,7 @@ def main():
     folder = Path(__file__).parent
     digest = hashlib.sha256(b"".join(
         (folder / name).read_bytes()
-        for name in ("app.py", "audio.py", "snimanje.py", "geministt.py", "wsock.py", "insert.py", "upis.py", "istorija.py", "tok_gemini.py")
+        for name in ("app.py", "audio.py", "mikrofon.py", "mikrofon_proces.py", "snimanje.py", "geministt.py", "wsock.py", "insert.py", "upis.py", "istorija.py", "tok_gemini.py")
     )).hexdigest()[:12]
     print(f"[diktat] učitan kod {digest}", flush=True)
     faulthandler.enable(all_threads=True)

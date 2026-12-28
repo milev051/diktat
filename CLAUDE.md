@@ -31,6 +31,11 @@ servisa, provera govora), `tok_google.py`, `tok_openai.py`, `tok_gemini.py`
 `prozor_akcije.py`, `prepis_sacuvanog.py`, `azuriranje_ui.py`. Njihovo stanje
 pravi `DictateApp.__init__`.
 
+**Mikrofon drži pomoćni proces** (od 1.112): `mikrofon_proces.py` je jedino mesto
+koje otvara strim, a `mikrofon.py` ga pokreće i gasi. Ne vraćati `sd.RawInputStream`
+u glavni proces: `Pa_StopStream` ume da zapne zauvek, a nit se ne može prekinuti.
+`Recorder.close()` ne sme da čeka. Mikrofon se otvara van `_session_lock`.
+
 **Upis je izuzetak: `upis.RedUpisa` drži svoje stanje sam** (red, tiketi,
 brojači, istorija) i koristi se samo kroz `novi_tiket`, `predaj`, `predaj_deo`,
 `na_cekanju`, `zapamti`, `istorija`. Ranije su ti brojači bili zajednički sa

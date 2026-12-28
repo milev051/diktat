@@ -18,6 +18,7 @@ fi
 
 if [ "${1:-}" = "tests" ]; then
   # Bez mikrofona i bez mreze — cista logika, za proveru posle izmene.
+  export DIKTAT_DNEVNIK="$(mktemp -d)/dnevnik.log"
   exec .venv/bin/python -m unittest discover -s tests "${@:2}"
 fi
 

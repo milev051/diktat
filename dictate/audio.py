@@ -6,20 +6,23 @@ import time
 
 import sounddevice as sd
 
+from . import mikrofon
+
 BLOCK_MS = 100
 START_ROK = 1.5
 
-_pa_lock = threading.Lock()
-_active_recorders = set()
-# Brava za PortAudio se nikad ne ceka bez roka (1.96). Zatvaranje strima na
-# macOS-u ume da zapne u CoreAudio-u; ranije je tada sledeci start cekao bravu
-# zauvek (i to pod katancem sesije), pa se Diktat vise nije mogao ukljuciti.
-OSVEZI_ROK = 0.5
+# Koliko se ceka da pomocni proces otvori strim. Sto traje duze gasi se, i
+# pokusava se jos jednom u novom procesu.
 OTVORI_ROK = 3.0
 
+# PortAudio u ovom procesu sluzi samo za spisak uredjaja u Podesavanjima.
+# Mikrofon otvara iskljucivo pomocni proces (`mikrofon.py`, od 1.112).
+_pa_lock = threading.Lock()
+OSVEZI_ROK = 0.5
 
-class MikrofonZauzet(RuntimeError):
-    """Prethodni strim se jos zatvara; novi ne sme da ceka bez kraja."""
+
+class MikrofonOtkazan(RuntimeError):
+    """Stop ili otkaz je stigao dok se mikrofon jos otvarao."""
 
 
 def refresh_devices():
@@ -31,13 +34,8 @@ def refresh_devices():
     sempl. Reinicijalizacija traje oko 2ms, pa je jeftino uraditi je i naslepo.
     """
     if not _pa_lock.acquire(timeout=OSVEZI_ROK):
-        # Neko drugi otvara strim; osvezavanje je samo pomoc, ne sme da ceka.
         return False
     try:
-        # Istorija prethodnog diktata osvežava Podešavanja i dok sledeći
-        # već snima. PortAudio terminate tada bi ugasio novi mikrofon.
-        if _active_recorders:
-            return False
         try:
             sd._terminate()
         except Exception:  # noqa: BLE001 - ako vec nije inicijalizovan, svejedno
@@ -57,7 +55,7 @@ def current_input_name() -> str:
 
 
 class Recorder:
-    """Otvara mikrofon i izbacuje sirove PCM bajtove kroz `chunks()`."""
+    """Otvara mikrofon u pomocnom procesu i izbacuje sirove PCM bajtove kroz `chunks()`."""
 
     def __init__(self, sample_rate=16000, device=None, max_seconds=290):
         self.sample_rate = sample_rate
@@ -67,7 +65,10 @@ class Recorder:
         self._stop = threading.Event()
         self._first_chunk = threading.Event()
         self._release_lock = threading.Lock()
-        self._stream = None
+        self._veza = None        # pomocni proces koji drzi mikrofon
+        self.pukao = False       # proces je stao sam, bez Stop-a
+        # Poziv koji kaze da start vise ne vazi (Stop dok se mikrofon otvara).
+        self.odustani = None
         self._level = 0.0
         # Postavlja ih app.py; drze se po snimku jer vise sesija moze da tece paralelno.
         self.cancelled = False
@@ -104,7 +105,7 @@ class Recorder:
         tekuca = time.monotonic() - self._pauza_od if self._pauza_od is not None else 0.0
         return self._pauza_ukupno + tekuca
 
-    # -- unutrasnji callback iz PortAudio niti --
+    # -- blok zvuka iz pomocnog procesa --
     def _callback(self, indata, frames, time_info, status):  # noqa: ARG002
         if self._stop.is_set() or self._pauza_od is not None:
             return
@@ -117,72 +118,52 @@ class Recorder:
         if data:
             self._first_chunk.set()
 
-    def _resolve_device(self):
-        """Uredjaj se pamti po IMENU, ne po indeksu — indeksi se pomeraju cim
-        se nesto prikljuci ili iskljuci, pa bi zapamceni broj pokazivao na
-        pogresan mikrofon. Ako imena nema, vracamo se na sistemski."""
-        if not self.device:
-            return None
-        try:
-            sd.query_devices(self.device, "input")
-            return self.device
-        except Exception:  # noqa: BLE001
-            print(f"[diktat] mikrofon {self.device!r} nije nadjen, koristim sistemski")
-            return None
+    def _na_zvuk(self, veza, data):
+        # Zakasneo blok napustenog pokusaja ne sme u ovaj snimak.
+        if veza is self._veza:
+            self._callback(data, len(data) // 2, None, None)
 
-    def _open(self):
-        blocksize = int(self.sample_rate * BLOCK_MS / 1000)
-        if not _pa_lock.acquire(timeout=OTVORI_ROK):
-            raise MikrofonZauzet("Mikrofon se još zatvara posle prethodnog diktata.")
-        try:
-            self._stream = sd.RawInputStream(
-                samplerate=self.sample_rate,
-                blocksize=blocksize,
-                device=self._resolve_device(),
-                channels=1,
-                dtype="int16",
-                callback=self._callback,
-            )
-            _active_recorders.add(self)
-            self._stream.start()
-        finally:
-            _pa_lock.release()
+    def _na_prekid(self, veza):
+        if veza is self._veza and not self._stop.is_set():
+            self.pukao = True
+            self._q.put(None)
 
-    def _close_stream(self):
-        # Zatvaranje ide VAN brave (1.96): ako CoreAudio zapne u stop(), drzi
-        # samo ovu nit. Dok strim stoji u `_active_recorders`, refresh_devices
-        # ne radi terminate, pa ga niko ne gasi ispod nas.
-        stream, self._stream = self._stream, None
-        try:
-            if stream is not None:
-                try:
-                    stream.stop()
-                finally:
-                    stream.close()
-        finally:
-            _active_recorders.discard(self)
+    def _zatvori_vezu(self):
+        veza, self._veza = self._veza, None
+        if veza is not None:
+            veza.zatvori()
+
+    def _cekaj(self, veza, dogadjaj, rok, poruka):
+        kraj = time.monotonic() + rok
+        while not dogadjaj.wait(0.05):
+            if self.odustani is not None and self.odustani():
+                raise MikrofonOtkazan("Snimanje je zaustavljeno pre početka.")
+            if veza.kraj:
+                raise RuntimeError(veza.greska or "Mikrofon nije mogao da se otvori.")
+            if time.monotonic() > kraj:
+                raise RuntimeError(poruka)
 
     def start(self):
         for attempt in range(2):
             try:
                 self._first_chunk.clear()
-                self._open()
+                self._veza = veza = mikrofon.uzmi()
+                veza.snimaj(self.sample_rate, int(self.sample_rate * BLOCK_MS / 1000),
+                            self.device, self._na_zvuk, self._na_prekid)
+                self._cekaj(veza, veza.otvoren, OTVORI_ROK, "Mikrofon se nije otvorio na vreme.")
                 # Otvoren strim nije dokaz da mikrofon daje zvuk. Tajmer se
                 # pali tek kad stigne prvi blok, uključujući blok tišine.
-                if not self._first_chunk.wait(START_ROK):
-                    raise RuntimeError("Mikrofon je otvoren, ali ne šalje zvuk.")
+                self._cekaj(veza, self._first_chunk, START_ROK,
+                            "Mikrofon je otvoren, ali ne šalje zvuk.")
                 return
-            except MikrofonZauzet:
-                raise
-            except Exception:  # noqa: BLE001
-                try:
-                    self._close_stream()
-                except Exception:
-                    pass
-                if attempt:
+            except Exception as exc:  # noqa: BLE001
+                self._zatvori_vezu()
+                if attempt or isinstance(exc, MikrofonOtkazan):
                     raise
-                print("[diktat] mikrofon nije spreman, osvežavam uređaje i pokušavam ponovo")
-                refresh_devices()
+                # Prekid prvog pokusaja nije prekid snimanja.
+                self.pukao = False
+                self._q = queue.Queue()
+                print("[diktat] mikrofon nije spreman, pokušavam ponovo u novom procesu")
 
     def stop(self, tail=0.0):
         """Zavrsi snimanje, ali tek posle `tail` sekundi.
@@ -208,10 +189,8 @@ class Recorder:
             self._tail_timer.cancel()
             self._tail_timer = None
         self._stop.set()
-        try:
-            self._close_stream()
-        except Exception:  # noqa: BLE001 - zatvaranje ne sme da obori sesiju
-            pass
+        # Ne ceka: proces se gasi u pozadini, silom ako PortAudio zapne.
+        self._zatvori_vezu()
 
     @property
     def level(self) -> float:

@@ -237,3 +237,9 @@
 - (agent) Ekran se ne gasi sam dok se snima (`FLAG_KEEP_SCREEN_ON` na traci, `keepScreenOn` na glasovnoj tastaturi). Zašto: ranije je snimanje preživljavalo istek ekrana, a sada bi ga istek prekinuo. Zaboravljena pauza pušta ekran posle 10 min. `SttService` nema svoj prozor, pa koristi `SCREEN_DIM_WAKE_LOCK` (zastarela, ali radi), najviše 10 min.
 - Nova dozvola `WAKE_LOCK` (obična, bez pitanja korisniku).
 
+## 2026-12-28, mikrofon u zasebnom procesu (1.112, Mac)
+- Odluka (agent, po zadatku glavnog četa): strim otvara pomoćni proces, po jedan za svako snimanje; posle 1 s bez izlaska gasi se silom.
+- Razlog: `Pa_StopStream` se ponekad ne vrati, a nit u njemu ne može da se prekine. Manje rešenje (napustiti nit, pustiti sesiju) ne garantuje sledeći start, jer PortAudio u istom procesu ostaje u nepoznatom stanju, a mikrofon može da ostane upaljen.
+- Cena: još jedan Python proces od oko 20 MB dok Diktat radi. Start nije sporiji.
+- Stop, otkaz i nov pritisak važe i dok se mikrofon otvara; otkaz tada poništava nov start, a ne prethodni diktat čiji rep traje.
+- Poništavanje: vratiti commit 1.112 i pokrenuti `./make_app.sh kod`.

@@ -73,40 +73,59 @@ class Snimanje:
             with self._session_lock:
                 self._starting -= 1
 
+    def _vazeci_start(self, moj):
+        return moj if moj is None else getattr(self, "_start_seq", moj)
+
+    def _start_ne_vazi(self, moj) -> bool:
+        """Pod katancem: noviji pritisak ili Stop je ponistio ovaj start."""
+        if moj != self._vazeci_start(moj):
+            return True
+        if self._stop_requested:
+            self._stop_requested = False
+            return True
+        return False
+
     def _start_recording(self, moj=None):
         """True = snima; False = mikrofon zauzet (prekidac se vraca);
         None = pritisak je u medjuvremenu prestao da vazi (prekidac se ne dira).
         """
         if not self._await_slot():
+            with self._session_lock:
+                if self._start_ne_vazi(moj):
+                    return None
             error = "Previous recording is releasing the microphone. Try again."
             dnevnik.zapisi("start_odbijen", razlog="mikrofon se oslobadja")
             self._zapamti_problem(error)
             self.state.set(phase="error", message=error)
             return False
         with self._session_lock:
-            if moj is not None and moj != getattr(self, "_start_seq", moj):
-                return None
-            if self._stop_requested:
-                # STOP je stigao dok se cekao mikrofon: ovaj start se odustaje,
-                # umesto da krene snimanje koje niko vise ne zaustavlja.
-                self._stop_requested = False
+            if self._start_ne_vazi(moj):
                 return None
             if self._recorder is not None:
                 return False
-            # Lista uredjaja se osvezava pred svaki diktat (~2ms) — bez toga
-            # PortAudio i dalje gleda uredjaje od pre vadjenja slusalica.
-            audio.refresh_devices()
-            recorder = audio.Recorder(
-                sample_rate=self.cfg["sample_rate"],
-                device=self.cfg.get("input_device"),
-                max_seconds=self._limit_seconds(),
-            )
-            try:
-                recorder.start()
-            except Exception as exc:  # noqa: BLE001
-                dnevnik.zapisi("start_greska", greska=type(exc).__name__)
-                self._zapamti_problem(f"Mikrofon: {exc}")
-                self.state.set(phase="error", message=f"Mikrofon: {exc}")
+        recorder = audio.Recorder(
+            sample_rate=self.cfg["sample_rate"],
+            device=self.cfg.get("input_device"),
+            max_seconds=self._limit_seconds(),
+        )
+        # Otvaranje ide VAN katanca (1.112): Stop, otkaz i nov pritisak moraju
+        # da prodju i dok se mikrofon otvara ili ceka rok.
+        recorder.odustani = lambda: self._stop_requested or moj != self._vazeci_start(moj)
+        greska = None
+        try:
+            recorder.start()
+        except Exception as exc:  # noqa: BLE001
+            greska = exc
+        with self._session_lock:
+            if self._start_ne_vazi(moj):
+                if greska is None:
+                    recorder.close()
+                dnevnik.zapisi("start_otkazan")
+                return None
+            if greska is not None:
+                dnevnik.zapisi("start_greska", greska=type(greska).__name__)
+                self._zapamti_problem(f"Mikrofon: {greska}")
+                self.state.set(phase="error", message=f"Mikrofon: {greska}")
                 return False
             recorder.session = self._nova_sesija(zakljucano=True)
             recorder.live_text = ""
@@ -217,8 +236,8 @@ class Snimanje:
         """STOP mora da zaustavi sat, sta god da se zaglavilo iza njega.
 
         Posle odvajanja mikrofona od mreze (`_tracked`) ovo ne bi smelo da se
-        desi. Ostaje kao osigurac: ako PortAudio zapne pri zatvaranju strima ili
-        se pojavi neki treci uzrok, korisnik ne sme da gleda sat koji tece i
+        desi, a od 1.112 ni zapeo PortAudio ne stize dovde (`mikrofon.py`).
+        Ostaje kao osigurac: ako se pojavi neki treci uzrok, korisnik ne sme da gleda sat koji tece i
         taster koji ne reaguje. Linija u logu kaze da je osigurac radio, pa se
         uzrok trazi odatle.
         """
@@ -234,7 +253,7 @@ class Snimanje:
         listener = getattr(self, "listener", None)
         if listener is not None:
             listener.reset(pokrenuto=getattr(recorder, "pokrenuto", None))
-        # Zatvaranje strima je upravo ono sto ume da zapne, pa ide u svoju nit.
+        # Nit pumpe mozda drzi `_release_lock`, pa oslobadjanje ide u svoju nit.
         threading.Thread(target=self._release_recorder, args=(recorder,),
                          daemon=True).start()
         self._settle_phase()
@@ -242,6 +261,12 @@ class Snimanje:
     def _on_cancel(self, reason="otkazano"):
         with self._session_lock:
             recorder = self._recorder
+            if self._starting and (recorder is None
+                                   or getattr(recorder, "zaustavljen", False)):
+                # Otkaz vazi za start koji jos otvara mikrofon, ne za prethodni
+                # diktat ciji rep traje (1.112).
+                self._stop_requested = True
+                return
             if recorder is None:
                 return
             recorder.cancelled = True
@@ -303,8 +328,8 @@ class Snimanje:
     def _release_recorder_once(self, recorder):
         if recorder.released:
             return
-        # Strim se zatvara PRE oslobadjanja slota: sledeci diktat reinicijalizuje
-        # PortAudio, a to ne sme da se desi dok je neki strim jos otvoren.
+        # `close` se vraca odmah (1.112): pomocni proces gasi `mikrofon.py`, a
+        # sledeci diktat ima svoj proces, pa ne mora da ceka stari strim.
         # Ticket se uzima dok slot jos drzimo, da nova sesija ne preuzme nizi broj.
         recorder.close()
         # Pre oslobadjanja slota: vracanje mora u red pre utisavanja sledeceg
@@ -329,10 +354,7 @@ class Snimanje:
         if recorder.hit_limit:
             print(f"[diktat] granica od {self._limit_seconds():.0f}s — snimanje prekinuto")
         if recorder.captured == 0:
-            # Strim se otvorio ali nije stigao nijedan sempl — uredjaj je
-            # najverovatnije nestao pod nogama. Sledeci put krece iz cista.
-            print("[diktat] nijedan sempl nije stigao, osvezavam audio uredjaje")
-            audio.refresh_devices()
+            print("[diktat] nijedan sempl nije stigao")
 
     def _settle_phase(self, message=""):
         """Ne gasi ekran ako je u medjuvremenu poceo nov diktat.
@@ -409,6 +431,11 @@ class Snimanje:
             dnevnik.zapisi("greska", sesija=getattr(recorder, "session", None),
                            tip=type(exc).__name__)
             traceback.print_exc()
+        else:
+            if getattr(recorder, "pukao", False) and not getattr(recorder, "zaustavljen", False):
+                # Isti ishod kao pad veze: vidljiv prepis ide u polje, uz gresku.
+                error = "Mikrofon je prestao da radi"
+                dnevnik.zapisi("mikrofon_pukao", sesija=getattr(recorder, "session", None))
         finally:
             self._add_recorded_seconds(
                 recorder.captured / 2 / float(self.cfg.get("sample_rate", 16000))

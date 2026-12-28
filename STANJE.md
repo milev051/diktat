@@ -1,5 +1,7 @@
 # Stanje
-_2026-12-25_
+_2026-12-28_
+- 1.112 (Mac): mikrofon je u zasebnom procesu koji se gasi silom ako `Pa_StopStream` zapne; sesija se završava, tekst ostaje, sledeći pritisak kreće iz novog procesa. Stop i otkaz važe i dok se mikrofon otvara. Python 458/458, Android testovi prolaze (Android kod nije menjan).
+- Sledeći korak: posle nekoliko dana rada u `dnevnik.log` tražiti `mikrofon_silom` (zaglavljivanje se desilo, a Diktat je nastavio) i `osigurac` (ne bi smeo više da se javi).
 - 1.111 (Android): zaključavanje ili gašenje ekrana tokom snimanja radi kao Stop; ekran se ne gasi sam dok se snima. Python 448/448, Android 143/143. Na pravom telefonu nije provereno.
 - Sledeći korak: proba na telefonu (zaključavanje tokom diktata, pauze i sa glasovne tastature; istek ekrana).
 - 1.110 (Mac): ispravka sredine prepisa od Gemini Live 1 više ne dopisuje ceo tekst ponovo (`nastavak.Prikaz`). Halucinacije modela (strani engleski tekst) i dalje mogu da se pojave; ako se ponavljaju, probati Soniox. Python 448/448, Android 139/139.

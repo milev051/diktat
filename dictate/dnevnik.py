@@ -8,12 +8,15 @@ zaglavljivanje moze naci i kad Diktat.log ne kaze nista.
 
 import logging
 import logging.handlers
+import os
 import sys
 import threading
 import traceback
 from pathlib import Path
 
-PUTANJA = Path.home() / "Library" / "Application Support" / "Diktat" / "dnevnik.log"
+# Testovi pisu u svoj fajl (run.sh), da se u pravom dnevniku vide samo diktati.
+PUTANJA = Path(os.environ.get("DIKTAT_DNEVNIK") or (
+    Path.home() / "Library" / "Application Support" / "Diktat" / "dnevnik.log"))
 VELICINA = 512 * 1024
 
 _log = None
