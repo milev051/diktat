@@ -236,9 +236,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun dictationCommand(action: String) {
-        val intent = Intent(this, DictationService::class.java).setAction(action)
-        if (action == DictationService.ACTION_START) startForegroundService(intent)
-        else startService(intent)
+        if (action == DictationService.ACTION_START) Pokretanje.posalji(this, action)
+        else startService(Intent(this, DictationService::class.java).setAction(action))
         updateDictationButtons()
     }
 

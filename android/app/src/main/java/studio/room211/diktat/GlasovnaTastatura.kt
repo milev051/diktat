@@ -37,7 +37,7 @@ class GlasovnaTastatura : InputMethodService() {
     private var obradjuje = false
     private val zakljucavanje by lazy { Zakljucavanje.za(this) }
     private var panel: View? = null
-    /** Posle Stop-a zbog zakljucavanja snimanje ne krece samo (1.111). */
+    /** Posle Stop-a ili odbijenog starta zbog zakljucavanja snimanje ne krece samo (1.111). */
     private var zaustavljenZakljucavanjem = false
     private var poljeNaPocetku: Pair<String?, Int>? = null
     private var natpis: TextView? = null
@@ -106,7 +106,14 @@ class GlasovnaTastatura : InputMethodService() {
             if (!obradjuje) natpis?.text = "Snimanje zaustavljeno. Dodirni za povratak."
             return
         }
-        if (recorder == null && !obradjuje && Zakljucavanje.ekranUpaljen(this)) pocni()
+        if (recorder != null || obradjuje) return
+        if (!Pokretanje.sme(this)) {
+            // Ni posle otkljucavanja ne krece samo (1.113).
+            zaustavljenZakljucavanjem = true
+            natpis?.text = "Telefon je zaključan. Dodirni za povratak."
+            return
+        }
+        pocni()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {

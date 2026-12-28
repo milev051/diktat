@@ -1,5 +1,8 @@
 # Stanje
 _2026-12-28_
+- 1.113 (Android): na zaključanom telefonu ili uz ugašen ekran snimanje ne kreće ni sa jednog ulaza; Stop i otkaz rade uvek. Android 150/150, Python 458/458. Na telefonu nije provereno.
+- Sledeći korak (telefon): držati bočni taster uz ugašen ekran, na zaključanom ekranu i odmah po otključavanju; ako običan pritisak ponekad ne krene, smanjiti `POSLE_PALJENJA_MS`.
+- 1.112 (Mac): korisnik potvrdio 28.12. da uključivanje i isključivanje radi; zaglavljivanje mikrofona sa novom verzijom još nije viđeno uživo.
 - 1.112 (Mac): mikrofon je u zasebnom procesu koji se gasi silom ako `Pa_StopStream` zapne; sesija se završava, tekst ostaje, sledeći pritisak kreće iz novog procesa. Stop i otkaz važe i dok se mikrofon otvara. Python 458/458, Android testovi prolaze (Android kod nije menjan).
 - Sledeći korak: posle nekoliko dana rada u `dnevnik.log` tražiti `mikrofon_silom` (zaglavljivanje se desilo, a Diktat je nastavio) i `osigurac` (ne bi smeo više da se javi).
 - 1.111 (Android): zaključavanje ili gašenje ekrana tokom snimanja radi kao Stop; ekran se ne gasi sam dok se snima. Python 448/448, Android 143/143. Na pravom telefonu nije provereno.

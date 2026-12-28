@@ -11,6 +11,10 @@ Posle svake izmene u ovom projektu **uvek** uradi ceo ciklus objave:
    `gh release create vX.Y android/app/build/outputs/apk/release/app-release.apk -R milev051/diktat -t "Diktat X.Y" --target main`
 6. Lokalno instaliraj izmene na Mac: `./make_app.sh kod` (posle objave, da instalirana kopija dobije tačnu oznaku verzije bez zastavice `LOKALNA-POPRAVKA`).
 
+## Android: zaključan telefon ne pokreće snimanje (1.113)
+
+Novo snimanje kreće samo uz upaljen ekran i otključan telefon. Pravilo je u `Pokretanje.kt`: bočni taster, pločica i dugme Record ga proveravaju pre nego što servis nastane (bez obaveštenja i trake), a servis, glasovna tastatura i sistemsko prepoznavanje neposredno pre otvaranja mikrofona. Stop i otkaz se ne odbijaju. Bočni taster ne važi ni 1,5 s posle paljenja ekrana i 0,7 s posle otključavanja, jer držanje samo pali ekran; za to treba uključena Pristupačnost. `AssistActivity` ima `showWhenLocked` da ne bi čekala otključavanje pa tada pokrenula snimanje.
+
 ## macOS: mikrofon u zasebnom procesu (1.112)
 
 Mikrofon otvara isključivo pomoćni proces `python -m dictate.mikrofon_proces`; Diktat ga vodi iz `dictate/mikrofon.py` i prima zvuk kroz cev. Jedan proces služi za jedno snimanje, a sledeći čeka zagrejan (oko 20 MB, mikrofon zatvoren), pa je normalno da uz `run.py` stoji još jedan Python. Ako se posle Stop-a ne ugasi za 1 s, gasi se silom (`SIGKILL`). Trag: `mikrofon_silom` u `dnevnik.log` i „mikrofon nije stao“ u `Diktat.log`. Kad se Diktat ugasi, proces izlazi sam. Testovi pišu u svoj dnevnik (`DIKTAT_DNEVNIK`, postavlja ga `run.sh`).

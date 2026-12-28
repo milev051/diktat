@@ -135,20 +135,20 @@ class DictationService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            // 1.100: dok se prethodni diktat jos zavrsava (Soniox/Gemini cekaju
-            // kraj, upis trazi polje, „Kopirano”), drugi pritisak je ranije
-            // pokretao NOVO snimanje preko starog. Traka je ostajala sa starim
-            // tekstom, a svaki sledeci pritisak je opet palio i gasio, pa se
-            // diktat „nije gasio”. Sada drugi pritisak zavrsava odmah.
-            ACTION_TOGGLE -> when {
-                isRecording -> stopRecording()
-                zavrsavaSe() -> zavrsiOdmah()
-                else -> startRecording()
-            }
-            ACTION_START -> if (!isRecording && !zavrsavaSe()) startRecording()
-            ACTION_STOP -> if (isRecording) stopRecording() else zavrsiOdmah()
-            ACTION_RESET -> ugasiSve()
+        // 1.100: dok se prethodni diktat jos zavrsava (Soniox/Gemini cekaju
+        // kraj, upis trazi polje, „Kopirano”), drugi pritisak je ranije
+        // pokretao NOVO snimanje preko starog. Traka je ostajala sa starim
+        // tekstom, a svaki sledeci pritisak je opet palio i gasio, pa se
+        // diktat „nije gasio”. Sada drugi pritisak zavrsava odmah.
+        when (Pokretanje.radnja(intent?.action, isRecording, zavrsavaSe(), Pokretanje.sme(this))) {
+            Pokretanje.Radnja.POKRENI -> startRecording()
+            Pokretanje.Radnja.ZAUSTAVI -> stopRecording()
+            Pokretanje.Radnja.ZAVRSI_ODMAH -> zavrsiOdmah()
+            Pokretanje.Radnja.UGASI -> ugasiSve()
+            // Telefon je zakljucan izmedju pritiska i ovog trenutka (1.113).
+            // `onCreate` je vec pozvao startForeground, pa je gasenje bezbedno.
+            Pokretanje.Radnja.ODBIJ -> stopSelf()
+            Pokretanje.Radnja.NISTA -> {}
         }
         return START_NOT_STICKY
     }

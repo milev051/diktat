@@ -243,3 +243,9 @@
 - Cena: još jedan Python proces od oko 20 MB dok Diktat radi. Start nije sporiji.
 - Stop, otkaz i nov pritisak važe i dok se mikrofon otvara; otkaz tada poništava nov start, a ne prethodni diktat čiji rep traje.
 - Poništavanje: vratiti commit 1.112 i pokrenuti `./make_app.sh kod`.
+
+## 2026-12-28, zaključan telefon ne pokreće snimanje (1.113, Android)
+- Odluka (korisnik): dok je telefon zaključan ili je ekran ugašen, bočni taster ne pokreće diktat.
+- (agent) Isto važi za pločicu, Record, glasovnu tastaturu i sistemsko prepoznavanje; zato ni odgovor iz obaveštenja na zaključanom ekranu ne može da se diktira. Stop i otkaz se nikad ne odbijaju.
+- (agent) Bočni taster ne važi 1,5 s posle paljenja ekrana i 0,7 s posle otključavanja: držanje samo pali ekran, pa bi telefon bez zaključavanja ili sa brzim otključavanjem ipak počeo da snima. Cena: ko upali ekran i odmah drži taster, mora da ponovi. Paljenje prati servis Pristupačnosti; bez njega važi samo osnovna provera.
+- Poništavanje: vratiti commit 1.113; rokovi su u `Pokretanje.kt`.

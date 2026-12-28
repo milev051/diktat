@@ -62,13 +62,18 @@ class InsertService : AccessibilityService() {
         } ?: false
     }
 
+    private var odjavaEkrana: (() -> Unit)? = null
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        if (odjavaEkrana == null) odjavaEkrana = Pokretanje.pratiEkran(this)
     }
 
     override fun onDestroy() {
         instance = null
+        odjavaEkrana?.invoke()
+        odjavaEkrana = null
         super.onDestroy()
     }
 

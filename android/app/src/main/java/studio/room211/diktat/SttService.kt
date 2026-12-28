@@ -39,8 +39,9 @@ class SttService : RecognitionService() {
 
     override fun onStartListening(intent: Intent, listener: Callback) {
         cfg = Config(this)
-        // Tastatura ume sama da zatrazi nov snimak; uz ugasen ekran ne sme (1.111).
-        if (!Zakljucavanje.ekranUpaljen(this)) {
+        // Tastatura ume sama da zatrazi nov snimak; uz ugasen ekran (1.111) i na
+        // zakljucanom telefonu (1.113) ne sme.
+        if (!Pokretanje.sme(this)) {
             listener.error(SpeechRecognizer.ERROR_AUDIO)
             return
         }
