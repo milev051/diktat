@@ -2,7 +2,7 @@
 _2026-12-29_
 - 1.118 (Mac i telefon): red `zvuk …` u dnevniku na kraju svakog diktata: servis, format, sirov i kodiran zvuk, ukupno poslato (`docs/potrosnja-zvuka.md`). Python 491/491, Android 176/176. Na telefonu nije provereno.
 - 1.119 (telefon): rešeno ponovno slanje zvuka posle Stop-a. Stop je sam prekidao vezu, a petlja je to čitala kao pad mreže. Sada ista veza završi, zakasneli tekst ide samo u istoriju. Python 491/491, Android 187/187. Na telefonu nije provereno: posle običnog Stop-a u dnevniku treba da piše `veza=1`, bez reda `vrsta=rezerva`.
-- 1.120 (Mac): Soniox veza prekinuta pre kraja prepisa je pad, sa rezervnim prepisom, a ne uspeh sa delom teksta. Python 499/499, Android 187/187. Uživo prekid nije izazvan.
+- 1.121 (Mac): Soniox veza prekinuta pre kraja prepisa je pad (1.120), a rezervni prepis sada stvarno radi: zvuk sesije je u memoriji, ne na disku. Ranije na Macu nije kretao. Python 500/500, Android 187/187. Uživo prekid nije izazvan.
 - Otvoreno (telefon): rezervni prepis i tastatura preko Sonioxa još primaju nepotpun tekst kao ceo (`SonioxStt.recognize`).
 - Probe servisa pokretati sa `config.json` instalirane aplikacije; onaj u folderu projekta je star.
 - 1.117 (Mac): lažna prijava „Polje nije primilo tekst“ uklonjena: polje se prati od početka lepljenja, pa brz Enter više ne izgleda kao neuspeh. Python 477/477, Android 168/168.

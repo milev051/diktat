@@ -130,10 +130,7 @@ class Snimanje:
             recorder.session = self._nova_sesija(zakljucano=True)
             recorder.live_text = ""
             recorder.prikaz_u_polju = ""
-            recorder.snimak = (
-                rezerva.Snimak.novi(int(self.cfg["sample_rate"]))
-                if self.cfg.get("rezervni_snimak", True) else None
-            )
+            recorder.snimak = self._novi_snimak()
             self._recorder = recorder
             self._live_off = False
             self._live_text = ""
@@ -152,6 +149,13 @@ class Snimanje:
 
         threading.Thread(target=self._run_session, args=(recorder,), daemon=True).start()
         return True
+
+    def _novi_snimak(self):
+        """Zvuk za rezervni prepis: na disku samo ako je to uključeno, inače u memoriji."""
+        rate = int(self.cfg["sample_rate"])
+        if self.cfg.get("rezervni_snimak", True):
+            return rezerva.Snimak.novi(rate)
+        return rezerva.SnimakUMemoriji(rate) if self._strim_uzivo() else None
 
     def _on_stop(self):
         with self._session_lock:
@@ -464,8 +468,8 @@ class Snimanje:
             error = nova_greska
             if obrisi and (not najbolji or tekst_sacuvan):
                 snimak.obrisi()
-        sacuvan = snimak is not None and snimak.putanja.exists()
-        if sacuvan:
+        sacuvan = snimak is not None and snimak.postoji
+        if sacuvan and snimak.na_disku:
             self._sacuvani_dirty = True
         # Deo zvuka je ostao bez prepisa (veza pala, zastala ili vratila
         # grešku): ceo rezervni snimak se prepisuje drugim putem, a ono što
@@ -480,6 +484,7 @@ class Snimanje:
             ).start()
             error = f"{error[:120]} · prepisujem ostatak iz rezervnog snimka"
             sacuvan = False     # poruka o sačuvanom snimku stiže posle prepisa
+        sacuvan = sacuvan and snimak.na_disku   # u Podešavanjima je samo WAV
 
         dodatak = insert.ostatak_prepisa(u_polju, najbolji)
         # 1.101: posle Stop-a nista ne stize u polje sa zakasnjenjem. Na Stop je
@@ -553,13 +558,16 @@ class Snimanje:
         """
         sesija = getattr(recorder, "session", None)
         try:
-            pcm, _rate = rezerva.Sacuvan(snimak.putanja).procitaj()
+            pcm = snimak.procitaj()
             ceo = self._prepisi_drugim_putem(pcm, sesija)
         except Exception as exc:  # noqa: BLE001
             dnevnik.zapisi("rezervni_prepis_greska", sesija=sesija, tip=type(exc).__name__)
             traceback.print_exc()
-            poruka = (f"Rezervni prepis nije uspeo ({_short_error(exc)[:80]}) · "
-                      "snimak je sačuvan u Podešavanjima")
+            kraj = ("snimak je sačuvan u Podešavanjima" if snimak.na_disku else
+                    "prepoznat tekst je u istoriji")
+            if not snimak.na_disku:
+                snimak.obrisi()
+            poruka = f"Rezervni prepis nije uspeo ({_short_error(exc)[:80]}) · {kraj}"
             self._javi_posle(poruka)
             return
         ceo = geministt.post_process(ceo, self.cfg)

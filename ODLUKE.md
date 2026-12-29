@@ -303,3 +303,8 @@
 - (agent) Tekst koji stigne između Stop-a i prekida ide samo u istoriju; dopuna za clipboard računa se od teksta koji je otišao u polje.
 - (agent) Rok od 15 s teče od poslednje poruke servera, da dug snimak ne bude proglašen za prekid dok server još radi.
 - Poništavanje: vratiti commit 1.120.
+
+## 2026-12-29 · Zvuk za rezervni prepis samo u memoriji (1.121, Mac)
+- (agent) Ispravlja 1.109, gde piše da Mac koristi snimak na disku: on je od 1.87 isključen. Zvuk se drži u memoriji dok traje sesija, kao na telefonu, jer glas ne treba da ostaje na disku.
+- (agent) Cena: do 115 MB memorije za diktat od sat vremena (32 KB po sekundi). Ako padne i rezervni prepis, zvuk se ne može ponovo prepisati; prepoznat tekst ostaje u istoriji.
+- Poništavanje: vratiti commit 1.121.

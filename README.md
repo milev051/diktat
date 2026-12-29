@@ -39,7 +39,7 @@ Ovaj odeljak zamenjuje starija macOS uputstva ispod. Android ekran podešavanja 
 - Ostaju mikrofon, pojedinačna lokalna pravila, pokretanje pri prijavi i istorija teksta do 100 diktata. `Remove punctuation` uklanja interpunkciju kada je uključen (negativna logika); nema zajedničkog prekidača pravila.
 - Taster § je uvek uključen, a ` isključen; njihovi izbori i ukupno snimljeno vreme se ne prikazuju. Snimljeni taster miša nosi naziv `Mouse: F18` ili odgovarajući naziv dugmeta.
 - Oznaka uz Gemini ključ proverava pristup pri otvaranju menija, završetku unosa i kliku: `…` znači provera, zelena `✓` uspeh, crveno `×` neuspeh. Ishod nije potvrda preostale kvote niti uspešnog audio prepisa. Stari odgovor ne može obojiti novi ključ.
-- Nema AI obrade teksta, Groq/OpenAI ključeva, izbora OpenAI transkripcije, utišavanja računara, pauziranja medija, direktnog Gemini upisa tokom snimanja, dijagnostike, čuvanja diktata u clipboard-u ni rezervnih audio snimaka. Stari audio fajlovi se ovom izmenom ne brišu.
+- Nema AI obrade teksta, Groq/OpenAI ključeva, izbora OpenAI transkripcije, utišavanja računara, pauziranja medija, direktnog Gemini upisa tokom snimanja, dijagnostike, čuvanja diktata u clipboard-u ni rezervnih audio snimaka na disku. Dok diktat uživo traje, zvuk je samo u memoriji, da se posle pada veze prepiše drugim servisom. Stari audio fajlovi se ovom izmenom ne brišu.
 - `config.desktop_policy` primenjuje fiksno ponašanje i na postojeće instalacije. Svaka instalacija preko make_app.sh bira Gemini Live, bez izmene njegovog ključa. Izbor servisa se inače pamti između pokretanja. Gemini ključ ostaje lokalno.
 - Provera: `./run.sh tests`. Instalacija izmena bez promene potpisa i dozvola: `./make_app.sh kod`.
 

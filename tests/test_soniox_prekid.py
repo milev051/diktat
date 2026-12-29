@@ -1,8 +1,9 @@
 """Soniox prekine vezu bez `finished` (1.120, Mac): nepotpun prepis nije uspeh.
 
 Do 1.119 je čitač tada samo izašao, a tekst koji je dotad stigao vraćen je kao
-gotov diktat: bez greške, a rezervni snimak je obrisan. Ovde diktat ide kroz
-`_run_session` i pravi WebSocket ka lokalnom serveru.
+gotov diktat, bez greške. Ovde diktat ide kroz `_run_session` i pravi
+WebSocket ka lokalnom serveru, sa podešavanjima koja aplikacija stvarno ima
+(`desktop_policy`): do 1.121 ona nisu davala nikakav zvuk za rezervni prepis.
 """
 
 import json
@@ -14,7 +15,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from dictate import dnevnik, geministt, potrosnja, rezerva, sonioxstt
+from dictate import config, dnevnik, geministt, potrosnja, rezerva, sonioxstt
 from dictate.app import DictateApp
 from dictate.upis import RedUpisa
 from tests.test_potrosnja import GOVOR, Server
@@ -57,8 +58,10 @@ def soniox(ponasanje):
 class SonioxPrekid(unittest.TestCase):
     def setUp(self):
         self.redovi, self.clipboard, self.polje = [], [], []
+        self.folder = Path(tempfile.mkdtemp())
         self.gemini = Mock(return_value="jedan dva tri četiri")
-        for p in (patch.object(dnevnik, "zapisi", lambda d, **p: self.redovi.append((d, p))),
+        for p in (patch.object(rezerva, "FOLDER", self.folder),
+                  patch.object(dnevnik, "zapisi", lambda d, **p: self.redovi.append((d, p))),
                   patch.object(sonioxstt, "_kompresija_radi", True),
                   patch.object(geministt, "recognize", self.gemini),
                   patch("dictate.snimanje.insert.set_clipboard", self.clipboard.append),
@@ -73,16 +76,17 @@ class SonioxPrekid(unittest.TestCase):
         for ime in ("_add_recorded_seconds", "_settle_phase", "_zapamti_problem"):
             setattr(app, ime, Mock())
         app.state = Mock()
-        app.cfg = {"sample_rate": 16000, "transcription_provider": "soniox",
-                   "soniox_api_key": "x", "polish_api_key": "x", "lowercase": True,
-                   "abbreviations": False, "compress_audio": kompresija}
+        app.cfg = config.desktop_policy(dict(
+            config.DEFAULTS, compact_desktop_v1=True, transcription_provider="soniox",
+            soniox_api_key="x", polish_api_key="x", lowercase=True,
+            abbreviations=False, compress_audio=kompresija))
         app._session_lock, app._starting, app._dump = threading.RLock(), 0, None
         app._debug_sessions = {}
         # Bez arhive: istorija je samo u memoriji testa.
         app.upis = RedUpisa(self.polje.append, self.polje.append, lambda: False,
                             Mock(), lambda: None)
         app.upis.pokreni()
-        snimak = self.snimak = rezerva.Snimak.novi(16000, Path(tempfile.mkdtemp()))
+        snimak = self.snimak = app._novi_snimak()
         rec = SimpleNamespace(session=7, ticket=0, captured=0, cancelled=False,
                               zaustavljen=False, snimak=snimak, live_text="", prikaz=None,
                               prikaz_u_polju="", stop=Mock(), _release_lock=threading.RLock())
@@ -101,6 +105,7 @@ class SonioxPrekid(unittest.TestCase):
         def pusti(r):
             if not r.ticket:
                 r.ticket = app.upis.novi_tiket(r.session)
+            app._recorder = None
         app._release_recorder = pusti
         with patch.object(sonioxstt, "WS_ENDPOINT", server.url):
             app._run_session(rec)
@@ -119,13 +124,15 @@ class SonioxPrekid(unittest.TestCase):
         self.assertEqual("".join(self.polje).strip(), "jedan dva")
         self.assertEqual(self.gemini.call_args.args[0], GOVOR * 20)   # ceo zvuk
         self.assertEqual(self.app.upis.istorija()[0].strip(), "jedan dva tri četiri")
-        self.assertFalse(self.snimak.putanja.exists())
+        self.assertFalse(self.snimak.postoji)               # memorija je puštena
+        self.assertEqual(list(self.folder.glob("*")), [])   # ništa na disku
 
     def test_obican_stop_je_jedna_veza_bez_rezerve(self):
         self._diktat("radi")
         self.assertEqual([(r["vrsta"], r["ishod"], r["veza"], r["pad"]) for r in self.zvuk],
                          [("diktat", "ok", 1, 0)])
         self.gemini.assert_not_called()
+        self.assertFalse(self.snimak.postoji)
         self.assertEqual(self.clipboard, [])
         self.assertEqual("".join(self.polje).strip(), "jedan dva")
         self.assertEqual(self.app.upis.istorija()[0].strip(), "jedan dva tri četiri")
@@ -154,12 +161,24 @@ class SonioxPrekid(unittest.TestCase):
         with patch.object(sonioxstt, "KRAJ_ROK", 0.5):
             self._pad("cuti")
 
-    def test_kad_i_rezerva_padne_tekst_i_snimak_ostaju(self):
+    def test_kad_i_rezerva_padne_tekst_ostaje_u_istoriji(self):
         self.gemini.side_effect = RuntimeError("nema mreže")
         self._diktat("close_na_kraju")      # i Soniox iz rezerve nema server
-        self.assertTrue(self.snimak.putanja.exists())
+        self.assertIn("tekst je u istoriji", self.app.state.set.call_args.kwargs["message"])
+        self.assertFalse(self.snimak.postoji)
         self.assertEqual(self.app.upis.istorija()[0].strip(), "jedan dva tri")
         self.assertEqual(self.clipboard, [])
+
+    def test_zvuk_za_rezervu_postoji_uz_podesavanja_aplikacije(self):
+        app = DictateApp.__new__(DictateApp)
+        for servis, ocekivano in (("soniox", True), ("gemini_live", True), ("google", False)):
+            app.cfg = config.desktop_policy(dict(
+                config.DEFAULTS, compact_desktop_v1=True, transcription_provider=servis,
+                soniox_api_key="x", polish_api_key="x"))
+            snimak = app._novi_snimak()
+            self.assertEqual(snimak is not None, ocekivano, servis)
+            if snimak is not None:
+                self.assertFalse(snimak.na_disku)
 
     def test_prepis_snimka_ne_vraca_nepotpun_tekst(self):
         # Pozivalac posle uspeha briše snimak, pa deo teksta nije uspeh.

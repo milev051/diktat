@@ -99,6 +99,64 @@ class Snimak:
     def sekundi(self) -> float:
         return self.bajtova / 2 / float(self.rate or 16000)
 
+    na_disku = True
+
+    @property
+    def postoji(self) -> bool:
+        return self.putanja.exists()
+
+    def procitaj(self) -> bytes:
+        return Sacuvan(self.putanja).procitaj()[0]
+
+
+class SnimakUMemoriji:
+    """Isto, ali zvuk nikad ne ide na disk (1.121, kao na telefonu).
+
+    Od 1.87 `desktop_policy` ne dozvoljava WAV na disku, pa rezervni prepis
+    posle pada veze (1.109) nije imao iz čega da radi. Zvuk živi dok traje
+    sesija: uspeh ili kraj rezervnog prepisa ga oslobađa. Najviše sat vremena
+    diktata, oko 115 MB.
+    """
+
+    na_disku = False
+
+    def __init__(self, rate: int):
+        self.rate = rate
+        self._lock = threading.Lock()
+        self._zvuk = bytearray()
+        self._zatvoren = False
+        self.vrh = 0.0
+
+    def upisi(self, pcm: bytes):
+        with self._lock:
+            if self._zatvoren or not pcm:
+                return
+            self._zvuk += pcm
+        self.vrh = max(self.vrh, _vrh(pcm))
+
+    def zatvori(self):
+        with self._lock:
+            self._zatvoren = True
+        if self.sekundi < NAJKRACE_SEKUNDI:
+            self.obrisi()
+
+    def obrisi(self):
+        with self._lock:
+            self._zatvoren = True
+            self._zvuk = bytearray()
+
+    def procitaj(self) -> bytes:
+        with self._lock:
+            return bytes(self._zvuk)
+
+    @property
+    def postoji(self) -> bool:
+        return bool(self._zvuk)
+
+    @property
+    def sekundi(self) -> float:
+        return len(self._zvuk) / 2 / float(self.rate or 16000)
+
 
 def _vrh(pcm: bytes) -> float:
     from .audio import peak
