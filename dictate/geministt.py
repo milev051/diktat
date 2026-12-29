@@ -321,6 +321,7 @@ def recognize_stream(komadi, cfg, timeout=180, on_update=None,
     # 16-bit mono: dva bajta po semplu, pa je komad od 100ms rate/10*2 bajtova.
     korak = max(2, (rate // 1000) * LIVE_CHUNK_MS * 2)
     delovi = []
+    posle_zadnjeg = ""
     def diagnose(kind, value=0):
         if on_diagnostic is not None:
             try:
@@ -378,13 +379,13 @@ def recognize_stream(komadi, cfg, timeout=180, on_update=None,
 
             # Od sada tišina znači "gotov je", pa se čeka kratko.
             ws.set_timeout(LIVE_QUIET_SECONDS)
-            posle_zadnjeg = ""
             produzeno = False
             ceka_prvi = False
             while True:
                 try:
                     poruka = ws.recv_json()
-                except WebSocketError:
+                except WebSocketTimeout:
+                    # Samo tišina je kraj; prekid veze je greška (1.122).
                     if not delovi and not posle_zadnjeg and not ceka_prvi:
                         ceka_prvi = True
                         ws.set_timeout(LIVE_FIRST_SECONDS)
@@ -400,8 +401,9 @@ def recognize_stream(komadi, cfg, timeout=180, on_update=None,
                         break            # utihnuo je — to je kraj, ne greška
                     raise
                 if poruka is None:
-                    if not delovi and ws.close_reason:
-                        # Zatvaranje bez ijednog prepisa je otkaz, ne kraj.
+                    if (ws.close_code not in (None, 1000)
+                            or (not delovi and ws.close_reason)):
+                        # Zatvaranje sa greškom, ili bez ijednog prepisa.
                         raise GeminiSttError(_zatvoreno(ws), _prolazno(ws))
                     break
                 if "error" in poruka:
@@ -425,7 +427,11 @@ def recognize_stream(komadi, cfg, timeout=180, on_update=None,
                 delovi.append(posle_zadnjeg)
     except WebSocketError as exc:
         diagnose("error", exc.__class__.__name__)
-        raise GeminiSttError(f"Gemini Transcribe Live: {exc}", exc.retryable) from exc
+        raise GeminiSttError(f"Gemini Transcribe Live: {exc}", exc.retryable,
+                             _spoji(*delovi, posle_zadnjeg)) from exc
+    except GeminiSttError as exc:
+        exc.delimicno = exc.delimicno or _spoji(*delovi, posle_zadnjeg)
+        raise
     return " ".join(deo.strip() for deo in delovi if deo.strip()).strip()
 
 

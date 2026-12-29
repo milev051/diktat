@@ -19,8 +19,12 @@ import kotlin.concurrent.thread
 class Recorder(
     private val sampleRate: Int,
     private val tisina: Tisina? = null,
-    private val otvoriMikrofon: (Int) -> Mikrofon = ::sistemskiMikrofon,
+    private val otvoriMikrofon: (Int) -> Mikrofon = mikrofon,
 ) {
+    companion object {
+        /** U testu se menja. */
+        internal var mikrofon: (Int) -> Mikrofon = ::sistemskiMikrofon
+    }
 
     private val queue = LinkedBlockingQueue<ByteArray>()
     private var record: Mikrofon? = null

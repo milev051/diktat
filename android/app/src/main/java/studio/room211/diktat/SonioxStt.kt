@@ -19,11 +19,15 @@ import kotlin.concurrent.thread
  * `finished: true`. Ključ korisnik upisuje u aplikaciji.
  */
 object SonioxStt {
-    class SonioxException(message: String, val retryable: Boolean = true) : Exception(message)
+    class SonioxException(message: String, val retryable: Boolean = true) : Exception(message) {
+        /** Tekst koji je stigao pre prekida; greska ga nikad ne odbacuje. */
+        var delimicno: String = ""
+    }
 
     const val WS_ENDPOINT = "wss://stt-rt.soniox.com/transcribe-websocket"
     const val MODEL = "stt-rt-v6"
-    private const val KRAJ_ROK_MS = 15_000L
+    /** Koliko se posle kraja zvuka ceka od POSLEDNJE poruke servera (kao Mac, 1.120). */
+    internal var krajRokMs = 15_000L
     /** Soniox dozvoljava 500-3000 ms, podrazumevano 2000. */
     const val MAX_ENDPOINT_DELAY_MS = 500
 
@@ -120,14 +124,13 @@ object SonioxStt {
 
     /**
      * Soniox uzivo; `komadi` vraca prazan niz dok nema zvuka, null na kraju.
-     * `onNepotpuno` javlja da je veza nestala pre `finished`: vracen tekst je
-     * ono sto je dotad stiglo.
+     * Vraca tekst samo posle `finished`. Sve drugo je prekid (1.122): greska, sa
+     * onim sto je dotad stiglo u `delimicno`.
      */
     fun recognizeStream(
         cfg: Config,
         onUpdate: ((String) -> Unit)? = null,
         veza: LiveVeza? = null,
-        onNepotpuno: (() -> Unit)? = null,
         komadi: () -> ByteArray?,
     ): String {
         val key = cfg.sonioxApiKey.trim()
@@ -135,10 +138,10 @@ object SonioxStt {
         val rate = cfg.sampleRate
         val konacni = mutableListOf<JSONObject>()
         val tok = otvoriTok(cfg)
-            ?: return jednaVeza(key, rate, onUpdate, veza, konacni, null, null, onNepotpuno, komadi)
+            ?: return jednaVeza(key, rate, onUpdate, veza, konacni, null, null, komadi)
         val izvor = Pamti(komadi, rate)
         try {
-            val tekst = jednaVeza(key, rate, onUpdate, veza, konacni, tok, izvor::potvrdjeno, onNepotpuno, izvor::sledeci)
+            val tekst = jednaVeza(key, rate, onUpdate, veza, konacni, tok, izvor::potvrdjeno, izvor::sledeci)
             if (tekst.isNotEmpty()) return tekst
             val zvuk = izvor.ostatak()
             if (zvuk.size < GOVOR_SEKUNDI * rate * 2 || GeminiStt.vrh(zvuk) < GOVOR_VRH) return tekst
@@ -153,7 +156,12 @@ object SonioxStt {
         val pre = tekst(konacni.take(ostaje)).trim()
         fun spoji(novo: String) = "$pre ${novo.trim()}".trim()
         val prikaz: ((String) -> Unit)? = onUpdate?.let { cb -> { t -> cb(spoji(t)) } }
-        val ceo = spoji(jednaVeza(key, rate, prikaz, veza, mutableListOf(), null, null, onNepotpuno, izvor.nastavi(od)))
+        val ceo = try {
+            spoji(jednaVeza(key, rate, prikaz, veza, mutableListOf(), null, null, izvor.nastavi(od)))
+        } catch (e: SonioxException) {
+            e.delimicno = spoji(e.delimicno)
+            throw e
+        }
         // Tek kad PCM uspe zna se da je kriva kompresija, a ne kljuc ili mreza.
         if (ceo.isNotEmpty()) kompresijaRadi = false
         return ceo
@@ -168,14 +176,15 @@ object SonioxStt {
         konacni: MutableList<JSONObject>,
         tok: OggOpus.Tok?,
         onPotvrdjeno: ((Long) -> Unit)?,
-        onNepotpuno: (() -> Unit)?,
         komadi: () -> ByteArray?,
     ): String {
         val oblik = if (tok == null) "pcm" else "ogg-opus"
         var privremeni = listOf<JSONObject>()
         val poslato = AtomicBoolean(false)
-        val kraj = AtomicBoolean(false)
         val greska = AtomicReference<Exception?>(null)
+        fun prekid(e: SonioxException) = e.apply {
+            delimicno = synchronized(konacni) { tekst(konacni) + tekst(privremeni) }.trim()
+        }
 
         WSock(endpoint, 20_000).use { ws ->
             veza?.postavi(ws)
@@ -187,13 +196,17 @@ object SonioxStt {
                     var rok = 0L
                     try {
                         while (true) {
-                            if (poslato.get() && rok == 0L) rok = System.currentTimeMillis() + KRAJ_ROK_MS
-                            if (rok != 0L && System.currentTimeMillis() > rok) break
+                            if (poslato.get() && rok == 0L) rok = System.currentTimeMillis() + krajRokMs
+                            if (rok != 0L && System.currentTimeMillis() > rok) {
+                                throw SonioxException("Soniox nije završio prepis (${krajRokMs / 1000} s bez odgovora)")
+                            }
                             val poruka = try {
                                 ws.recvText()
                             } catch (_: WSock.WSTimeout) {
                                 continue
-                            } ?: break
+                            } ?: throw SonioxException(
+                                "Soniox je zatvorio vezu pre kraja prepisa (${ws.closeCode ?: "bez koda"})")
+                            rok = 0L        // server jos radi
                             val o = JSONObject(poruka)
                             if (o.has("error_code") || o.has("error_message")) {
                                 val kod = o.optInt("error_code")
@@ -217,7 +230,7 @@ object SonioxStt {
                                 val prikaz = synchronized(konacni) { tekst(konacni) + tekst(privremeni) }
                                 if (onUpdate != null) runCatching { onUpdate(prikaz.trim()) }
                             }
-                            if (o.optBoolean("finished")) { kraj.set(true); break }
+                            if (o.optBoolean("finished")) break
                         }
                     } catch (e: Exception) {
                         greska.set(e)
@@ -253,31 +266,28 @@ object SonioxStt {
                 } finally {
                     poslato.set(true)
                 }
-                citac.join(KRAJ_ROK_MS + 2_000)
+                citac.join()    // zavrsi se sam, najkasnije krajRokMs posle poslednje poruke
             } catch (e: OggOpus.Greska) {
                 throw KompresijaPala(e.message ?: "koder")
             } catch (e: WSock.WSException) {
                 (greska.get() as? KompresijaPala)?.let { throw it }
-                throw SonioxException("Soniox: ${e.message}", e.retryable)
+                throw prekid(SonioxException("Soniox: ${e.message}", e.retryable))
             } finally {
                 veza?.skloni(ws)
             }
         }
         greska.get()?.let {
-            if (it is SonioxException || it is KompresijaPala) throw it
-            throw SonioxException("Soniox: ${it.message}")
+            if (it is KompresijaPala) throw it
+            throw prekid(it as? SonioxException ?: SonioxException("Soniox: ${it.message}"))
         }
-        if (!kraj.get()) onNepotpuno?.invoke()
-        return synchronized(konacni) {
-            (tekst(konacni) + if (kraj.get()) "" else tekst(privremeni)).trim()
-        }
+        return synchronized(konacni) { tekst(konacni) }.trim()
     }
 
     /** Ceo snimak odjednom (sistemski servis za prepoznavanje, tastatura). */
-    fun recognize(pcm: ByteArray, cfg: Config): String {
+    fun recognize(pcm: ByteArray, cfg: Config, veza: LiveVeza? = null): String {
         var i = 0
         val korak = 3200
-        return recognizeStream(cfg) {
+        return recognizeStream(cfg, veza = veza) {
             if (i >= pcm.size) null else pcm.copyOfRange(i, minOf(pcm.size, i + korak)).also { i += korak }
         }
     }

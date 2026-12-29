@@ -329,10 +329,10 @@ class DveStrpljivosti(unittest.TestCase):
 
             def recv_json(self_):
                 if not redosled:
-                    raise geministt.WebSocketError("tisina")
+                    raise geministt.WebSocketTimeout("tisina")
                 sledeca = redosled.pop(0)
                 if sledeca is None:
-                    raise geministt.WebSocketError("tisina")
+                    raise geministt.WebSocketTimeout("tisina")
                 return sledeca
 
         stari = geministt.WebSocket

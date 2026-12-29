@@ -29,8 +29,6 @@ class DictationService : Service() {
         private const val KOPIRANO = "Kopirano"
         private const val KOPIRANO_MS = 1_500L
         /** Rezerva u memoriji: najvise 10 min zvuka (16 kHz, 16 bit). */
-        /** U testu se menja mikrofon. */
-        internal var otvoriMikrofon: (Int) -> Mikrofon = ::sistemskiMikrofon
         /** Koliko veza sme da zavrsava posle Stop-a pre nego sto se prekine. */
         internal var krajRokMs = 30_000L
         private const val REZERVA_MAX_BAJTOVA = 16_000 * 2 * 600
@@ -183,7 +181,7 @@ class DictationService : Service() {
             expected = nextTicket
         }
         try {
-            recorder = Recorder(cfg.sampleRate, Tisina.za(this, cfg), otvoriMikrofon).also { it.start() }
+            recorder = Recorder(cfg.sampleRate, Tisina.za(this, cfg)).also { it.start() }
         } catch (exc: Exception) {
             toast("Mikrofon: ${exc.message}")
             stopSelf()
@@ -407,8 +405,7 @@ class DictationService : Service() {
             izvorZaRezervu = izvor
             val sirov = if (SonioxStt.enabled(cfg)) {
                 SonioxStt.recognizeStream(cfg, onUpdate = onUpdate,
-                    veza = mojaVeza,
-                    onNepotpuno = { b.greska(); pala = true }, komadi = izvor)
+                    veza = mojaVeza, komadi = izvor)
             } else GeminiStt.recognizeStream(
                 cfg, onUpdate = onUpdate,
                 veza = mojaVeza, komadi = izvor,
@@ -427,6 +424,7 @@ class DictationService : Service() {
         } catch (e: Exception) {
             b.greska()
             pala = true
+            tekst = GeminiStt.postProcess(Prepoznaj.delimicno(e), cfg)
             problem = e.message ?: "Gemini Transcribe Live nije uspeo"
             snimajDoStopa(izvorZaRezervu, zavrsena)
         } finally {
@@ -493,21 +491,28 @@ class DictationService : Service() {
         thread(name = "diktat-rezervni-prepis") {
             fun mereno(servis: String, posao: () -> String): () -> String =
                 { Potrosnja.izmeri(sesija, servis, "rezerva", pcm.size, cfg.sampleRate, posao) }
-            val gemini = mereno("gemini_live") { GeminiStt.recognize(pcm, cfg) }
+            val gemini = mereno("gemini_live") { Prepoznaj.snimak("gemini_live", pcm, cfg) }
             val putevi: List<() -> String> = if (SonioxStt.enabled(cfg)) {
                 listOf(gemini)
             } else {
-                listOf(mereno("soniox") { SonioxStt.recognize(pcm, cfg) }, gemini)
+                listOf(mereno("soniox") { Prepoznaj.snimak("soniox", pcm, cfg) }, gemini)
             }
             var ceo = ""
+            var deo = ""            // prekinut prepis: nije ceo, ali se ne baca (1.122)
             for (put in putevi) {
-                ceo = runCatching { put() }.getOrDefault("")
+                ceo = runCatching { put() }.getOrElse {
+                    deo = LivePrenos.najbolji(deo, Prepoznaj.delimicno(it))
+                    ""
+                }
                 if (ceo.isNotBlank()) break
             }
+            deo = GeminiStt.postProcess(deo, cfg).trim()
             ceo = GeminiStt.postProcess(ceo, cfg).trim()
             val dopuna = GeminiStt.ostatak(vec, ceo)
             handler.post {
                 if (ceo.isBlank()) {
+                    val vise = LivePrenos.najbolji(vec, deo)
+                    if (vise != vec.trim()) cfg.dopuniHistory(TextPolish.glasovneKomande(vec), vise)
                     toast("Rezervni prepis nije uspeo; deo diktata posle pada veze nije prepisan.")
                 } else if (dopuna.isNotBlank()) {
                     cfg.addHistory(GeminiStt.spojiBezPonavljanja(vec, dopuna))

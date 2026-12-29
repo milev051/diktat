@@ -309,6 +309,7 @@ object GeminiStt {
         // 16-bit mono: dva bajta po semplu, pa je komad od 100ms rate/10*2.
         val korak = maxOf(2, (rate / 1000) * LIVE_CHUNK_MS * 2)
         val delovi = mutableListOf<String>()
+        var posleZadnjeg = ""
         val enc = Base64.getEncoder()
 
         WSock("$endpoint?key=${key(cfg)}", CONNECT_TIMEOUT_MS).use { ws ->
@@ -373,12 +374,12 @@ object GeminiStt {
 
                 // Od sada tisina znaci "gotov je", pa se ceka kratko.
                 ws.setTimeout(LIVE_QUIET_MS)
-                var posleZadnjeg = ""
                 var produzeno = false
                 while (true) {
                     val sirovo = try {
                         ws.recvText()
-                    } catch (e: WSock.WSException) {
+                    } catch (e: WSock.WSTimeout) {
+                        // Samo tisina je kraj; prekid veze ide kao greska (1.122).
                         if (posleZadnjeg.isNotEmpty() && !produzeno) {
                             // Celina je u toku: video se medjurezultat bez svog
                             // finala. Prekid bi je odsekao, pa joj se jednom da
@@ -391,8 +392,9 @@ object GeminiStt {
                         throw e
                     }
                     if (sirovo == null) {
-                        if (delovi.isEmpty() && ws.closeReason.isNotEmpty()) {
-                            // Zatvaranje bez ijednog prepisa je otkaz, ne kraj.
+                        if (ws.closeCode !in listOf(null, 1000) ||
+                            (delovi.isEmpty() && ws.closeReason.isNotEmpty())) {
+                            // Zatvaranje sa greskom, ili bez ijednog prepisa.
                             throw GeminiSttException(zatvoreno(ws), prolazno(ws))
                         }
                         break
@@ -420,7 +422,11 @@ object GeminiStt {
                 }
                 if (posleZadnjeg.isNotEmpty()) delovi.add(posleZadnjeg)
             } catch (e: WSock.WSException) {
-                throw GeminiSttException("Gemini Transcribe Live: ${e.message}", e.retryable)
+                throw GeminiSttException("Gemini Transcribe Live: ${e.message}", e.retryable,
+                    spoji(*delovi.toTypedArray(), posleZadnjeg))
+            } catch (e: GeminiSttException) {
+                if (e.delimicno.isEmpty()) e.delimicno = spoji(*delovi.toTypedArray(), posleZadnjeg)
+                throw e
             } finally {
                 veza?.skloni(ws)
             }
@@ -616,13 +622,13 @@ object GeminiStt {
     }
 
     /** Gotov snimak — zvuk se salje odjednom, posle Stop-a. */
-    fun recognize(pcm: ByteArray, cfg: Config): String {
+    fun recognize(pcm: ByteArray, cfg: Config, veza: LiveVeza? = null): String {
         if (pcm.isEmpty()) return ""
         if (pcm.size < MIN_AUDIO_BYTES) {
             throw GeminiSttException("Snimak je prekratak za Gemini Transcribe.", false)
         }
         var poslato = false
-        return recognizeStream(cfg) { if (poslato) null else pcm.also { poslato = true } }
+        return recognizeStream(cfg, veza = veza) { if (poslato) null else pcm.also { poslato = true } }
     }
 
     /**

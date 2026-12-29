@@ -199,7 +199,14 @@ class GlasovnaTastatura : InputMethodService() {
                     }
                     vratiTastaturu()
                 }.onFailure { greska ->
-                    natpis?.text = "Nije uspelo: ${greska.message ?: "greška"}"
+                    if (greska is Prepoznaj.Nepotpuno) {
+                        // Deo se ne upisuje kao ceo diktat, ali se ni ne gubi (1.122).
+                        cfg.addHistory(greska.deo)
+                        kopiraj(greska.deo)
+                        natpis?.text = "Prepis je prekinut. Prepoznat deo je u clipboard-u i istoriji."
+                    } else {
+                        natpis?.text = "Nije uspelo: ${greska.message ?: "greška"}"
+                    }
                     boja("#C62828")
                 }
             }
@@ -211,6 +218,10 @@ class GlasovnaTastatura : InputMethodService() {
         val uPolje = !zaustavljenZakljucavanjem ||
             (!Zakljucavanje.zakljucan(this) && polje() == poljeNaPocetku)
         if (uPolje && currentInputConnection?.commitText(tekst, 1) == true) return
+        kopiraj(tekst)
+    }
+
+    private fun kopiraj(tekst: String) {
         getSystemService(android.content.ClipboardManager::class.java)
             ?.setPrimaryClip(android.content.ClipData.newPlainText("diktat", tekst))
     }

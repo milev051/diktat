@@ -127,6 +127,8 @@ class SttService : RecognitionService() {
             } catch (exc: Exception) {
                 // Bez Toast-a: tastatura vec prikazuje gresku, a dodatna
                 // poruka je izgledala kao da isti poziv puca vise puta.
+                // Prekinut prepis nije ceo, pa ide u istoriju i clipboard, ne u polje.
+                if (exc is Prepoznaj.Nepotpuno) sacuvaj(exc.deo)
                 runCatching { listener.error(SpeechRecognizer.ERROR_NETWORK) }
             }
         }

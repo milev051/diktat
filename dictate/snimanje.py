@@ -563,6 +563,9 @@ class Snimanje:
         except Exception as exc:  # noqa: BLE001
             dnevnik.zapisi("rezervni_prepis_greska", sesija=sesija, tip=type(exc).__name__)
             traceback.print_exc()
+            deo = geministt.post_process(getattr(exc, "delimicno", "") or "", self.cfg).strip()
+            if len(deo) > len(vec):
+                self.upis.zapamti(deo, sesija=sesija)
             kraj = ("snimak je sačuvan u Podešavanjima" if snimak.na_disku else
                     "prepoznat tekst je u istoriji")
             if not snimak.na_disku:
@@ -612,7 +615,7 @@ class Snimanje:
             putevi = (("soniox", sonioxstt.recognize), ("gemini_live", geministt.recognize))
         else:
             putevi = (("gemini_live", geministt.recognize), ("soniox", sonioxstt.recognize))
-        poslednja = None
+        poslednja, deo = None, ""
         for servis, put in putevi:
             try:
                 tekst = potrosnja.izmeri(
@@ -622,7 +625,9 @@ class Snimanje:
                     return tekst
             except Exception as exc:  # noqa: BLE001
                 poslednja = exc
+                deo = max(deo, getattr(exc, "delimicno", "") or "", key=len)
         if poslednja is not None:
+            poslednja.delimicno = deo       # prekinut prepis nije ceo, ali se ne baca
             raise poslednja
         return ""
 

@@ -308,3 +308,10 @@
 - (agent) Ispravlja 1.109, gde piše da Mac koristi snimak na disku: on je od 1.87 isključen. Zvuk se drži u memoriji dok traje sesija, kao na telefonu, jer glas ne treba da ostaje na disku.
 - (agent) Cena: do 115 MB memorije za diktat od sat vremena (32 KB po sekundi). Ako padne i rezervni prepis, zvuk se ne može ponovo prepisati; prepoznat tekst ostaje u istoriji.
 - Poništavanje: vratiti commit 1.121.
+
+## 2026-12-30 · Prekinut prepis celog snimka nije uspeh (1.122, Android i Mac)
+- Zadatak (glavni čet, 2026-12-29T22:51Z): isto pravilo kao 1.120 za rezervni prepis i glasovnu tastaturu; ostale servise popraviti ako imaju isti obrazac.
+- (agent) Soniox: uspeh je samo `finished`, rok 15 s od poslednje poruke. Gemini nema takvu poruku: uspeh je tišina posle teksta ili uredno zatvaranje (1000), sve drugo je prekid.
+- (agent) Tastatura posle prekida šalje ceo zvuk drugom servisu ako za njega postoji ključ, kao i diktat uživo (1.109). U polje ide samo ceo prepis, jednom.
+- (agent) Ako padnu oba, prepoznat deo ide u istoriju i clipboard, uz poruku na tastaturi; sistemsko prepoznavanje vraća grešku. Zvuk se ne čuva na disku, pa se tada ne može ponovo prepisati.
+- Poništavanje: vratiti commit 1.122.
