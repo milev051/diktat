@@ -275,3 +275,9 @@
 - (agent) Gemini Live ostaje na PCM-u jer server odbija ostalo; servis se ne menja ćutke, jer menja tačnost i trošak. Prekidač je tada zatamnjen, sa razlogom ispod.
 - (agent) Posle neuspeha kompresije PCM ostaje do restarta aplikacije, da se greška ne ponavlja u svakom diktatu.
 - Poništavanje: isključiti prekidač ili vratiti commit 1.116.
+
+## 2026-12-29 · Potvrda upisa (1.117, Mac)
+- (agent) Upis je potvrđen čim je tekst bar jednom viđen u polju, pa i ako ga Enter odmah zatim isprazni. Zamenjuje proveru samo na kraju unosa.
+- (agent) Ispražnjeno polje bez viđenog teksta ostaje neuspeh: bolje suvišna poruka nego prećutan gubitak. Ponovnog lepljenja nema, da se tekst ne udvoji.
+- (agent) Dnevnik beleži svaki upis (`upis ishod=…`), bez teksta i bez sadržaja polja.
+- Poništavanje: vratiti commit 1.117.

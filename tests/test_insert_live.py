@@ -142,7 +142,7 @@ class Delivery(unittest.TestCase):
         action = Mock()
         with patch.object(insert, "_input_snapshot", return_value=(object(), "pre")), \
              patch.object(insert, "_remaining", side_effect=["tekst", ""]), \
-             patch.object(insert.time, "sleep"), \
+             patch.object(insert, "_ax_value", return_value="pre"), \
              patch.object(insert, "set_clipboard") as copy:
             self.assertTrue(insert._deliver("tekst", action))
         action.assert_called_once_with()
@@ -153,7 +153,7 @@ class Delivery(unittest.TestCase):
         action = Mock()
         with patch.object(insert, "_input_snapshot", return_value=(object(), "pre")), \
              patch.object(insert, "_remaining", return_value="tekst"), \
-             patch.object(insert.time, "monotonic", side_effect=[0, 1]), \
+             patch.object(insert, "POTVRDA_ROK", 0.05), \
              patch.object(insert, "set_clipboard") as copy:
             self.assertFalse(insert._deliver("tekst", action))
         action.assert_called_once_with()

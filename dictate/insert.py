@@ -8,12 +8,14 @@ import AppKit
 import Quartz
 import ApplicationServices as AX
 
-from . import webstt
+from . import dnevnik, webstt
 
 KVK_ANSI_V = 0x09
 KVK_DOWN_ARROW = 0x7D
 PASTE_SETTLE = 0.12    # da OS stigne da registruje da je Cmd pusten
 TYPE_CHUNK = 20
+POTVRDA_KORAK = 0.02   # koliko cesto se gleda da li je polje primilo tekst
+POTVRDA_ROK = 0.6      # koliko se posle unosa jos ceka potvrda
 SYNTHETIC_TAIL = 0.15  # koliko jos drzimo zastavicu da event tap stigne da vidi
 
 # Dok je ovo podignuto, tasteri koji stizu su NASI, ne korisnikovi.
@@ -27,6 +29,7 @@ _live_preview_blocked = False
 _live_reason = ""
 _zadrzi_prikaz = False
 _SECURE_INPUT = object()
+_uloga = ""             # AX uloga poslednjeg cilja, samo za dnevnik
 
 
 def _reci(tekst: str) -> list[str]:
@@ -128,12 +131,15 @@ def _agent_desk_active() -> bool:
 
 def _input_snapshot():
     """Čita cilj unosa bez zahteva da AX dozvoljava menjanje njegove vrednosti."""
+    global _uloga
+    _uloga = ""
     try:
         root = AX.AXUIElementCreateSystemWide()
         element = _ax_attr(root, AX.kAXFocusedUIElementAttribute)
         if element is None:
             return None
         role = _ax_attr(element, AX.kAXRoleAttribute)
+        _uloga = str(role or "")
         if role not in (AX.kAXTextFieldRole, AX.kAXTextAreaRole, "AXComboBox", "AXSearchField"):
             return None
         if "Secure" in str(_ax_attr(element, AX.kAXSubroleAttribute) or ""):
@@ -162,23 +168,64 @@ def _remaining(snapshot, text):
     return text[len(added):] if added and text.startswith(added) else text
 
 
-def _deliver(text, action):
+def _stiglo(snapshot, text) -> bool:
+    """Da li je polje primilo ceo tekst, i kad je uz njega već nešto dokucano."""
+    if not _remaining(snapshot, text):
+        return True
+    element, before = snapshot
+    after = _ax_value(element)
+    return after is not None and after.count(text) > before.count(text)
+
+
+def _zapisi_upis(ishod, nacin, text, pocetak, snapshot=None):
+    """Red u dnevniku o svakom upisu, bez teksta i bez sadržaja polja."""
+    try:
+        app = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+        polja = {"app": app.bundleIdentifier() if app is not None else "-",
+                 "uloga": _uloga or "-"}
+        if ishod == "neuspeo":
+            before, after = snapshot[1], _ax_value(snapshot[0])
+            polja["posle"] = ("necitljivo" if after is None else
+                              "isto" if after == before else
+                              "prazno" if not after.strip() else "drugacije")
+        dnevnik.zapisi("upis", ishod=ishod, nacin=nacin, znakova=len(text),
+                       ms=int((time.monotonic() - pocetak) * 1000), **polja)
+    except Exception:  # noqa: BLE001 - zapis ne sme da utiče na upis
+        pass
+
+
+def _deliver(text, action, nacin="kucanje"):
     snapshot = _input_snapshot()
+    pocetak = time.monotonic()
     if snapshot is _SECURE_INPUT:
+        _zapisi_upis("zasticeno", nacin, text, pocetak)
         return False
-    # AX može izostati u web editoru koji normalno prima Cmd+V.
-    # Nečitljiv cilj nije razlog da preskočimo sam unos.
-    action()
     if snapshot is None or snapshot[1] is None:
+        # AX može izostati u web editoru koji normalno prima Cmd+V.
+        # Nečitljiv cilj nije razlog da preskočimo sam unos.
+        action()
+        _zapisi_upis("bez_potvrde", nacin, text, pocetak)
         return True  # Nema potvrde kroz AX; ne ponavljaj naslepo i ne dupliraj.
-    deadline = time.monotonic() + 0.6
-    while True:
-        rest = _remaining(snapshot, text)
-        if not rest:
-            return True
-        if time.monotonic() >= deadline:
-            return False
-        time.sleep(0.03)
+    # Polje se prati OD POČETKA unosa. Lepljenje posle Cmd+V čeka još oko 0,6 s
+    # zbog clipboard-a; ko za to vreme pritisne Enter isprazni polje, pa je
+    # provera tek na kraju prijavljivala neuspeh iako je poruka poslata (1.117).
+    stiglo, kraj = threading.Event(), threading.Event()
+
+    def prati():
+        while not kraj.is_set():
+            if _stiglo(snapshot, text):
+                stiglo.set()
+                return
+            kraj.wait(POTVRDA_KORAK)
+
+    threading.Thread(target=prati, name="diktat-potvrda", daemon=True).start()
+    try:
+        action()
+        uspeo = stiglo.wait(POTVRDA_ROK)
+    finally:
+        kraj.set()
+    _zapisi_upis("potvrdjen" if uspeo else "neuspeo", nacin, text, pocetak, snapshot)
+    return uspeo
 
 
 def insert(text: str, method="auto", restore_clipboard=True) -> bool:
@@ -189,13 +236,13 @@ def insert(text: str, method="auto", restore_clipboard=True) -> bool:
         set_clipboard(text)
         return True
     if method == "auto" and _agent_desk_active():
-        return _deliver(text, lambda: _paste(text, restore_clipboard=restore_clipboard))
+        return _deliver(text, lambda: _paste(text, restore_clipboard=restore_clipboard), "lepljenje")
     if kuca_se(text, method):
         delivered = _deliver(text, lambda: _type_unicode(text))
         if not restore_clipboard:
             set_clipboard(text)
         return delivered
-    return _deliver(text, lambda: _paste(text, restore_clipboard=restore_clipboard))
+    return _deliver(text, lambda: _paste(text, restore_clipboard=restore_clipboard), "lepljenje")
 
 
 def nalepi_clipboard() -> None:
@@ -238,14 +285,14 @@ def insert_live(text: str) -> bool:
     if _agent_desk_active():
         # Unicode CGEvent i AXValue nisu pouzdan DOM input u WKWebView-u.
         # Ne šalji Cmd+Down: unos ostaje na korisnikovom mestu kursora.
-        return _deliver(text, lambda: _paste(text)) is not False
+        return _deliver(text, lambda: _paste(text), "lepljenje") is not False
     if "\n" in text:
         # Kucan prelom stize kao Enter i u caskanju salje poruku, pa ide
         # lepljenjem, na kraj polja kao i ostatak.
         def paste_at_end():
             _type_unicode("", move_to_end=True)
             _paste(text)
-        return _deliver(text, paste_at_end) is not False
+        return _deliver(text, paste_at_end, "lepljenje") is not False
     # Nepotvrđen upis vraća False: red upisa tada tekst stavlja u clipboard.
     return _deliver(text, lambda: _type_unicode(text, move_to_end=True)) is not False
 
