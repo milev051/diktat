@@ -158,21 +158,6 @@ class Zaglavljen(_Osnova):
             self.assertIn((sesija, f"tekst {sesija}"), app.upis.istorija)
             self.assertIn(f"tekst {sesija} ", app.upis.polje)
 
-    def test_stop_tokom_pauze(self):
-        self.nacini("visi_stop")
-        app = aplikacija()
-        self.assertIs(self.start(app), True)
-        self.assertTrue(sacekaj(lambda: app._recorder.live_text))
-        app._prebaci_pauzu()
-        self.assertTrue(app._recorder.pauza)
-        app._on_stop()
-        self.assertTrue(sacekaj(lambda: 1 in app.upis.predato, 3), "sesija visi")
-        self.assertIn((1, "tekst 1"), app.upis.istorija)
-        self.assertIs(self.start(app), True)
-        self.assertFalse(app._recorder.pauza)
-        app._on_stop()
-        self.assertTrue(sacekaj(lambda: 2 in app.upis.predato, 3))
-
 
 @unittest.skipIf(mikrofon is None, "kod pre 1.112")
 class Proces(_Osnova):

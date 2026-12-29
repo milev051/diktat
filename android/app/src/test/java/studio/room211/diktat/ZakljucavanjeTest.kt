@@ -10,7 +10,7 @@ class ZakljucavanjeTest {
 
     private class LazniMikrofon : Mikrofon {
         override val komad = 4
-        @Volatile override var snima = false
+        @Volatile var snima = false
         @Volatile var pokretanja = 0
         @Volatile var pusten = false
         override fun pokreni() { snima = true; pokretanja++ }
@@ -34,22 +34,6 @@ class ZakljucavanjeTest {
         cekaj { !m.snima }
         assertFalse(m.snima)
         rec.stop()
-    }
-
-    @Test
-    fun zakljucavanjeTokomPauzeNePaliMikrofonPonovo() {
-        val m = LazniMikrofon()
-        val rec = snimac(m)
-        cekaj { rec.captured > 0 }
-        rec.pauza = true
-        cekaj { !m.snima }
-        val prePauze = m.pokretanja
-        rec.stop()
-        rec.pauza = false
-        Thread.sleep(100)
-        assertFalse(m.snima)
-        assertEquals(prePauze, m.pokretanja)
-        assertEquals(true, m.pusten)
     }
 
     @Test

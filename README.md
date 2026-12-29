@@ -21,7 +21,7 @@ Mikrofon otvara isključivo pomoćni proces `python -m dictate.mikrofon_proces`;
 
 ## Android: zaključavanje zaustavlja snimanje (1.111)
 
-Zaključavanje telefona ili gašenje ekrana dok se snima (i tokom pauze i obnove veze) radi isto što i Stop: mikrofon se odmah gasi, a izgovoreno ide uobičajenim putem. Ako polje nije dostupno, tekst ide u clipboard i istoriju. Posle otključavanja snimanje se ne nastavlja samo. Dok se snima, ekran se ne gasi sam zbog isteka vremena; uz zaboravljenu pauzu to važi 10 minuta. Kod: `Zakljucavanje.kt`.
+Zaključavanje telefona ili gašenje ekrana dok se snima (i tokom obnove veze) radi isto što i Stop: mikrofon se odmah gasi, a izgovoreno ide uobičajenim putem. Ako polje nije dostupno, tekst ide u clipboard i istoriju. Posle otključavanja snimanje se ne nastavlja samo. Dok se snima, ekran se ne gasi sam zbog isteka vremena. Kod: `Zakljucavanje.kt`.
 
 ## macOS: kompaktan meni, 2026-11-04
 

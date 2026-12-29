@@ -27,13 +27,6 @@ class Recorder(
     private var worker: Thread? = null
     @Volatile private var running = false
 
-    /**
-     * Pauza (1.104): mikrofon se zaista zaustavlja (`AudioRecord.stop`), pa
-     * se taj deo ne snima i nista ne ide na mrezu. Nastavak ga ponovo pokrece.
-     */
-    @Volatile
-    var pauza = false
-
     @Volatile
     var captured = 0L
         private set
@@ -48,12 +41,6 @@ class Recorder(
         worker = thread(name = "diktat-rec") {
             val size = rec.komad
             while (running) {
-                if (pauza) {
-                    if (rec.snima) runCatching { rec.zaustavi() }
-                    Thread.sleep(40)
-                    continue
-                }
-                if (!rec.snima) runCatching { rec.pokreni() }
                 val chunk = ByteArray(size)
                 val read = rec.citaj(chunk)
                 if (read > 0) {
@@ -126,7 +113,6 @@ class Recorder(
 interface Mikrofon {
     /** Koliko bajtova cita odjednom. */
     val komad: Int
-    val snima: Boolean
     fun pokreni()
     fun zaustavi()
     fun citaj(bafer: ByteArray): Int
@@ -150,7 +136,6 @@ private fun sistemskiMikrofon(sampleRate: Int): Mikrofon {
     check(rec.state == AudioRecord.STATE_INITIALIZED) { "Mikrofon nije dostupan" }
     return object : Mikrofon {
         override val komad = minOf(4096, maxOf(minBuf, 2048))
-        override val snima get() = rec.recordingState == AudioRecord.RECORDSTATE_RECORDING
         override fun pokreni() = rec.startRecording()
         override fun zaustavi() = rec.stop()
         override fun citaj(bafer: ByteArray) = rec.read(bafer, 0, bafer.size)

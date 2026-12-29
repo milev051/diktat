@@ -51,18 +51,6 @@ class DictationService : Service() {
         @Volatile
         var isRecording = false
             private set
-
-        @Volatile
-        private var instance: DictationService? = null
-
-        /**
-         * Pauza ili nastavak (1.104): dodir na polje za unos ili na traku dok
-         * se snima. Bez snimanja ne radi nista.
-         */
-        fun prebaciPauzu() {
-            val s = instance ?: return
-            s.handler.post { s.prebaciPauzuSada() }
-        }
     }
 
     private lateinit var cfg: Config
@@ -118,10 +106,8 @@ class DictationService : Service() {
     override fun onCreate() {
         super.onCreate()
         isActive = true
-        instance = this
         cfg = Config(this)
         pilula = Pilula(this, cfg, ::limitSeconds) { zaustaviIliPrekini() }
-        pilula.onPauza = { prebaciPauzuSada() }
         // Isto pravilo kao na Macu (Kasnjenje.kt): zuto samo kad izgovoren
         // zvuk ceka prepis, ne kad korisnik cuti. Google salje tek posle
         // pauze i ne puni Kasnjenje, pa okvir ne pozuti.
@@ -196,8 +182,6 @@ class DictationService : Service() {
         isRecording = true
         session = ++sessionSeq
         startedAt = System.currentTimeMillis()
-        pauzaOd = 0L
-        pauzaUkupno = 0L
         kasnjenje.reset()
         pilula.prikazi()
         zakljucavanje.prati { zaustaviZbogZakljucavanja() }
@@ -216,7 +200,7 @@ class DictationService : Service() {
     }
 
     /**
-     * Zakljucavanje ili ugasen ekran = Stop, i tokom pauze i obnove veze
+     * Zakljucavanje ili ugasen ekran = Stop, i tokom obnove veze
      * (1.111). Nista se samo ne nastavlja posle otkljucavanja.
      */
     private fun zaustaviZbogZakljucavanja() {
@@ -235,7 +219,6 @@ class DictationService : Service() {
         prijemZaustavljen = true
         isRecording = false
         zakljucavanje.pusti()
-        pilula.pauza(false)
         // Skida se SAMO tajmer. Ranije je ovde stajalo removeCallbacksAndMessages(null),
         // sto je brisalo i `deliver` poruke koje su radne niti vec postavile u red:
         // prepoznat segment bi nestao, `expected` bi zauvek stao, `pending` nikad
@@ -392,9 +375,8 @@ class DictationService : Service() {
             }
             izvorZaRezervu = izvor
             val sirov = if (SonioxStt.enabled(cfg)) {
-                // Pauza zatvara Soniox vezu: otvorena sesija se naplacuje i bez zvuka.
                 SonioxStt.recognizeStream(cfg, onUpdate = onUpdate,
-                    veza = liveVeza, pauzirano = { rec.pauza }, komadi = izvor)
+                    veza = liveVeza, komadi = izvor)
             } else GeminiStt.recognizeStream(
                 cfg, onUpdate = onUpdate,
                 veza = liveVeza, komadi = izvor,
@@ -894,33 +876,7 @@ class DictationService : Service() {
 
     // ------------------------------------------------------- tajmer
 
-    // Vreme pauze se ne racuna u granicu snimanja (1.104).
-    private var pauzaOd = 0L
-    private var pauzaUkupno = 0L
-
-    private fun elapsed(): Int {
-        val sada = System.currentTimeMillis()
-        val pauzirano = pauzaUkupno + if (pauzaOd > 0L) sada - pauzaOd else 0L
-        return ((sada - startedAt - pauzirano) / 1000).toInt()
-    }
-
-    private var poslednjaPauza = 0L
-
-    private fun prebaciPauzuSada() {
-        val rec = recorder ?: return
-        if (!isRecording || prijemZaustavljen) return
-        // Jedan dodir ponekad stigne i kao klik na polje i kao klik na traku.
-        val sad = android.os.SystemClock.elapsedRealtime()
-        if (sad - poslednjaPauza < 350L) return
-        poslednjaPauza = sad
-        val nova = !rec.pauza
-        rec.pauza = nova
-        val sada = System.currentTimeMillis()
-        if (nova) pauzaOd = sada
-        else if (pauzaOd > 0L) { pauzaUkupno += sada - pauzaOd; pauzaOd = 0L }
-        kasnjenje.reset()
-        pilula.pauza(nova)
-    }
+    private fun elapsed() = ((System.currentTimeMillis() - startedAt) / 1000).toInt()
 
     /**
      * Koliko sme da traje JEDAN pritisak.
@@ -958,7 +914,6 @@ class DictationService : Service() {
         pilula.sakrij()
         isRecording = false
         isActive = false
-        if (instance === this) instance = null
         super.onDestroy()
     }
 

@@ -1,6 +1,7 @@
 """Prekidač za diktat: izabrani modifikator i taster `§`."""
 
 import unittest
+from unittest import mock
 
 from pynput import keyboard
 
@@ -378,90 +379,111 @@ class DugiPritisak(unittest.TestCase):
         self.assertNotIn("meni", self.dogadjaji)
 
 
-class PauzaTasterom(unittest.TestCase):
-    """1.104: dok snima, drzanje >0,2 s pauzira/nastavlja, kratak pritisak je Stop."""
+class StopTasterom(unittest.TestCase):
+    """1.114: dok snima, svaki pritisak je Stop, ma koliko trajao."""
 
-    def _listener(self):
-        cfg = {"hotkey": "alt_r", "mode": "toggle", "min_seconds": 0.35}
+    def _listener(self, **cfg):
+        cfg = {"hotkey": "alt_r", "mode": "toggle", "min_seconds": 0.35, **cfg}
         self.dogadjaji = []
         s = hotkey.HotkeyListener(
             cfg, on_start=lambda: True, on_stop=lambda: self.dogadjaji.append("stop"),
             on_cancel=lambda *a: self.dogadjaji.append(("cancel",) + a),
             on_menu=lambda: self.dogadjaji.append("meni"),
-            on_pause=lambda: self.dogadjaji.append("pauza"),
         )
         s._fire = lambda fn, *a: fn(*a)
-        s._start = lambda: None
-        hotkey.threading.Timer = _LazniTajmer
+        s._start = lambda: self.dogadjaji.append("start")
+        # Tajmeri se pamte, a test ih okida sam: bez cekanja i zavisnosti od
+        # opterecenja racunara. Okidaju se i zastareli, kao da su svi istekli.
+        self.tajmeri = []
+
+        def tajmer(_rok, posao, args=()):
+            self.tajmeri.append(lambda: posao(*args))
+            return _LazniTajmer()
+
+        zamena = mock.patch.object(hotkey.threading, "Timer", tajmer)
+        zamena.start()
+        self.addCleanup(zamena.stop)
         return s
 
-    def tearDown(self):
-        hotkey.threading.Timer = _PRAVI_TAJMER
+    def _istekni(self):
+        for okini in list(self.tajmeri):
+            okini()
 
-    def _pokreni(self, s):
-        s._on_press(keyboard.Key.alt_r)
-        s._on_release(keyboard.Key.alt_r)
-        s._dugi_pritisak(s._dugi_br)
-        self.assertTrue(s._active)
+    def _proveri(self, s, dole, gore, drzi):
+        dole(); gore()
+        self._istekni()
+        self.assertEqual(self.dogadjaji, ["start"])
+        dole()
+        self.assertEqual(self.dogadjaji, ["start", "stop"])   # vec na pritisak
+        if drzi:
+            self._istekni()
+        gore()
+        self._istekni()
+        self.assertEqual(self.dogadjaji, ["start", "stop"])
+        self.assertFalse(s._active)
+        # Sledeci pritisak je obican start.
+        dole(); gore()
+        self.assertEqual(self.dogadjaji, ["start", "stop", "start"])
 
-    def test_prag_je_0_2_s(self):
+    def test_prag_za_meni_je_0_2_s(self):
         self.assertEqual(hotkey.DUGI_PRITISAK, 0.2)
 
-    def test_drzanje_dok_snima_pauzira_i_ne_zaustavlja(self):
-        s = self._listener()
-        self._pokreni(s)
-        s._on_press(keyboard.Key.alt_r)
-        self.assertEqual(self.dogadjaji, [])      # Stop ne ide na pritisak
-        s._dugi_pritisak(s._dugi_br)
-        s._on_release(keyboard.Key.alt_r)
-        self.assertTrue(s._active)
-        self.assertEqual(self.dogadjaji, ["pauza"])
-        # Ponovno drzanje nastavlja (isti signal, aplikacija prebacuje stanje).
-        s._on_press(keyboard.Key.alt_r)
-        s._dugi_pritisak(s._dugi_br)
-        s._on_release(keyboard.Key.alt_r)
-        self.assertEqual(self.dogadjaji, ["pauza", "pauza"])
-        self.assertTrue(s._active)
+    def test_kratak_i_dug_pritisak_modifikatora(self):
+        k = keyboard.Key.alt_r
+        for drzi in (False, True):
+            with self.subTest(drzi=drzi):
+                s = self._listener()
+                self._proveri(s, lambda: s._on_press(k), lambda: s._on_release(k), drzi)
 
-    def test_kratak_pritisak_dok_snima_je_stop_na_pustanju(self):
-        s = self._listener()
-        self._pokreni(s)
-        s._on_press(keyboard.Key.alt_r)
-        s._on_release(keyboard.Key.alt_r)
-        s._dugi_pritisak(s._dugi_br)              # tajmer istekne posle pustanja
-        self.assertFalse(s._active)
-        self.assertEqual(self.dogadjaji, ["stop"])
+    def test_kratak_i_dug_pritisak_dugmeta_misa(self):
+        for drzi in (False, True):
+            with self.subTest(drzi=drzi):
+                s = self._listener()
 
-    def test_kratak_pritisak_za_vreme_pauze_zaustavlja(self):
+                def dole():
+                    with s._lock:
+                        s._pritisak()
+
+                def gore():
+                    with s._lock:
+                        s._pustanje()
+                self._proveri(s, dole, gore, drzi)
+
+    def _drzi_sa_ponavljanjem(self, s, taster, sekundi):
+        """Auto-repeat na 0,1 s, uz lazni sat."""
+        sat = [1000.0]
+        with mock.patch.object(hotkey.time, "monotonic", lambda: sat[0]):
+            s._on_press(taster); s._on_release(taster)
+            sat[0] += 2
+            for _ in range(int(sekundi * 10)):
+                s._on_press(taster)
+                sat[0] += 0.1
+                self._istekni()
+            s._on_release(taster)
+
+    def test_dugo_drzanje_sa_auto_repeatom_ne_pokrece_novo(self):
+        for ime, cfg, vk in (("paragraf", {"hotkey_section": True}, hotkey.SECTION_VK),
+                             ("taster misa", {"mouse_key_vk": 79}, 79)):
+            with self.subTest(ime):
+                s = self._listener(**cfg)
+                self._drzi_sa_ponavljanjem(s, keyboard.KeyCode.from_vk(vk), 12)
+                self.assertEqual(self.dogadjaji, ["start", "stop"])
+
+    def test_stop_odmah_posle_starta_ponistava_meni(self):
         s = self._listener()
-        self._pokreni(s)
-        s._on_press(keyboard.Key.alt_r)
-        s._dugi_pritisak(s._dugi_br)
-        s._on_release(keyboard.Key.alt_r)
-        s._on_press(keyboard.Key.alt_r)
-        s._on_release(keyboard.Key.alt_r)
-        self.assertEqual(self.dogadjaji, ["pauza", "stop"])
-        self.assertFalse(s._active)
+        with s._lock:
+            s._pritisak()              # pokrece i zakazuje dugi pritisak
+            s._prekidac()              # Stop drugim prekidacem pre isteka
+        self._istekni()
+        self.assertEqual(self.dogadjaji, ["start", "stop"])
 
     def test_drzanje_dok_ne_snima_otvara_meni(self):
         s = self._listener()
         s._on_press(keyboard.Key.alt_r)
-        s._dugi_pritisak(s._dugi_br)
+        self._istekni()
         s._on_release(keyboard.Key.alt_r)
-        self.assertEqual(self.dogadjaji, [("cancel", "meni"), "meni"])
+        self.assertEqual(self.dogadjaji, ["start", ("cancel", "meni"), "meni"])
         self.assertFalse(s._active)
-
-    def test_dugme_misa_isto_pauzira(self):
-        s = self._listener()
-        s.mouse_button = 4
-        with s._lock:
-            s._pritisak(); s._pustanje()
-        with s._lock:
-            s._pritisak()
-        s._dugi_pritisak(s._dugi_br)
-        with s._lock:
-            s._pustanje()
-        self.assertEqual(self.dogadjaji, ["pauza"])
 
 
 class _LazniTajmer:

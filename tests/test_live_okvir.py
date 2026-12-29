@@ -59,17 +59,6 @@ class LiveOkvirRast(unittest.TestCase):
         self.assertGreater(panel._view.pomak, 0)             # visak ide nagore
         panel.hide()
 
-    def test_pauza_oznaka(self):
-        AppKit.NSApplication.sharedApplication()
-        panel = overlay.LivePanel()
-        panel._build()
-        panel.set_paused(True)
-        panel.show("nesto")
-        self.assertTrue(str(panel._view.storage.string()).startswith(overlay.PAUZA_OZNAKA))
-        panel.set_paused(False)
-        self.assertEqual(str(panel._view.storage.string()), "nesto")
-        panel.hide()
-
 
 class LiveOkvirPlaceholder(unittest.TestCase):
     """1.105: „Listening…” i jedan red teksta imaju istu visinu, „g” se ne sece."""

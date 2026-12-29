@@ -184,14 +184,14 @@ KEY_MAP = {
 }
 
 
-# s drzanja prekidaca: dok ne snima otvara meni, dok snima pauzira/nastavlja
-# (1.104, korisnik: „duze od 0,2 sekunde“; ranije 0.5 s samo za meni).
+# s drzanja prekidaca dok ne snima: otvara meni (0,2 s od 1.104, ranije 0,5 s).
+# Dok snima, i kratak i dug pritisak je Stop (1.114).
 DUGI_PRITISAK = 0.2
 
 
 class HotkeyListener:
     def __init__(self, cfg, on_start, on_stop, on_cancel, is_synthetic=None,
-                 on_menu=None, on_pause=None):
+                 on_menu=None):
         key_name = cfg.get("hotkey", "cmd_r")
         if key_name not in KEY_MAP:
             raise RuntimeError(
@@ -208,11 +208,6 @@ class HotkeyListener:
         # Dugi pritisak (od 1.92): drzanje prekidaca DUGI_PRITISAK s u rezimu
         # prekidaca otkazuje upravo pokrenut diktat i otvara meni.
         self.on_menu = on_menu
-        # Pauza (1.104): pritisak dok snima ne zaustavlja odmah. Kratak
-        # pritisak (pusten pre DUGI_PRITISAK) je Stop na pustanju, a drzanje
-        # je pauza ili nastavak. Bez on_pause Stop ide na pritisak, kao ranije.
-        self.on_pause = on_pause
-        self._stop_ceka = False
         self._dugi_br = 0           # broj pritiska; tajmer vazi samo za svoj
         self._dugi_dole = False     # prekidac je dole posle pritiska koji je pokrenuo
         self._glavni_dole = False   # auto-repeat glavnog tastera se ignorise
@@ -453,8 +448,7 @@ class HotkeyListener:
     def _prekidac(self):
         """Pritisak bez pustanja (swipe): pali, pa sledeci gasi, u oba rezima."""
         if self._active:
-            self._active = False
-            self._fire(self.on_stop)
+            self._zaustavi()
         else:
             self._active = True
             self._contaminated = False
@@ -494,14 +488,15 @@ class HotkeyListener:
                     self._pritisak()
                 return
             if self._matches(key):
-                # Auto-repeat drzanog tastera nije nov pritisak. Posle 5 s se
-                # ipak prima, da izgubljeno pustanje ne ukoci prekidac.
+                # Auto-repeat drzanog tastera nije nov pritisak, ma koliko se
+                # drzao: rok se racuna od poslednjeg ponavljanja. Posle 5 s bez
+                # ijednog se prima, da izgubljeno pustanje ne ukoci prekidac.
                 sada = time.monotonic()
+                nov = sada - self._glavni_dole_at > 5
+                self._glavni_dole_at = sada
                 # Modifikatori nemaju auto-repeat, pa za njih ovo ne vazi.
-                if (key in MODIFIER_KEYS or not self._glavni_dole
-                        or sada - self._glavni_dole_at > 5):
+                if key in MODIFIER_KEYS or not self._glavni_dole or nov:
                     self._glavni_dole = True
-                    self._glavni_dole_at = sada
                     self._pritisak()
                 return
 
@@ -534,12 +529,8 @@ class HotkeyListener:
     def _pritisak(self):
         """Prekidac pritisnut (taster ili dugme misa); zove se pod `_lock`."""
         if self.mode == "toggle":
-            if self._active and self.on_pause is not None:
-                self._stop_ceka = True
-                self._zakazi_dugi()
-            elif self._active:
-                self._active = False
-                self._fire(self.on_stop)
+            if self._active:
+                self._zaustavi()
             else:
                 self._active = True
                 self._contaminated = False
@@ -554,16 +545,20 @@ class HotkeyListener:
             self._pressed_at = time.monotonic()
             self._start()
 
+    def _zaustavi(self):
+        """Stop na sam pritisak; zove se pod `_lock`.
+
+        Koliko se prekidac posle toga drzi nije vazno: tajmer dugog pritiska
+        se ponistava, pa drzanje ne otvara meni.
+        """
+        self._active = False
+        self._dugi_br += 1
+        self._dugi_dole = False
+        self._fire(self.on_stop)
+
     def _pustanje(self):
         """Prekidac pusten; znacajno samo u rezimu „drzi taster"."""
         self._dugi_dole = False
-        if self._stop_ceka:
-            # Kratak pritisak dok snima: Stop tek sada, da drzanje ne zaustavi.
-            self._stop_ceka = False
-            if self._active:
-                self._active = False
-                self._fire(self.on_stop)
-            return
         if self.mode == "toggle" or not self._active:
             return
         self._active = False
@@ -577,7 +572,7 @@ class HotkeyListener:
 
     def _zakazi_dugi(self):
         """Pod `_lock`: posle DUGI_PRITISAK s proveri da li je prekidac jos dole."""
-        if self.on_menu is None and not self._stop_ceka:
+        if self.on_menu is None:
             return
         self._dugi_br += 1
         self._dugi_dole = True
@@ -588,22 +583,13 @@ class HotkeyListener:
     def _dugi_pritisak(self, broj):
         """Prekidac je drzan DUGI_PRITISAK s.
 
-        Dok snima: pauza ili nastavak. Pritisak koji je upravo pokrenuo
-        snimanje: otkazi diktat, otvori meni.
+        Pritisak koji je upravo pokrenuo snimanje: otkazi diktat, otvori meni.
         """
         with self._lock:
             if broj != self._dugi_br or not self._dugi_dole or not self._active:
                 return
             self._dugi_dole = False
-            if self._stop_ceka:
-                self._stop_ceka = False
-                pauza = True
-            else:
-                pauza = False
-                self._active = False
-        if pauza:
-            self._fire(self.on_pause)
-            return
+            self._active = False
         self._fire(self.on_cancel, "meni")
         self._fire(self.on_menu)
 
@@ -625,7 +611,6 @@ class HotkeyListener:
                 return
             self._active = False
             self._contaminated = False
-            self._stop_ceka = False
             self._mods.clear()
 
     def _start(self):

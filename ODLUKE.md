@@ -200,6 +200,7 @@
 
 
 ## 2026-11-30, pauza diktata i okvir red po red (1.104)
+- **Deo o pauzi ne važi od 1.114 (2026-12-29); okvir red po red i dalje važi.**
 - Mac: prekidač dok snima: kratak pritisak = Stop (na puštanju), držanje duže od 0,2 s = pauza ili nastavak. Dok ne snima, držanje 0,2 s otvara meni (zamenjuje 0,5 s iz 1.92). Telefon: dodir na polje za unos ili na traku uživo = pauza ili nastavak.
 - Pauza ne snima zvuk i zatvara Soniox vezu (Soniox naplaćuje otvorenu sesiju i bez zvuka); nastavak otvara novu vezu i nastavlja tekst. Oznaka: plavo „⏸ Pauza“ ispred teksta, tekst siv.
 - Okvir uživo na Macu i telefonu raste red po red od 1 do 5 redova, posle toga stari redovi izlaze gore. Zamenjuje fiksnih 5 redova iz 1.99.
@@ -249,3 +250,11 @@
 - (agent) Isto važi za pločicu, Record, glasovnu tastaturu i sistemsko prepoznavanje; zato ni odgovor iz obaveštenja na zaključanom ekranu ne može da se diktira. Stop i otkaz se nikad ne odbijaju.
 - (agent) Bočni taster ne važi 1,5 s posle paljenja ekrana i 0,7 s posle otključavanja: držanje samo pali ekran, pa bi telefon bez zaključavanja ili sa brzim otključavanjem ipak počeo da snima. Cena: ko upali ekran i odmah drži taster, mora da ponovi. Paljenje prati servis Pristupačnosti; bez njega važi samo osnovna provera.
 - Poništavanje: vratiti commit 1.113; rokovi su u `Pokretanje.kt`.
+
+## 2026-12-29, ručna pauza diktata uklonjena (1.114, Mac i Android)
+- Odluka (korisnik, 2026-12-29T19:12Z): „sto se tice diktat aplikacije da li mozes iskljuciti iz aplikacije to jest ukloniti totalno da ne postoji deo koji se tice pauziranja i na kompjuteru i na telefonu“. Razlog nije naveden. Zamenjuje deo odluke 1.104 o pauzi.
+- Mac: pritisak prekidača dok snima je Stop već na pritisak, ne na puštanje. Držanje posle toga ne otvara meni i ne pokreće novo snimanje. Držanje 0,2 s dok ne snima i dalje otvara meni.
+- Telefon: uklonjen je providan prozor koji je hvatao dodir, pa dodir na traku ide aplikaciji ispod; servis Pristupačnosti više ne čita klikove.
+- (agent) Rok od 5 s za izgubljeno puštanje tastera računa se od poslednjeg ponavljanja, ne od pritiska. Bez toga bi `§` držan duže od 5 s posle Stop-a pokrenuo novo snimanje, jer je Stop sada na pritisak.
+- Ostaje: prepoznavanje pauze u govoru, pauziranje plejera, obnova veze posle prekida i pravila 1.111 do 1.113.
+- Poništavanje: vratiti commit 1.114.
