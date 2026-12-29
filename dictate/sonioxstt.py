@@ -19,7 +19,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import audio, opus
+from . import audio, opus, potrosnja
 from .wsock import WebSocket, WebSocketError, WebSocketTimeout
 
 WS_ENDPOINT = "wss://stt-rt.soniox.com/transcribe-websocket"
@@ -155,6 +155,7 @@ def _jedna_veza(komadi, cfg, api_key, timeout, on_update, _ws_factory,
     stanje = {"privremeni": [], "error": None, "kraj": False}
 
     poslato = threading.Event()
+    oblik = "pcm" if tok is None else "ogg-opus"
 
     def prikazi():
         if on_update is None:
@@ -219,9 +220,12 @@ def _jedna_veza(komadi, cfg, api_key, timeout, on_update, _ws_factory,
                         komad = tok.dodaj(komad)
                     if komad:
                         ws.send_bytes(komad)
+                        potrosnja.zvuk(oblik, len(komad))
                 if stanje["error"] is None:
                     if tok is not None:
-                        ws.send_bytes(tok.kraj())
+                        rep = tok.kraj()
+                        ws.send_bytes(rep)
+                        potrosnja.zvuk(oblik, len(rep))
                     ws.send_text("")
             except (WebSocketError, opus.OpusGreska):
                 # Razlog zatvaranja je možda već stigao; daj čitaču da ga vidi.
@@ -255,6 +259,7 @@ def _otvori_koder(cfg):
     try:
         return opus.Tok(int(cfg.get("sample_rate", 16000)))
     except Exception as exc:  # noqa: BLE001 - bez kodera ide PCM
+        potrosnja.pad()
         print(f"[diktat] Soniox bez kompresije: {exc}", flush=True)
         return None
 
@@ -283,6 +288,7 @@ def recognize_live_stream(komadi, cfg, timeout=20, on_update=None,
     finally:
         tok.zatvori()
 
+    potrosnja.pad()
     print(f"[diktat] Soniox: kompresija nije uspela ({razlog}), nastavljam sa PCM", flush=True)
     ostaje, od = _granica(konacni)
     izvor.potvrdjeno(od)

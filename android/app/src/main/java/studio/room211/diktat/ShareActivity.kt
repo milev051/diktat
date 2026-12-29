@@ -97,7 +97,11 @@ class ShareActivity : AppCompatActivity() {
                 ?: throw IllegalArgumentException("Ne mogu da pročitam audio fajl.")
             val seconds = durationSeconds(uri)
             if (seconds > 0) cfg.addRecordedSeconds(seconds)
-            val raw = OpenAiTranscription.recognizeFile(bytes, name, mime, seconds, cfg)
+            // Fajl ide u svom formatu; `pcm` je ovde racunat iz trajanja.
+            val pcm = (seconds * cfg.sampleRate).toInt() * 2
+            val raw = Potrosnja.izmeri(null, "openai", "fajl", pcm, cfg.sampleRate) {
+                OpenAiTranscription.recognizeFile(bytes, name, mime, seconds, cfg)
+            }
             finishText(OpenAiTranscription.postProcess(raw, cfg))
         } else {
             statusOnWorker("Pretvaram audio u format za Google…")
@@ -112,7 +116,9 @@ class ShareActivity : AppCompatActivity() {
                 val end = minOf(pcm.size, start + partBytes)
                 val part = pcm.copyOfRange(start, end)
                 statusOnWorker("Transkribujem audio… ${pieces.size + 1}. deo")
-                val raw = WebStt.recognize(part, cfg).trim()
+                val raw = Potrosnja.izmeri(null, "google", "fajl", part.size, cfg.sampleRate) {
+                    WebStt.recognize(part, cfg)
+                }.trim()
                 if (raw.isNotBlank()) pieces += raw
                 start = end
             }

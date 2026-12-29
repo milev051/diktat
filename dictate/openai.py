@@ -13,7 +13,7 @@ import urllib.request
 import uuid
 import wave
 
-from . import abbrev, flac, webstt
+from . import abbrev, flac, potrosnja, webstt
 
 
 ENDPOINT = "https://api.openai.com/v1/audio/transcriptions"
@@ -141,6 +141,7 @@ def recognize(pcm: bytes, cfg, timeout=180) -> str:
         data, filename, content_type = audio, "diktat.flac", "audio/flac"
     else:
         data, filename, content_type = wav_bytes(pcm, rate), "diktat.wav", "audio/wav"
+    oblik = "flac" if audio else "wav"
     if len(data) > MAX_FILE_BYTES:
         raise OpenAIError("Audio fajl je prevelik za OpenAI (najviše 25 MB).")
 
@@ -164,7 +165,14 @@ def recognize(pcm: bytes, cfg, timeout=180) -> str:
     print(f"[diktat] OpenAI transkripcija: {MODEL}, {len(data) / 1024:.0f} KB")
     for attempt in range(MAX_RETRIES + 1):
         try:
-            payload = _request_json(request, timeout)
+            try:
+                payload = _request_json(request, timeout)
+            except OpenAIError as exc:
+                # Zahtev koji je stigao do servera je potrošen i kad je odbijen.
+                if isinstance(exc.__cause__, (urllib.error.HTTPError, TimeoutError)):
+                    potrosnja.http(oblik, len(data), len(body))
+                raise
+            potrosnja.http(oblik, len(data), len(body))
             text = str(payload.get("text") or "").strip()
             if not text:
                 raise OpenAIError("OpenAI nije vratio tekst.", retryable=True)

@@ -10,6 +10,7 @@ class Config(context: Context) {
     private val prefs = context.getSharedPreferences("diktat", Context.MODE_PRIVATE)
 
     init {
+        Potrosnja.pripremi(context)
         val edit = prefs.edit()
             .putBoolean("continuous", true)
             .putInt("continuous_max_seconds", MobilePolicy.MAX_SECONDS)

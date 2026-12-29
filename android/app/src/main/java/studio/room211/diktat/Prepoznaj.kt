@@ -8,7 +8,12 @@ package studio.room211.diktat
  * Typing). Jedno mesto, da se dva puta ne raziđu.
  */
 object Prepoznaj {
-    fun tekst(pcm: ByteArray, cfg: Config): String = when {
+    fun tekst(pcm: ByteArray, cfg: Config): String =
+        Potrosnja.izmeri(null, Potrosnja.servis(cfg), "tastatura", pcm.size, cfg.sampleRate) {
+            prepisi(pcm, cfg)
+        }
+
+    private fun prepisi(pcm: ByteArray, cfg: Config): String = when {
         GeminiStt.enabled(cfg) -> GeminiStt.postProcess(GeminiStt.recognize(pcm, cfg), cfg)
         SonioxStt.enabled(cfg) -> GeminiStt.postProcess(SonioxStt.recognize(pcm, cfg), cfg)
         cfg.transcriptionProvider == "openai" ->

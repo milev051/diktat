@@ -121,6 +121,9 @@ object GeminiStt {
         "wss://generativelanguage.googleapis.com/ws/" +
             "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 
+    /** U testu se menja server. */
+    internal var endpoint = WS_ENDPOINT
+
     /** Live API trazi komade od ~100ms; veci kasni, manji trosi okvire uzalud. */
     const val LIVE_CHUNK_MS = 100
 
@@ -304,7 +307,7 @@ object GeminiStt {
         val delovi = mutableListOf<String>()
         val enc = Base64.getEncoder()
 
-        WSock("$WS_ENDPOINT?key=${key(cfg)}", CONNECT_TIMEOUT_MS).use { ws ->
+        WSock("$endpoint?key=${key(cfg)}", CONNECT_TIMEOUT_MS).use { ws ->
             veza?.set(ws)
             try {
                 ws.connect()
@@ -331,6 +334,7 @@ object GeminiStt {
                                 "realtimeInput", JSONObject().put("audio", audio)
                             ).toString()
                         )
+                        Potrosnja.zvuk("pcm", kraj - i)
                         i = kraj
                     }
                 }

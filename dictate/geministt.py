@@ -27,7 +27,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import abbrev, nastavak, webstt
+from . import abbrev, nastavak, potrosnja, webstt
 from . import openai as openai_mod
 from .wsock import WebSocket, WebSocketError, WebSocketTimeout
 
@@ -350,6 +350,7 @@ def recognize_stream(komadi, cfg, timeout=180, on_update=None,
                         "data": base64.b64encode(piece).decode("ascii"),
                         "mimeType": f"audio/pcm;rate={rate}",
                     }}})
+                    potrosnja.zvuk("pcm", len(piece))
                     diagnose("send_done", len(piece))
 
             if any(callback is not None for callback in

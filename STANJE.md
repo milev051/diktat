@@ -1,5 +1,7 @@
 # Stanje
 _2026-12-29_
+- 1.118 (Mac i telefon): red `zvuk …` u dnevniku na kraju svakog diktata: servis, format, sirov i kodiran zvuk, ukupno poslato (`docs/potrosnja-zvuka.md`). Python 491/491, Android 176/176. Na telefonu nije provereno.
+- Otvoreno (telefon): u simulaciji se posle Stop-a zvuk šalje još jednom (Gemini nova veza, Soniox rezervni prepis). Potvrditi u dnevniku telefona, pa popraviti.
 - 1.117 (Mac): lažna prijava „Polje nije primilo tekst“ uklonjena: polje se prati od početka lepljenja, pa brz Enter više ne izgleda kao neuspeh. Python 477/477, Android 168/168.
 - Sledeći korak: u `dnevnik.log` pratiti `upis ishod=neuspeo` (uz njega piše aplikacija, uloga i stanje polja).
 - 1.116 (Mac i telefon): prekidač „Compress audio“, podrazumevano uključen: Soniox prima Opus, Google i OpenAI FLAC, a Gemini Live samo PCM (piše uz prekidač). Brže samo na vrlo sporoj vezi; merenje u `docs/kompresija-zvuka.md`. Python 471/471, Android 168/168. Opus koder na telefonu nije proveren.
@@ -9,10 +11,8 @@ _2026-12-29_
 - 1.113 (Android): na zaključanom telefonu ili uz ugašen ekran snimanje ne kreće ni sa jednog ulaza; Stop i otkaz rade uvek. Android 150/150, Python 458/458. Na telefonu nije provereno.
 - Sledeći korak (telefon): držati bočni taster uz ugašen ekran, na zaključanom ekranu i odmah po otključavanju; ako običan pritisak ponekad ne krene, smanjiti `POSLE_PALJENJA_MS`.
 - 1.112 (Mac): mikrofon je u zasebnom procesu koji se gasi silom ako zapne. Potvrđeno uživo: 29.12. u 20:44 `dnevnik.log` beleži `mikrofon_silom … ugasen`, a sledeća sesija je normalno krenula i završila se.
-- Sledeći korak: u `dnevnik.log` pratiti koliko često se javlja `mikrofon_silom`; `osigurac` ne bi smeo više da se javi.
 - 1.109 (Mac i telefon): tekst se nikad ne gubi: obnova čuva sav prikazan tekst (i međurezultat), zastoj pokreće obnovu, posle pada mikrofon snima do Stop-a i ceo zvuk se prepisuje drugim putem (dopuna u clipboard i istoriju), neuspelo lepljenje ide u clipboard. Python 446/446, Android 139/139. Odluka u ODLUKE.md.
 - Sledeći korak: provera uživo na Macu i telefonu (Gemini Transcribe Live 1, dug diktat; u `Diktat.log` tražiti „obnova“, u `dnevnik.log` „rezervni_prepis“).
-- Sesije koje se same otkažu 0,1 s posle starta (33, 34, 21–24) verovatno su zadržan prekidač od 0,2 s (otkaz i meni), ne kvar prepisa; otkaz se ne beleži u dnevnik, pa nije potvrđeno.
 _Ranije (sažetak)_
 - 1.104 (2026-11-30, Mac i telefon): okvir raste red po red do 5 (pauza iz iste verzije uklonjena u 1.114).
 - Folder projekta: `/Users/milev051/Desktop/Projects/Android apps/20260904 Diktat`.

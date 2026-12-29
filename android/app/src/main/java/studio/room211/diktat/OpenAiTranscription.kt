@@ -208,7 +208,7 @@ object OpenAiTranscription {
         )
         val (body, contentType) = multipart(fields, audio)
         return withRetry {
-            val reply = request(body, contentType, key, seconds, cfg)
+            val reply = request(body, contentType, key, seconds, cfg, audio)
             val text = runCatching { JSONObject(reply).optString("text").trim() }
                 .getOrElse { throw OpenAiException("OpenAI je vratio neispravan odgovor.", true) }
             text.ifBlank { throw OpenAiException("OpenAI nije vratio prepis.", true) }
@@ -272,6 +272,7 @@ object OpenAiTranscription {
         key: String,
         seconds: Double,
         cfg: Config,
+        audio: EncodedAudio,
     ): String {
         val conn = try {
             (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
@@ -291,6 +292,7 @@ object OpenAiTranscription {
         try {
             try {
                 conn.outputStream.use { it.write(body) }
+                Potrosnja.http(audio.fileName.substringAfterLast('.', "-"), audio.bytes.size, body.size)
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
                 val reply = stream?.bufferedReader()?.readText().orEmpty()

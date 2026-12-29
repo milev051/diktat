@@ -114,7 +114,8 @@ object SonioxStt {
 
     private fun otvoriTok(cfg: Config): OggOpus.Tok? {
         if (!kompresijaRadi || !cfg.compressAudio) return null
-        return runCatching { OggOpus.Tok(noviKoder(cfg.sampleRate), cfg.sampleRate) }.getOrNull()
+        return runCatching { OggOpus.Tok(noviKoder(cfg.sampleRate), cfg.sampleRate) }
+            .onFailure { Potrosnja.pad() }.getOrNull()
     }
 
     /** Soniox uzivo; `komadi` vraca prazan niz dok nema zvuka, null na kraju. */
@@ -142,6 +143,7 @@ object SonioxStt {
             tok.zatvori()
         }
 
+        Potrosnja.pad()
         val (ostaje, od) = granica(konacni)
         val pre = tekst(konacni.take(ostaje)).trim()
         fun spoji(novo: String) = "$pre ${novo.trim()}".trim()
@@ -163,6 +165,7 @@ object SonioxStt {
         onPotvrdjeno: ((Long) -> Unit)?,
         komadi: () -> ByteArray?,
     ): String {
+        val oblik = if (tok == null) "pcm" else "ogg-opus"
         var privremeni = listOf<JSONObject>()
         val poslato = AtomicBoolean(false)
         val kraj = AtomicBoolean(false)
@@ -218,10 +221,17 @@ object SonioxStt {
                     while (greska.get() == null) {
                         val komad = komadi() ?: break
                         val zvuk = if (tok != null && komad.isNotEmpty()) tok.dodaj(komad) else komad
-                        if (zvuk.isNotEmpty()) ws.sendBinary(zvuk)
+                        if (zvuk.isNotEmpty()) {
+                            ws.sendBinary(zvuk)
+                            Potrosnja.zvuk(oblik, zvuk.size)
+                        }
                     }
                     if (greska.get() == null) {
-                        if (tok != null) ws.sendBinary(tok.kraj())
+                        if (tok != null) {
+                            val rep = tok.kraj()
+                            ws.sendBinary(rep)
+                            Potrosnja.zvuk(oblik, rep.size)
+                        }
                         ws.sendText("")
                     }
                 } catch (e: WSock.WSException) {

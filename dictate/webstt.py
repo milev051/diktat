@@ -19,7 +19,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import flac
+from . import flac, potrosnja
 
 ENDPOINT = "https://www.google.com/speech-api/v2/recognize"
 # Javni Chromium kljuc, ne privatni nalog: isti je u svakoj Chromium instalaciji
@@ -100,12 +100,12 @@ def _request(pcm, language, sample_rate, key, timeout, profanity_filter,
              compress=True):
     # FLAC je 36-42% manji, a prepis isti. Ako ffmpeg ne postoji ili zakaze,
     # salje se sirov PCM — usteda ne sme da obori diktat.
-    telo, tip = pcm, f"audio/l16; rate={sample_rate}"
+    telo, tip, oblik = pcm, f"audio/l16; rate={sample_rate}", "pcm"
     if compress:
         sazeto = flac.encode(pcm, sample_rate)
         if sazeto:
             # Bez `rate=` i sa `audio/flac` endpoint vraca 400 — iskljucivo ovako.
-            telo, tip = sazeto, f"audio/x-flac; rate={sample_rate}"
+            telo, tip, oblik = sazeto, f"audio/x-flac; rate={sample_rate}", "flac"
     url = (
         f"{ENDPOINT}?client=chromium"
         f"&lang={urllib.parse.quote(language)}"
@@ -116,7 +116,9 @@ def _request(pcm, language, sample_rate, key, timeout, profanity_filter,
 
     try:
         raw = urllib.request.urlopen(request, timeout=timeout).read()
+        potrosnja.http(oblik, len(telo), len(telo))
     except urllib.error.HTTPError as exc:
+        potrosnja.http(oblik, len(telo), len(telo))
         raise WebSttError(
             _explain_http(exc.code),
             retryable=exc.code == 429 or exc.code >= 500,
@@ -126,6 +128,7 @@ def _request(pcm, language, sample_rate, key, timeout, profanity_filter,
             f"Nema veze sa internetom ({exc.reason}).", retryable=True
         ) from exc
     except TimeoutError as exc:
+        potrosnja.http(oblik, len(telo), len(telo))
         raise WebSttError("Isteklo vreme cekanja.", retryable=True) from exc
 
     return _parse(raw.decode("utf-8", "replace"))

@@ -281,3 +281,10 @@
 - (agent) Ispražnjeno polje bez viđenog teksta ostaje neuspeh: bolje suvišna poruka nego prećutan gubitak. Ponovnog lepljenja nema, da se tekst ne udvoji.
 - (agent) Dnevnik beleži svaki upis (`upis ishod=…`), bez teksta i bez sadržaja polja.
 - Poništavanje: vratiti commit 1.117.
+
+## 2026-12-29 · Merenje poslatog zvuka (1.118)
+- Odluka (korisnik, 2026-12-29T22:07Z): „da li mi mozes reci koliko prostora je zauzeo audio sa sony a koliko gemini od ovih sto smo snimali da li imas i te podatke ako nemas stavi da se debaguje i to“.
+- (agent) Jedan red po sesiji; rezervni prepis ide u zaseban red po servisu, da se bajtovi dva servisa ne pomešaju.
+- (agent) Broje se bajtovi predati vezi, bez TLS-a; kod Google-a i OpenAI bez HTTP zaglavlja.
+- (agent) Telefon piše u svoj folder na deljenoj memoriji, bez nove dozvole i bez elementa u interfejsu; čita se preko kabla ili `adb`.
+- Poništavanje: vratiti commit 1.118.

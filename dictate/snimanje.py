@@ -10,7 +10,7 @@ import threading
 import time
 import traceback
 
-from . import audio, config, dijagnostika, dnevnik, geministt, insert, nastavak, rezerva, sonioxstt
+from . import audio, config, dijagnostika, dnevnik, geministt, insert, nastavak, potrosnja, rezerva, sonioxstt
 from .pomoc import _short_error
 
 # Koliko posle repa STOP sme da ceka pre nego sto osigurac oslobodi mikrofon.
@@ -394,8 +394,12 @@ class Snimanje:
     def _run_session(self, recorder):
         text = ""
         error = None
+        rate = int(self.cfg.get("sample_rate", 16000))
+        brojac = potrosnja.Brojac(getattr(recorder, "session", None),
+                                  potrosnja.servis(self.cfg), rate=rate)
         try:
-            text = self._transcribe(recorder)
+            with potrosnja.uz(brojac):
+                text = self._transcribe(recorder)
         except Exception as exc:  # noqa: BLE001
             error = _short_error(exc)
             dnevnik.zapisi("greska", sesija=getattr(recorder, "session", None),
@@ -411,6 +415,8 @@ class Snimanje:
                 recorder.captured / 2 / float(self.cfg.get("sample_rate", 16000))
             )
             self._release_recorder(recorder)
+            brojac.zavrsi("otkazano" if recorder.cancelled else
+                          "greska" if error else "ok", recorder.captured)
 
         # Tok je pukao pre Stop-a (12.12.2026: Gemini Live zatvorio vezu usred
         # diktata). Do sada je prikazan tekst odlazio samo u istoriju, jer je
@@ -540,7 +546,7 @@ class Snimanje:
         sesija = getattr(recorder, "session", None)
         try:
             pcm, _rate = rezerva.Sacuvan(snimak.putanja).procitaj()
-            ceo = self._prepisi_drugim_putem(pcm)
+            ceo = self._prepisi_drugim_putem(pcm, sesija)
         except Exception as exc:  # noqa: BLE001
             dnevnik.zapisi("rezervni_prepis_greska", sesija=sesija, tip=type(exc).__name__)
             traceback.print_exc()
@@ -585,15 +591,17 @@ class Snimanje:
                 return
             self.state.set(phase="error", message=poruka)
 
-    def _prepisi_drugim_putem(self, pcm: bytes) -> str:
+    def _prepisi_drugim_putem(self, pcm: bytes, sesija=None) -> str:
         if geministt.enabled(self.cfg):
-            putevi = (sonioxstt.recognize, geministt.recognize)
+            putevi = (("soniox", sonioxstt.recognize), ("gemini_live", geministt.recognize))
         else:
-            putevi = (geministt.recognize, sonioxstt.recognize)
+            putevi = (("gemini_live", geministt.recognize), ("soniox", sonioxstt.recognize))
         poslednja = None
-        for put in putevi:
+        for servis, put in putevi:
             try:
-                tekst = put(pcm, self.cfg)
+                tekst = potrosnja.izmeri(
+                    sesija, servis, "rezerva", pcm, int(self.cfg.get("sample_rate", 16000)),
+                    lambda put=put: put(pcm, self.cfg))
                 if (tekst or "").strip():
                     return tekst
             except Exception as exc:  # noqa: BLE001

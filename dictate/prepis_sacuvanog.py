@@ -4,7 +4,7 @@
 import threading
 import traceback
 
-from . import audio, geministt, insert, rezerva, sonioxstt
+from . import audio, geministt, insert, potrosnja, rezerva, sonioxstt
 from .pomoc import _short_error
 
 
@@ -33,7 +33,9 @@ class PrepisSacuvanog:
         def worker():
             try:
                 pcm, _rate = sacuvan.procitaj()
-                tekst = self._prepisi_pcm(pcm).strip()
+                tekst = potrosnja.izmeri(
+                    None, potrosnja.servis(self.cfg), "sacuvan", pcm, _rate,
+                    lambda: self._prepisi_pcm(pcm)).strip()
                 if not tekst:
                     self.prepis_status = "U snimku nije prepoznat govor."
                     self.state.set(phase="idle", message="")

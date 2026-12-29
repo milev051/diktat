@@ -96,6 +96,7 @@ object WebStt {
 
         try {
             conn.outputStream.use { it.write(body) }
+            Potrosnja.http(if ("flac" in contentType) "flac" else "pcm", body.size, body.size)
             val code = conn.responseCode
             if (code != 200) {
                 throw SttException(explain(code), retryable = code == 429 || code >= 500)

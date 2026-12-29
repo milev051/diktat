@@ -23,6 +23,8 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+from . import potrosnja
+
 # Fiksna konstanta iz RFC 6455; služi samo za proveru odgovora na rukovanje.
 # Prekucava se lako pogrešno (poslednje dve grupe), a greška se vidi tek kao
 # „Pogrešan Sec-WebSocket-Accept" nad ispravnim 101 odgovorom — zato test nad
@@ -60,6 +62,7 @@ class WebSocket:
         self._sock = None
         self._buf = b""
         self._closed = False
+        self._brojac = potrosnja.tekuci()
         self._send_lock = threading.Lock()
         # OpenSSL SSL objekat ne sme da se čita, piše ili zatvara istovremeno
         # iz dve niti. Kratak read poll pušta slanje između dva čitanja.
@@ -80,6 +83,8 @@ class WebSocket:
         if parts.scheme not in ("ws", "wss"):
             raise WebSocketError(f"Nepodržana šema: {parts.scheme}", retryable=False)
         secure = parts.scheme == "wss"
+        if self._brojac is not None:
+            self._brojac.nova_veza()
         host = parts.hostname
         port = parts.port or (443 if secure else 80)
         path = parts.path or "/"
@@ -175,6 +180,8 @@ class WebSocket:
                 if sock is None:
                     raise WebSocketError("Veza je zatvorena")
                 sock.sendall(data)
+            if self._brojac is not None:
+                self._brojac.poslato(len(data))
         except OSError as exc:
             raise WebSocketError(f"Slanje nije uspelo: {exc}") from exc
 

@@ -85,6 +85,8 @@ class DictationService : Service() {
     // jednom pozivu i upisala se spojena.
     private var sessionSeq = 0
     private var session = 0
+    /** Zvuk poslat u tekucoj sesiji; na kraju jedan red u dnevniku (1.118). */
+    private var brojac = Potrosnja.Brojac(null, "-")
     private val formalParts = sortedMapOf<Int, MutableList<String>>()
     private val pendingBy = HashMap<Int, Int>()
     // OpenAI se ne poziva dok snimanje traje. U neprekidnom rezimu gotovi
@@ -181,13 +183,22 @@ class DictationService : Service() {
         }
         isRecording = true
         session = ++sessionSeq
+        val b = Potrosnja.Brojac(session, Potrosnja.servis(cfg), rate = cfg.sampleRate)
+        brojac = b
         startedAt = System.currentTimeMillis()
         kasnjenje.reset()
         pilula.prikazi()
         zakljucavanje.prati { zaustaviZbogZakljucavanja() }
         tick()
         if (cfg.longRecording) {
-            if (uzivo()) thread { geminiLiveLoop() } else thread { segmentLoop() }
+            val petlja = if (uzivo()) ::geminiLiveLoop else ::segmentLoop
+            thread {
+                try {
+                    Potrosnja.uz(b) { petlja(b) }
+                } finally {
+                    b.zavrsi()
+                }
+            }
         }
     }
 
@@ -251,7 +262,9 @@ class DictationService : Service() {
         // Kroz `ship` zbog tiketa: raniji diktat u istom servisu je vec pomerio
         // `expected`, pa bi tvrdo zakucana nula zauvek cekala svoj red — pilula
         // bi ostala sa poslednjom cifrom dok se servis rucno ne prekine.
-        ship(pcm, last = true)
+        brojac.snimljeno(pcm.size)
+        ship(pcm, last = true, b = brojac)
+        brojac.zavrsi()
     }
 
     /**
@@ -259,7 +272,7 @@ class DictationService : Service() {
      * OpenAI ignoriše pauze i čuva veće komade koje šalje tek posle Stop-a.
      * Segment se pušta iz memorije čim ode na mrežu ili u privremeni fajl.
      */
-    private fun segmentLoop() {
+    private fun segmentLoop(b: Potrosnja.Brojac) {
         val rec = recorder ?: return
         val openAi = cfg.transcriptionProvider == "openai"
         val detector = PauseDetector(pauseSeconds = cfg.pauseSeconds)
@@ -275,6 +288,7 @@ class DictationService : Service() {
             if (chunk.isEmpty()) continue
             frames.write(chunk)
             totalBytes += chunk.size
+            b.snimljeno(chunk.size)
             bytesInSegment += chunk.size
             val step = chunk.size / 2.0 / cfg.sampleRate
             seconds += step
@@ -288,7 +302,7 @@ class DictationService : Service() {
             if (bytesInSegment > 0 &&
                 ((!openAi && paused && seconds >= cutAfter) || seconds >= hardCut)
             ) {
-                ship(frames.toByteArray(), last = false)
+                ship(frames.toByteArray(), last = false, b = b)
                 frames = java.io.ByteArrayOutputStream()
                 bytesInSegment = 0
                 seconds = 0.0
@@ -300,8 +314,9 @@ class DictationService : Service() {
         recorder = null
         frames.write(rest)
         totalBytes += rest.size
+        b.snimljeno(rest.size)
         cfg.addRecordedSeconds(totalBytes / 2.0 / cfg.sampleRate)
-        ship(frames.toByteArray(), last = true)
+        ship(frames.toByteArray(), last = true, b = b)
     }
 
     /**
@@ -316,7 +331,7 @@ class DictationService : Service() {
      * posalje: neuspeo Live diktat propada. Kopija se namerno nigde ne pise —
      * zvuk ne sme da ostane na uredjaju posle diktata.
      */
-    private fun geminiLiveLoop() {
+    private fun geminiLiveLoop(b: Potrosnja.Brojac) {
         val rec = recorder ?: return
         val myTicket = nextTicket++
         val mojaSesija = session
@@ -350,6 +365,7 @@ class DictationService : Service() {
                 when {
                     chunk != null -> {
                         totalBytes += chunk.size
+                        b.snimljeno(chunk.size)
                         if (ceoZvuk.size() < REZERVA_MAX_BAJTOVA) ceoZvuk.write(chunk)
                         if (peakLevel(chunk) >= PRAG_GLASA) kasnjenje.glasKomad(
                             android.os.SystemClock.elapsedRealtime(),
@@ -364,6 +380,7 @@ class DictationService : Service() {
                         recorder = null
                         if (rest.isNotEmpty()) {
                             totalBytes += rest.size
+                            b.snimljeno(rest.size)
                             if (ceoZvuk.size() < REZERVA_MAX_BAJTOVA) ceoZvuk.write(rest)
                             rest
                         } else {
@@ -386,15 +403,18 @@ class DictationService : Service() {
         } catch (e: GeminiStt.GeminiSttException) {
             // Obnova veze nije uspela: tekst koji je vec stigao ide u polje,
             // a greska se javlja uz njega (12.12.2026).
+            // Posle Stop-a se veza namerno sece (1.101), pa to nije greska.
+            if (!sesijaZavrsena.get()) b.greska()
             tekst = GeminiStt.postProcess(e.delimicno, cfg)
             problem = (e.message ?: "Gemini Transcribe Live nije uspeo") +
                 if (tekst.isNotBlank()) " · prepoznat tekst je upisan" else ""
             snimajDoStopa(izvorZaRezervu)
-            rezervniPrepis(ceoZvuk.toByteArray(), GeminiStt.postProcess(e.delimicno, cfg))
+            rezervniPrepis(ceoZvuk.toByteArray(), GeminiStt.postProcess(e.delimicno, cfg), mojaSesija)
         } catch (e: Exception) {
+            if (!sesijaZavrsena.get()) b.greska()
             problem = e.message ?: "Gemini Transcribe Live nije uspeo"
             snimajDoStopa(izvorZaRezervu)
-            rezervniPrepis(ceoZvuk.toByteArray(), prepis.vidjeno())
+            rezervniPrepis(ceoZvuk.toByteArray(), prepis.vidjeno(), mojaSesija)
         } finally {
             if (recorder === rec) {
                 runCatching { rec.stop() }
@@ -432,13 +452,16 @@ class DictationService : Service() {
      * Soniox); deo koji fali iza prikazanog teksta ide u istoriju i clipboard
      * (posle Stop-a se u polje ne kuca nista, pravilo 1.101).
      */
-    private fun rezervniPrepis(pcm: ByteArray, vec: String) {
+    private fun rezervniPrepis(pcm: ByteArray, vec: String, sesija: Int) {
         if (pcm.size < GeminiStt.MIN_AUDIO_BYTES) return
         thread(name = "diktat-rezervni-prepis") {
+            fun mereno(servis: String, posao: () -> String): () -> String =
+                { Potrosnja.izmeri(sesija, servis, "rezerva", pcm.size, cfg.sampleRate, posao) }
+            val gemini = mereno("gemini_live") { GeminiStt.recognize(pcm, cfg) }
             val putevi: List<() -> String> = if (SonioxStt.enabled(cfg)) {
-                listOf({ GeminiStt.recognize(pcm, cfg) })
+                listOf(gemini)
             } else {
-                listOf({ SonioxStt.recognize(pcm, cfg) }, { GeminiStt.recognize(pcm, cfg) })
+                listOf(mereno("soniox") { SonioxStt.recognize(pcm, cfg) }, gemini)
             }
             var ceo = ""
             for (put in putevi) {
@@ -514,9 +537,9 @@ class DictationService : Service() {
         finishSession()
     }
 
-    private fun ship(pcm: ByteArray, last: Boolean) {
+    private fun ship(pcm: ByteArray, last: Boolean, b: Potrosnja.Brojac) {
         if (cfg.transcriptionProvider == "openai") {
-            shipOpenAiPart(pcm, last)
+            shipOpenAiPart(pcm, last, b)
             return
         }
         if (pcm.isEmpty()) {
@@ -541,7 +564,7 @@ class DictationService : Service() {
         val mojaSesija = session
         pending.incrementAndGet()
         synchronized(formalParts) { pendingBy[mojaSesija] = (pendingBy[mojaSesija] ?: 0) + 1 }
-        thread {
+        naNiti(b) {
             recognizeAndDeliver(pcm, last = last, ticket = myTicket, sesija = mojaSesija)
         }
     }
@@ -551,7 +574,7 @@ class DictationService : Service() {
      * Stop. Za obican rezim lista ima jedan fajl; za neprekidni rezim svaki
      * rez na pauzi ostaje zaseban upload posle kraja snimanja.
      */
-    private fun shipOpenAiPart(pcm: ByteArray, last: Boolean) {
+    private fun shipOpenAiPart(pcm: ByteArray, last: Boolean, b: Potrosnja.Brojac) {
         val mojaSesija = session
         if (pcm.isNotEmpty()) {
             val file = java.io.File(cacheDir, "openai-${mojaSesija}-${System.nanoTime()}.pcm")
@@ -580,8 +603,20 @@ class DictationService : Service() {
         val myTicket = nextTicket++
         pending.incrementAndGet()
         synchronized(formalParts) { pendingBy[mojaSesija] = 1 }
-        thread {
+        naNiti(b) {
             recognizeOpenAiAndDeliver(files, ticket = myTicket, sesija = mojaSesija)
+        }
+    }
+
+    /** Deo diktata na svojoj niti; red u dnevniku ceka i njega. */
+    private fun naNiti(b: Potrosnja.Brojac, posao: () -> Unit) {
+        b.zadrzi()
+        thread {
+            try {
+                Potrosnja.uz(b, posao)
+            } finally {
+                b.pusti()
+            }
         }
     }
 
@@ -607,6 +642,7 @@ class DictationService : Service() {
                     // dobija delimican tekst i jasan problem. Ako nije uspeo
                     // nijedan, deliver prikazuje samo grešku.
                     problem = exc.message ?: "OpenAI transkripcija nije uspela"
+                    Potrosnja.tekuci()?.greska()
                     break
                 }
             }
@@ -647,6 +683,7 @@ class DictationService : Service() {
             else TextPolish.apply(sirov, cfg)
         } catch (exc: Exception) {
             problem = exc.message ?: "greška u prepoznavanju"
+            Potrosnja.tekuci()?.greska()
         }
         handler.post { deliver(text, problem, ticket, last, sesija) }
     }
@@ -844,8 +881,12 @@ class DictationService : Service() {
             prepis.vidjeno().ifBlank { "" }
         } else ""
         prijemZaustavljen = true
+        val snimalo = isRecording
         isRecording = false
         zakljucavanje.pusti()
+        brojac.otkazano()
+        // Petlja dugog diktata zavrsava red sama; kratak diktat nema petlju.
+        if (snimalo && !cfg.longRecording) brojac.zavrsi()
         handler.removeCallbacks(tickRunnable)
         handler.removeCallbacks(salvageRunnable)
         handler.removeCallbacks(watchdogRunnable)

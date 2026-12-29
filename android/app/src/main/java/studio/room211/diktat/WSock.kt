@@ -43,6 +43,7 @@ class WSock(
     private var input: InputStream? = null
     private var output: OutputStream? = null
     private var closed = false
+    private val brojac = Potrosnja.tekuci()
     private val sendLock = Any()
     private var frameBuffer = ByteArray(0)
     private val fragments = java.io.ByteArrayOutputStream()
@@ -55,6 +56,7 @@ class WSock(
             "ws" -> false
             else -> throw WSException("Nepodrzana sema: ${uri.scheme}", retryable = false)
         }
+        brojac?.novaVeza()
         val host = uri.host
         val port = if (uri.port > 0) uri.port else if (secure) 443 else 80
         val path = (uri.rawPath.ifEmpty { "/" }) +
@@ -134,6 +136,7 @@ class WSock(
         } catch (e: Exception) {
             throw WSException("Slanje nije uspelo: ${e.message}")
         }
+        brojac?.poslato(data.size)
     }
 
     // ------------------------------------------------------------- prijem

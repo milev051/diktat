@@ -10,7 +10,7 @@ import time
 import traceback
 from contextlib import nullcontext
 
-from . import audio, polish, webstt
+from . import audio, polish, potrosnja, webstt
 
 
 # Koliko se na Stop najduze ceka jedan deo koji se jos prepoznaje.
@@ -118,16 +118,23 @@ class GoogleTok:
         delovi.append(None)
         index = session.next_index() if session is not None else 0
 
+        brojac = potrosnja.tekuci()
+        if brojac is not None:
+            brojac.zadrzi()
+
         def work():
             text = ""
             try:
-                text = self._recognize_or_keep(pcm)
+                with potrosnja.uz(brojac):
+                    text = self._recognize_or_keep(pcm)
                 if not text:
                     # Ranije se ovo tiho gubilo — segment nestane bez traga.
                     print(f"[diktat] segment od {self._seconds(pcm):.1f}s nije prepoznat")
             except Exception:  # noqa: BLE001
                 traceback.print_exc()
             finally:
+                if brojac is not None:
+                    brojac.pusti()
                 delovi[mesto] = (text or "").strip()
                 if session is not None:
                     session.segment(index, pcm, text)
