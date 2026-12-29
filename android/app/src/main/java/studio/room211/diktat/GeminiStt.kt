@@ -79,7 +79,7 @@ object GeminiStt {
         return (a + b).joinToString(" ")
     }
 
-    private fun vrh(pcm: ByteArray): Double {
+    internal fun vrh(pcm: ByteArray): Double {
         var top = 0
         var i = 0
         while (i + 1 < pcm.size) {

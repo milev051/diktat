@@ -10,7 +10,11 @@ import kotlin.concurrent.thread
  * Soniox `stt-rt-v6` uživo, preko WebSocket-a. Prevod `dictate/sonioxstt.py`;
  * ako se logika menja, menja se na oba mesta.
  *
- * Prva poruka je JSON podešavanje (sa ključem), pa binarni PCM komadi, a
+ * Zvuk ide kao Ogg/Opus ([OggOpus]) kad je `compressAudio` uključen. Ako koder
+ * zakaže ili server odbije format, otvara se nova veza sa PCM-om i ponovo šalje
+ * zvuk od poslednje potvrđene reči, pa se tekst ne gubi.
+ *
+ * Prva poruka je JSON podešavanje (sa ključem), pa binarni komadi zvuka, a
  * prazna poruka označava kraj zvuka. Server vraća `tokens` i na kraju
  * `finished: true`. Ključ korisnik upisuje u aplikaciji.
  */
@@ -25,12 +29,28 @@ object SonioxStt {
 
     fun enabled(cfg: Config): Boolean = cfg.transcriptionProvider == "soniox"
 
-    fun setup(key: String, rate: Int): JSONObject = JSONObject()
+    /** Prazan prepis kompresovanog zvuka u kome jasno ima govora: proba se PCM. */
+    private const val GOVOR_VRH = 0.10
+    private const val GOVOR_SEKUNDI = 1
+
+    /** Postaje false kad kompresija zakaze a PCM uspe; vazi dok proces radi. */
+    @Volatile internal var kompresijaRadi = true
+
+    /** U testu se menjaju server i koder. */
+    internal var endpoint = WS_ENDPOINT
+    internal var noviKoder: (Int) -> OggOpus.Koder = OggOpus::sistemski
+
+    /** Interni znak: nastavi istim diktatom preko PCM-a. */
+    private class KompresijaPala(message: String) : Exception(message)
+
+    fun setup(key: String, rate: Int, kompresija: Boolean = false): JSONObject = JSONObject()
         .put("api_key", key)
         .put("model", MODEL)
-        .put("audio_format", "pcm_s16le")
-        .put("sample_rate", rate)
-        .put("num_channels", 1)
+        .apply {
+            // Ogg nosi broj uzoraka i kanala u svom zaglavlju.
+            if (kompresija) put("audio_format", "ogg")
+            else put("audio_format", "pcm_s16le").put("sample_rate", rate).put("num_channels", 1)
+        }
         .put("language_hints", JSONArray().put("sr"))
         // Na pauzi server odmah proglasi sve konacnim (token <end>); isto kao Mac (1.95).
         .put("enable_endpoint_detection", true)
@@ -39,6 +59,63 @@ object SonioxStt {
     /** Tekst tokena bez kontrolnih (<end>, <fin>). */
     fun tekst(tokeni: List<JSONObject>): String =
         tokeni.map { it.optString("text") }.filterNot { it.startsWith("<") }.joinToString("")
+
+    /** Izvor PCM-a koji čuva zvuk bez potvrđenog prepisa. */
+    internal class Pamti(private val komadi: () -> ByteArray?, rate: Int) {
+        private val bajtaMs = rate * 2 / 1000
+        private val delovi = ArrayDeque<ByteArray>()
+        private var pocetak = 0L          // bajt od kog počinje prvi sačuvan komad
+
+        fun sledeci(): ByteArray? = komadi()?.also {
+            if (it.isNotEmpty()) synchronized(delovi) { delovi.addLast(it) }
+        }
+
+        /** Zvuk pre `ms` ima konačan prepis; brišu se samo celi komadi. */
+        fun potvrdjeno(ms: Long) = synchronized(delovi) {
+            while (delovi.isNotEmpty() && pocetak + delovi.first().size <= ms * bajtaMs) {
+                pocetak += delovi.removeFirst().size
+            }
+        }
+
+        fun ostatak(ms: Long = 0): ByteArray = synchronized(delovi) {
+            val out = java.io.ByteArrayOutputStream()
+            delovi.forEach { out.write(it) }
+            val sve = out.toByteArray()
+            sve.copyOfRange((ms * bajtaMs - pocetak).coerceIn(0L, sve.size.toLong()).toInt(), sve.size)
+        }
+
+        /** Nepotvrđen zvuk u komadima od 100 ms, pa ono što mikrofon još daje. */
+        fun nastavi(ms: Long): () -> ByteArray? {
+            val zvuk = ostatak(ms)
+            val korak = bajtaMs * 100
+            var i = 0
+            return {
+                if (i < zvuk.size) zvuk.copyOfRange(i, minOf(zvuk.size, i + korak)).also { i += korak }
+                else komadi()
+            }
+        }
+    }
+
+    /**
+     * Koliko konačnih tokena ostaje i od koje ms zvuk ide ponovo. Poslednja reč
+     * se šalje cela iznova ako server nije zatvorio segment (`<end>`), jer reč
+     * ume da stigne u više tokena.
+     */
+    internal fun granica(konacni: List<JSONObject>): Pair<Int, Long> {
+        if (konacni.isEmpty()) return 0 to 0L
+        if (konacni.last().optString("text").startsWith("<")) {
+            // Kontrolni token nosi vreme 0, pa se gledaju samo prave reči.
+            return konacni.size to konacni.maxOf { it.optLong("end_ms") }
+        }
+        val i = konacni.indexOfLast { it.optString("text").startsWith(" ") }
+        if (i < 0 || !konacni[i].has("start_ms")) return 0 to 0L
+        return i to maxOf(0L, konacni[i].optLong("start_ms") - 100)
+    }
+
+    private fun otvoriTok(cfg: Config): OggOpus.Tok? {
+        if (!kompresijaRadi || !cfg.compressAudio) return null
+        return runCatching { OggOpus.Tok(noviKoder(cfg.sampleRate), cfg.sampleRate) }.getOrNull()
+    }
 
     /** Soniox uzivo; `komadi` vraca prazan niz dok nema zvuka, null na kraju. */
     fun recognizeStream(
@@ -49,17 +126,53 @@ object SonioxStt {
     ): String {
         val key = cfg.sonioxApiKey.trim()
         if (key.isEmpty()) throw SonioxException("Soniox API ključ nije podešen", retryable = false)
+        val rate = cfg.sampleRate
         val konacni = mutableListOf<JSONObject>()
+        val tok = otvoriTok(cfg)
+            ?: return jednaVeza(key, rate, onUpdate, veza, konacni, null, null, komadi)
+        val izvor = Pamti(komadi, rate)
+        try {
+            val tekst = jednaVeza(key, rate, onUpdate, veza, konacni, tok, izvor::potvrdjeno, izvor::sledeci)
+            if (tekst.isNotEmpty()) return tekst
+            val zvuk = izvor.ostatak()
+            if (zvuk.size < GOVOR_SEKUNDI * rate * 2 || GeminiStt.vrh(zvuk) < GOVOR_VRH) return tekst
+        } catch (_: KompresijaPala) {
+            // Nastavlja se ispod, istim zvukom.
+        } finally {
+            tok.zatvori()
+        }
+
+        val (ostaje, od) = granica(konacni)
+        val pre = tekst(konacni.take(ostaje)).trim()
+        fun spoji(novo: String) = "$pre ${novo.trim()}".trim()
+        val prikaz: ((String) -> Unit)? = onUpdate?.let { cb -> { t -> cb(spoji(t)) } }
+        val ceo = spoji(jednaVeza(key, rate, prikaz, veza, mutableListOf(), null, null, izvor.nastavi(od)))
+        // Tek kad PCM uspe zna se da je kriva kompresija, a ne kljuc ili mreza.
+        if (ceo.isNotEmpty()) kompresijaRadi = false
+        return ceo
+    }
+
+    /** Jedna WebSocket veza; `tok` je Opus koder ili null za PCM. */
+    private fun jednaVeza(
+        key: String,
+        rate: Int,
+        onUpdate: ((String) -> Unit)?,
+        veza: AtomicReference<WSock?>?,
+        konacni: MutableList<JSONObject>,
+        tok: OggOpus.Tok?,
+        onPotvrdjeno: ((Long) -> Unit)?,
+        komadi: () -> ByteArray?,
+    ): String {
         var privremeni = listOf<JSONObject>()
         val poslato = AtomicBoolean(false)
         val kraj = AtomicBoolean(false)
         val greska = AtomicReference<Exception?>(null)
 
-        WSock(WS_ENDPOINT, 20_000).use { ws ->
+        WSock(endpoint, 20_000).use { ws ->
             veza?.set(ws)
             try {
                 ws.connect()
-                ws.sendText(setup(key, cfg.sampleRate).toString())
+                ws.sendText(setup(key, rate, tok != null).toString())
                 ws.setTimeout(500)
                 val citac = thread(name = "soniox-citac") {
                     var rok = 0L
@@ -75,6 +188,9 @@ object SonioxStt {
                             val o = JSONObject(poruka)
                             if (o.has("error_code") || o.has("error_message")) {
                                 val kod = o.optInt("error_code")
+                                if (tok != null && kod in setOf(400, 415, 422)) {
+                                    throw KompresijaPala("server $kod")
+                                }
                                 throw SonioxException(
                                     "Soniox $kod: ${o.optString("error_message").take(200)}",
                                     retryable = kod !in setOf(400, 401, 402, 403),
@@ -84,7 +200,9 @@ object SonioxStt {
                             if (niz != null && niz.length() > 0) {
                                 val tokeni = (0 until niz.length()).map { niz.getJSONObject(it) }
                                 synchronized(konacni) {
-                                    konacni += tokeni.filter { it.optBoolean("is_final") }
+                                    val novi = tokeni.filter { it.optBoolean("is_final") }
+                                    konacni += novi
+                                    if (novi.isNotEmpty()) onPotvrdjeno?.invoke(granica(konacni).second)
                                     privremeni = tokeni.filterNot { it.optBoolean("is_final") }
                                 }
                                 val prikaz = synchronized(konacni) { tekst(konacni) + tekst(privremeni) }
@@ -99,21 +217,38 @@ object SonioxStt {
                 try {
                     while (greska.get() == null) {
                         val komad = komadi() ?: break
-                        if (komad.isNotEmpty()) ws.sendBinary(komad)
+                        val zvuk = if (tok != null && komad.isNotEmpty()) tok.dodaj(komad) else komad
+                        if (zvuk.isNotEmpty()) ws.sendBinary(zvuk)
                     }
-                    if (greska.get() == null) ws.sendText("")
+                    if (greska.get() == null) {
+                        if (tok != null) ws.sendBinary(tok.kraj())
+                        ws.sendText("")
+                    }
+                } catch (e: WSock.WSException) {
+                    // Razlog zatvaranja je mozda vec stigao; daj citacu da ga vidi.
+                    poslato.set(true)
+                    citac.join(1_000)
+                    throw e
+                } catch (e: OggOpus.Greska) {
+                    // Citac ne sme da menja `konacni` posle nastavka preko PCM-a.
+                    poslato.set(true)
+                    citac.join(1_000)
+                    throw e
                 } finally {
                     poslato.set(true)
                 }
                 citac.join(KRAJ_ROK_MS + 2_000)
+            } catch (e: OggOpus.Greska) {
+                throw KompresijaPala(e.message ?: "koder")
             } catch (e: WSock.WSException) {
+                (greska.get() as? KompresijaPala)?.let { throw it }
                 throw SonioxException("Soniox: ${e.message}", e.retryable)
             } finally {
                 veza?.set(null)
             }
         }
         greska.get()?.let {
-            if (it is SonioxException) throw it
+            if (it is SonioxException || it is KompresijaPala) throw it
             throw SonioxException("Soniox: ${it.message}")
         }
         return synchronized(konacni) {

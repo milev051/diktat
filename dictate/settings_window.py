@@ -5,7 +5,7 @@ import time
 import AppKit
 from Foundation import NSAttributedString, NSMakeRect, NSMakeSize
 
-from . import audio, config, geministt, hotkey, sonioxstt
+from . import audio, config, flac, geministt, hotkey, sonioxstt
 from .upis import VELICINA_ISTORIJE
 
 
@@ -19,6 +19,21 @@ PROVIDER_TITLES = {
 }
 
 MIKROFON_PODRAZUMEVANI = "System default"
+
+KOMPRESIJA_NAPOMENE = (
+    "No effect with Gemini: it accepts only uncompressed audio.",
+    "No effect with Google: ffmpeg is not installed.",
+)
+
+
+def kompresija_napomena(cfg) -> str:
+    """Zasto kompresija ne radi uz izabrani servis; prazno kad radi."""
+    if geministt.enabled(cfg):
+        return KOMPRESIJA_NAPOMENE[0]
+    if not sonioxstt.enabled(cfg) and not flac.available():
+        return KOMPRESIJA_NAPOMENE[1]
+    return ""
+
 
 COLUMN = 248.0        # uska kolona: natpis miša i Quit stanu u jedan red
 KOLONA_RAZMAK = 44.0  # razmak izmedju kolona
@@ -402,6 +417,12 @@ class SettingsWindow:
                     PROVIDER_TITLES.get(self._provider(), PROVIDER_TITLES["gemini_live"]))
         self._gemini_key_field(page, lambda: self._kljuc_vidljiv("gemini_live"))
         self._soniox_key_field(page, lambda: self._kljuc_vidljiv("soniox"))
+
+        self._checkbox(page, "Compress audio", "compress_audio", True,
+                       vidljivo=lambda: not kompresija_napomena(self.app.cfg))
+        for tekst in KOMPRESIJA_NAPOMENE:
+            self._hint(page, tekst, inset=20.0, sakrij=True,
+                       vidljivo=lambda t=tekst: kompresija_napomena(self.app.cfg) == t)
 
         self._button(page, "Open Accessibility settings", "accessibility",
                      vidljivo=lambda: not self._accessibility_ok, sakrij=True)

@@ -118,8 +118,11 @@ class SettingsLayout(unittest.TestCase):
                     'transcription_provider', 'polish_api_key',
                     'lowercase', 'ascii_diacritics',
                     'abbreviations', 'strip_punctuation', 'start_at_login',
-                    'soniox_api_key',
+                    'soniox_api_key', 'compress_audio',
                 })
+                # Uz Gemini kompresija nema dejstva, pa prekidac nije aktivan.
+                if provider == 'gemini_live':
+                    self.assertFalse(ui.controls['compress_audio'].isEnabled())
                 self.assertEqual(ui.api_key_row.isHidden(), provider == 'google')
                 self.assertEqual(ui.mouse_button.title(), 'Record mouse button')
                 first_rows = [row.view for row in ui.pages[0].rows[:5]]

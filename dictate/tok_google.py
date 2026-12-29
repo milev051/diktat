@@ -26,6 +26,7 @@ class GoogleTok:
             language=self.cfg.get("language", "sr-RS"),
             sample_rate=self.cfg["sample_rate"],
             key=self.cfg.get("api_key") or None,
+            compress=bool(self.cfg.get("compress_audio", True)),
         )
         if not text:
             return text

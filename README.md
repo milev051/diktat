@@ -404,7 +404,7 @@ izvora, tekstualna pravila i ostale opcije nalaze se u prozoru Podešavanja.
 | `strip_punctuation` | `true` | ukloni znakove; separatori `10:30`, `3,5`, `2.0` ostaju |
 | `samo_zarezi` | `false` | tačke postaju zarezi, ostaju samo zarezi i upitnici; važi dok je `strip_punctuation` ugašen |
 | `profanity_filter` | `false` | `true` bi maskirao psovke (`sranje` → `s*****`) |
-| `compress_audio` | `true` | FLAC ka endpointu, 36% manje; bez `ffmpeg`-a ide PCM |
+| `compress_audio` | `true` | prekidač „Compress audio“: Soniox Opus, Google FLAC (bez `ffmpeg`-a PCM); Gemini Live prima samo PCM. Merenje: `docs/kompresija-zvuka.md` |
 | `text_style` | `spoken` | stil koji traži AI; lokalni prekidači za mala slova i interpunkciju su odvojeni |
 | `abbreviations` | `true` | „ne znam" → „nzm", „je li" → „je l", „svejedno"/„sve jedno" → „svj"; „15 minuta" → „15min" |
 | `abbreviation_rules` | `""` | prazno = ugrađena lista; format `fraza=skraćenica`, jedno po redu |
@@ -534,7 +534,7 @@ Ostala su dva ključa koja su služila i tome:
 | ključ | podrazumevano | |
 |---|---|---|
 | `vocabulary` | `AI, API, Gemini, …` | pojmovi koje Gemini Live dobija kao pomoć pri prepoznavanju |
-| `compress_audio` | `true` | FLAC preko `ffmpeg`-a za OpenAI; bez njega ide WAV |
+| `compress_audio` | `true` | isti prekidač, vidi gore; bez dejstva uz Gemini Live |
 
 ## Testovi
 

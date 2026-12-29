@@ -115,6 +115,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(compactProvider())
         root.addView(compactKey())
         root.addView(compactSonioxKey())
+        root.addView(kompresija())
         root.addView(nedostajuceDozvole())
         root.addView(istorija())
 
@@ -453,6 +454,7 @@ class MainActivity : AppCompatActivity() {
                         if (isGemini) View.VISIBLE else View.GONE
                     if (::sonioxKeyRow.isInitialized) sonioxKeyRow.visibility =
                         if (providers[position] == "soniox") View.VISIBLE else View.GONE
+                    osveziKompresiju()
                 }
             }
         }
@@ -526,6 +528,30 @@ class MainActivity : AppCompatActivity() {
         sonioxKeyRow.addView(layout, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         sonioxKeyRow.visibility = if (cfg.transcriptionProvider == "soniox") View.VISIBLE else View.GONE
         return sonioxKeyRow
+    }
+
+    private lateinit var kompresijaSwitch: com.google.android.material.materialswitch.MaterialSwitch
+    private lateinit var kompresijaOpis: TextView
+
+    /** Prekidac i razlog kad uz izabrani servis nema dejstva. */
+    private fun kompresija(): ViewGroup {
+        kompresijaSwitch = switch(this, "Compress audio", cfg.compressAudio) { cfg.compressAudio = it }
+        kompresijaOpis = body(this, "")
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, 0)
+            addView(kompresijaSwitch)
+            addView(kompresijaOpis)
+            osveziKompresiju()
+        }
+    }
+
+    private fun osveziKompresiju() {
+        if (!::kompresijaOpis.isInitialized) return
+        val napomena = cfg.kompresijaNapomena()
+        kompresijaSwitch.isEnabled = napomena == null
+        kompresijaOpis.text = napomena.orEmpty()
+        kompresijaOpis.visibility = if (napomena == null) View.GONE else View.VISIBLE
     }
 
     private fun checkGeminiKey() {

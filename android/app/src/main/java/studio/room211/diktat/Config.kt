@@ -227,8 +227,22 @@ class Config(context: Context) {
             prefs.edit().putString("poruka_posle_restarta", v).commit()
         }
 
-    /** Uvek ukljuceno: ako sazimanje ne uspe, salje se sirov zvuk kao i pre. */
-    val compressAudio = true
+    /**
+     * Kompresija zvuka ka servisu (Soniox Opus, Google i OpenAI FLAC).
+     * Podrazumevano ukljucena; ako ne uspe, salje se sirov zvuk. Gemini Live
+     * prima samo PCM, pa je tamo bez dejstva ([kompresijaNapomena]).
+     */
+    var compressAudio: Boolean
+        get() = prefs.getBoolean("compress_audio", true)
+        set(v) = prefs.edit().putBoolean("compress_audio", v).apply()
+
+    /** Zasto kompresija ne radi uz izabrani servis; null kad radi. */
+    fun kompresijaNapomena(): String? = when {
+        GeminiStt.isGeminiProvider(transcriptionProvider) ->
+            "No effect with Gemini: it accepts only uncompressed audio."
+        !OggOpus.podrzano -> "Needs Android 10 or newer."
+        else -> null
+    }
 
     /** "5.000" -> "5000"; zarez kao decimalni ostaje. */
     /** Uvek ukljuceno: „5.000" -> „5000"; zarez ostaje decimalni. */

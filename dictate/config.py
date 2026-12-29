@@ -115,7 +115,7 @@ DEFAULTS = {
     "polish_bullets": False,
     # Izbaci slucajno udvojene reci i fraze (govorna ispravka).
     "polish_dedupe": False,    # podeli na pasuse, prazan red izmedju
-    "compress_audio": True,       # FLAC preko ffmpeg-a ako ga ima; inace PCM/WAV
+    "compress_audio": True,       # Soniox Opus, Google FLAC; Gemini Live prima samo PCM
     # --- Groq GPT-OSS kao model za obradu teksta ---
     "groq_api_key": "",
     "groq_reasoning_effort": "medium",

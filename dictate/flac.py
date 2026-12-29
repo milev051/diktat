@@ -15,7 +15,10 @@ _ffmpeg = None
 def available() -> bool:
     global _ffmpeg
     if _ffmpeg is None:
-        _ffmpeg = shutil.which("ffmpeg") or ""
+        # Aplikacija pokrenuta iz Launchpad-a nema Homebrew u PATH-u.
+        _ffmpeg = (shutil.which("ffmpeg")
+                   or shutil.which("ffmpeg", path="/opt/homebrew/bin:/usr/local/bin")
+                   or "")
     return bool(_ffmpeg)
 
 

@@ -268,3 +268,10 @@
 - (agent) Bez animacija: nema prelaza koji bi trebalo gasiti uz smanjeno kretanje.
 - (agent) Panel glasovne tastature na telefonu nije menjan; ima svoj stil i nije deo zahteva.
 - Poništavanje: vratiti commit 1.115; boje i uglovi su na vrhu `dictate/overlay.py` i u `Kartica.kt`.
+
+## 2026-12-29 · Kompresija zvuka (1.116)
+- Odluka (korisnik, 2026-12-29T20:45Z): kompresija na Macu i telefonu radi brzine, podrazumevano uključena, sa opcijom da se isključi; aplikacija Pozivi se ne dira.
+- (agent) Soniox: Opus 32 kb/s u Ogg-u, sistemskim koderom, bez nove biblioteke. Na telefonu od Androida 10; stariji ostaju na PCM-u.
+- (agent) Gemini Live ostaje na PCM-u jer server odbija ostalo; servis se ne menja ćutke, jer menja tačnost i trošak. Prekidač je tada zatamnjen, sa razlogom ispod.
+- (agent) Posle neuspeha kompresije PCM ostaje do restarta aplikacije, da se greška ne ponavlja u svakom diktatu.
+- Poništavanje: isključiti prekidač ili vratiti commit 1.116.

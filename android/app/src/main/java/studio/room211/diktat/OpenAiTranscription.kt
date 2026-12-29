@@ -135,7 +135,7 @@ object OpenAiTranscription {
         if (pcm.isEmpty()) throw OpenAiException("Snimak je prazan.")
         if (pcm.size < MIN_AUDIO_BYTES) throw OpenAiException("Snimak je prekratak.")
 
-        val audio = encode(pcm, cfg.sampleRate)
+        val audio = encode(pcm, cfg.sampleRate, cfg.compressAudio)
         if (audio.bytes.size > MAX_FILE_BYTES) {
             throw OpenAiException("Audio fajl je prevelik za OpenAI (najviše 25 MB).")
         }
@@ -224,8 +224,8 @@ object OpenAiTranscription {
         else -> "application/octet-stream"
     }
 
-    private fun encode(pcm: ByteArray, sampleRate: Int): EncodedAudio {
-        val flac = FlacEncoder.encode(pcm, sampleRate)
+    private fun encode(pcm: ByteArray, sampleRate: Int, kompresija: Boolean): EncodedAudio {
+        val flac = if (kompresija) FlacEncoder.encode(pcm, sampleRate) else null
         return if (flac != null) {
             EncodedAudio(flac, "diktat.flac", "audio/flac")
         } else {
