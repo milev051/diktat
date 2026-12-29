@@ -288,3 +288,11 @@
 - (agent) Broje se bajtovi predati vezi, bez TLS-a; kod Google-a i OpenAI bez HTTP zaglavlja.
 - (agent) Telefon piše u svoj folder na deljenoj memoriji, bez nove dozvole i bez elementa u interfejsu; čita se preko kabla ili `adb`.
 - Poništavanje: vratiti commit 1.118.
+
+## 2026-12-29 · Stop uživo na telefonu završava istu vezu (1.119, Android)
+- Zadatak (glavni čet, 2026-12-29T22:23Z): posle običnog Stop-a jedna veza, bez drugog slanja, bez rezervnog prepisa i bez promene clipboard-a; tekst se ne gubi (1.109), u polje posle Stop-a ne stiže ništa (1.101).
+- (agent) Veza se na Stop više ne seče, nego pošalje poslednje komade i završi u pozadini, kao na Macu. Zakasneli tekst dopunjuje isti unos u istoriji. Razlog: samo sečenje bez ponovnog slanja bi izgubilo poslednje reči, a odluka 1.101 kaže da one idu u istoriju.
+- (agent) Rezervni prepis kreće samo posle stvarnog pada: greška veze, Soniox bez `finished`, ili veza koja ne završi 30 s posle Stop-a. Sama tišina ga ne pokreće.
+- (agent) Otkaz (dugme u aplikaciji) seče vezu i ništa se više ne šalje; tekst sa trake ostaje u istoriji i clipboard-u.
+- (agent) Svaki diktat ima svoju vezu i zastavice, da kraj prethodnog ne dira nov diktat.
+- Poništavanje: vratiti commit 1.119.

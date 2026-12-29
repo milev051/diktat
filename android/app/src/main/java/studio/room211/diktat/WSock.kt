@@ -43,6 +43,8 @@ class WSock(
     private var input: InputStream? = null
     private var output: OutputStream? = null
     private var closed = false
+    /** Vezu je prekinula aplikacija (`abort`): to nije pad koji treba obnoviti. */
+    @Volatile private var prekinut = false
     private val brojac = Potrosnja.tekuci()
     private val sendLock = Any()
     private var frameBuffer = ByteArray(0)
@@ -56,6 +58,7 @@ class WSock(
             "ws" -> false
             else -> throw WSException("Nepodrzana sema: ${uri.scheme}", retryable = false)
         }
+        if (prekinut) throw WSException("Veza je prekinuta", retryable = false)
         brojac?.novaVeza()
         val host = uri.host
         val port = if (uri.port > 0) uri.port else if (secure) 443 else 80
@@ -77,6 +80,11 @@ class WSock(
         }
         sock.soTimeout = timeoutMs
         socket = sock
+        // `abort` tokom povezivanja nije imao sta da zatvori.
+        if (prekinut) {
+            runCatching { sock.close() }
+            throw WSException("Veza je prekinuta", retryable = false)
+        }
         input = sock.getInputStream().buffered()
         output = sock.getOutputStream()
 
@@ -134,7 +142,7 @@ class WSock(
             output!!.write(data)
             output!!.flush()
         } catch (e: Exception) {
-            throw WSException("Slanje nije uspelo: ${e.message}")
+            throw WSException("Slanje nije uspelo: ${e.message}", retryable = !prekinut)
         }
         brojac?.poslato(data.size)
     }
@@ -218,9 +226,9 @@ class WSock(
             } catch (e: SocketTimeoutException) {
                 throw WSTimeout()
             } catch (e: Exception) {
-                throw WSException("Prekinuta veza: ${e.message}")
+                throw WSException("Prekinuta veza: ${e.message}", retryable = !prekinut)
             }
-            if (count < 0) throw WSException("Veza zatvorena pre kraja poruke")
+            if (count < 0) throw WSException("Veza zatvorena pre kraja poruke", retryable = !prekinut)
             if (count > 0) frameBuffer += chunk.copyOf(count)
         }
     }
@@ -248,9 +256,9 @@ class WSock(
             } catch (e: SocketTimeoutException) {
                 throw WSException("Isteklo vreme cekanja odgovora")
             } catch (e: Exception) {
-                throw WSException("Prekinuta veza: ${e.message}")
+                throw WSException("Prekinuta veza: ${e.message}", retryable = !prekinut)
             }
-            if (k < 0) throw WSException("Veza zatvorena pre kraja poruke")
+            if (k < 0) throw WSException("Veza zatvorena pre kraja poruke", retryable = !prekinut)
             procitano += k
         }
         return out
@@ -285,6 +293,7 @@ class WSock(
      * gasi bez tog čekanja, pa i čitanje i slanje izađu iz blokade.
      */
     fun abort() {
+        prekinut = true
         closed = true
         val sock = socket
         try { sock?.close() } catch (_: Exception) {}

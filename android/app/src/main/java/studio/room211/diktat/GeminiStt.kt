@@ -56,6 +56,8 @@ object GeminiStt {
     var zastojMs = 10_000L
     var zastojGlasMs = 5_000L
     private const val PRAG_GLASA = 0.03
+    /** Ispod ovog vrha je tisina, isto kao `PRAG_TISINE` u `dictate/rezerva.py`. */
+    const val PRAG_TISINE = 0.03
 
     private fun spoji(vararg delovi: String): String =
         delovi.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
@@ -247,7 +249,7 @@ object GeminiStt {
         onUpdate: ((String) -> Unit)? = null,
         onFinal: ((String) -> Unit)? = null,
         onInterim: ((String) -> Unit)? = null,
-        veza: AtomicReference<WSock?>? = null,
+        veza: LiveVeza? = null,
         komadi: () -> ByteArray?,
     ): String {
         if (onUpdate == null && onFinal == null && onInterim == null) {
@@ -284,6 +286,8 @@ object GeminiStt {
                 prethodno = spojiBezPonavljanja(prethodno, e.delimicno)
                 e.delimicno = prethodno
                 if (!e.retryable || obnove >= LIVE_MAX_OBNOVA) throw e
+                // Snimanje je gotovo, a bez prepisa je ostala samo tisina.
+                if (izvor.iscrpljen && vrh(e.nepotvrdjenZvuk) < PRAG_TISINE) throw e
                 if (e.nepotvrdjenZvuk.isNotEmpty()) izvor.vrati(e.nepotvrdjenZvuk, napred = true)
                 if (!izvor.imaZvuka) throw e
                 obnove++
@@ -297,7 +301,7 @@ object GeminiStt {
         onUpdate: ((String) -> Unit)?,
         onFinal: ((String) -> Unit)?,
         onInterim: ((String) -> Unit)?,
-        veza: AtomicReference<WSock?>?,
+        veza: LiveVeza?,
         izvor: Izvor,
     ): String {
         val komadi = izvor::sledeci
@@ -308,7 +312,7 @@ object GeminiStt {
         val enc = Base64.getEncoder()
 
         WSock("$endpoint?key=${key(cfg)}", CONNECT_TIMEOUT_MS).use { ws ->
-            veza?.set(ws)
+            veza?.postavi(ws)
             try {
                 ws.connect()
                 ws.sendText(liveSetup(cfg).toString())
@@ -418,7 +422,7 @@ object GeminiStt {
             } catch (e: WSock.WSException) {
                 throw GeminiSttException("Gemini Transcribe Live: ${e.message}", e.retryable)
             } finally {
-                veza?.compareAndSet(ws, null)
+                veza?.skloni(ws)
             }
         }
         return delovi.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ").trim()

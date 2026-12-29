@@ -118,11 +118,16 @@ object SonioxStt {
             .onFailure { Potrosnja.pad() }.getOrNull()
     }
 
-    /** Soniox uzivo; `komadi` vraca prazan niz dok nema zvuka, null na kraju. */
+    /**
+     * Soniox uzivo; `komadi` vraca prazan niz dok nema zvuka, null na kraju.
+     * `onNepotpuno` javlja da je veza nestala pre `finished`: vracen tekst je
+     * ono sto je dotad stiglo.
+     */
     fun recognizeStream(
         cfg: Config,
         onUpdate: ((String) -> Unit)? = null,
-        veza: AtomicReference<WSock?>? = null,
+        veza: LiveVeza? = null,
+        onNepotpuno: (() -> Unit)? = null,
         komadi: () -> ByteArray?,
     ): String {
         val key = cfg.sonioxApiKey.trim()
@@ -130,10 +135,10 @@ object SonioxStt {
         val rate = cfg.sampleRate
         val konacni = mutableListOf<JSONObject>()
         val tok = otvoriTok(cfg)
-            ?: return jednaVeza(key, rate, onUpdate, veza, konacni, null, null, komadi)
+            ?: return jednaVeza(key, rate, onUpdate, veza, konacni, null, null, onNepotpuno, komadi)
         val izvor = Pamti(komadi, rate)
         try {
-            val tekst = jednaVeza(key, rate, onUpdate, veza, konacni, tok, izvor::potvrdjeno, izvor::sledeci)
+            val tekst = jednaVeza(key, rate, onUpdate, veza, konacni, tok, izvor::potvrdjeno, onNepotpuno, izvor::sledeci)
             if (tekst.isNotEmpty()) return tekst
             val zvuk = izvor.ostatak()
             if (zvuk.size < GOVOR_SEKUNDI * rate * 2 || GeminiStt.vrh(zvuk) < GOVOR_VRH) return tekst
@@ -148,7 +153,7 @@ object SonioxStt {
         val pre = tekst(konacni.take(ostaje)).trim()
         fun spoji(novo: String) = "$pre ${novo.trim()}".trim()
         val prikaz: ((String) -> Unit)? = onUpdate?.let { cb -> { t -> cb(spoji(t)) } }
-        val ceo = spoji(jednaVeza(key, rate, prikaz, veza, mutableListOf(), null, null, izvor.nastavi(od)))
+        val ceo = spoji(jednaVeza(key, rate, prikaz, veza, mutableListOf(), null, null, onNepotpuno, izvor.nastavi(od)))
         // Tek kad PCM uspe zna se da je kriva kompresija, a ne kljuc ili mreza.
         if (ceo.isNotEmpty()) kompresijaRadi = false
         return ceo
@@ -159,10 +164,11 @@ object SonioxStt {
         key: String,
         rate: Int,
         onUpdate: ((String) -> Unit)?,
-        veza: AtomicReference<WSock?>?,
+        veza: LiveVeza?,
         konacni: MutableList<JSONObject>,
         tok: OggOpus.Tok?,
         onPotvrdjeno: ((Long) -> Unit)?,
+        onNepotpuno: (() -> Unit)?,
         komadi: () -> ByteArray?,
     ): String {
         val oblik = if (tok == null) "pcm" else "ogg-opus"
@@ -172,7 +178,7 @@ object SonioxStt {
         val greska = AtomicReference<Exception?>(null)
 
         WSock(endpoint, 20_000).use { ws ->
-            veza?.set(ws)
+            veza?.postavi(ws)
             try {
                 ws.connect()
                 ws.sendText(setup(key, rate, tok != null).toString())
@@ -254,13 +260,14 @@ object SonioxStt {
                 (greska.get() as? KompresijaPala)?.let { throw it }
                 throw SonioxException("Soniox: ${e.message}", e.retryable)
             } finally {
-                veza?.set(null)
+                veza?.skloni(ws)
             }
         }
         greska.get()?.let {
             if (it is SonioxException || it is KompresijaPala) throw it
             throw SonioxException("Soniox: ${it.message}")
         }
+        if (!kraj.get()) onNepotpuno?.invoke()
         return synchronized(konacni) {
             (tekst(konacni) + if (kraj.get()) "" else tekst(privremeni)).trim()
         }

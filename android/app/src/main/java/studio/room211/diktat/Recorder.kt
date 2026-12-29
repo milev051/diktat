@@ -77,8 +77,12 @@ class Recorder(
         runCatching { tisina?.vrati() }
     }
 
-    /** Zaustavi snimanje i vrati sve sto jos stoji u redu. */
-    fun stop(): ByteArray {
+    /**
+     * Zaustavi i pusti mikrofon odmah, a zvuk koji ceka ostavi u redu onome ko
+     * ga salje (Stop uzivo, 1.119).
+     */
+    @Synchronized
+    fun pustiMikrofon() {
         running = false
         runCatching { tisina?.vrati() }
         worker?.join(1000)
@@ -88,7 +92,11 @@ class Recorder(
             runCatching { m.pusti() }
         }
         record = null
+    }
 
+    /** Zaustavi snimanje i vrati sve sto jos stoji u redu. */
+    fun stop(): ByteArray {
+        pustiMikrofon()
         val rest = ByteArrayOutputStream()
         while (true) {
             val chunk = queue.poll() ?: break
@@ -120,7 +128,7 @@ interface Mikrofon {
 }
 
 @SuppressLint("MissingPermission")
-private fun sistemskiMikrofon(sampleRate: Int): Mikrofon {
+internal fun sistemskiMikrofon(sampleRate: Int): Mikrofon {
     val minBuf = AudioRecord.getMinBufferSize(
         sampleRate,
         AudioFormat.CHANNEL_IN_MONO,

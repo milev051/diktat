@@ -29,6 +29,10 @@ class DictationService : Service() {
         private const val KOPIRANO = "Kopirano"
         private const val KOPIRANO_MS = 1_500L
         /** Rezerva u memoriji: najvise 10 min zvuka (16 kHz, 16 bit). */
+        /** U testu se menja mikrofon. */
+        internal var otvoriMikrofon: (Int) -> Mikrofon = ::sistemskiMikrofon
+        /** Koliko veza sme da zavrsava posle Stop-a pre nego sto se prekine. */
+        internal var krajRokMs = 30_000L
         private const val REZERVA_MAX_BAJTOVA = 16_000 * 2 * 600
         // Isti prag tisine kao rezerva.PRAG_TISINE na Macu.
         private const val PRAG_GLASA = 0.03
@@ -96,9 +100,12 @@ class DictationService : Service() {
     @Volatile private var polishing = false
     // Kasnjenje prepisa za okvir: kad je poslednji glas cut i kad je stigao tekst.
     private val kasnjenje = Kasnjenje()
-    private var prepis = LivePrenos()
-    private val liveVeza = java.util.concurrent.atomic.AtomicReference<WSock?>(null)
-    private val sesijaZavrsena = java.util.concurrent.atomic.AtomicBoolean(false)
+    // Po sesiji (1.119): posle Stop-a ista veza zavrsava u pozadini, a nov
+    // diktat sme odmah da krene. Radna nit uzima svoje na pocetku.
+    @Volatile private var prepis = LivePrenos()
+    @Volatile private var liveVeza = LiveVeza()
+    @Volatile private var sesijaZavrsena = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var otkazana = java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile private var prijemZaustavljen = false
     private var poslednjeCuvanje = 0L
     private val salvageRunnable = Runnable { prisilnoZavrsi() }
@@ -164,9 +171,10 @@ class DictationService : Service() {
         // polje ako ga ima, a inace u istoriju i clipboard (poruka „Kopirano”).
         prepis = LivePrenos()
         kopirano = ""
-        sesijaZavrsena.set(false)
+        sesijaZavrsena = java.util.concurrent.atomic.AtomicBoolean(false)
+        otkazana = java.util.concurrent.atomic.AtomicBoolean(false)
         prijemZaustavljen = false
-        liveVeza.set(null)
+        liveVeza = LiveVeza()
         poslednjeCuvanje = 0L
         cfg.nedovrseniPrepis = ""
         handler.removeCallbacks(salvageRunnable)
@@ -175,7 +183,7 @@ class DictationService : Service() {
             expected = nextTicket
         }
         try {
-            recorder = Recorder(cfg.sampleRate, Tisina.za(this, cfg)).also { it.start() }
+            recorder = Recorder(cfg.sampleRate, Tisina.za(this, cfg), otvoriMikrofon).also { it.start() }
         } catch (exc: Exception) {
             toast("Mikrofon: ${exc.message}")
             stopSelf()
@@ -243,9 +251,10 @@ class DictationService : Service() {
 
         if (cfg.longRecording && uzivo()) {
             // 1.101: Stop je kraj. U polje odmah ide tekst koji je u tom trenutku
-            // na traci, veza se sece, a sve sto bi servis vratio posle toga se
-            // odbacuje. Ranije se cekao konacan prepis, pa je tekst upadao
-            // 1-3 s kasnije, u sta god da je korisnik tada kucao.
+            // na traci. Ista veza u pozadini posalje jos nekoliko poslednjih
+            // komada i zavrsi (1.119); sto stigne posle Stop-a ide samo u
+            // istoriju, kao na Macu. Do 1.118 se veza ovde sekla, a petlja je to
+            // citala kao pad mreze i slala ceo zvuk jos jednom.
             zavrsiSaPrikazom(javi = false)
             return
         }
@@ -333,12 +342,17 @@ class DictationService : Service() {
      */
     private fun geminiLiveLoop(b: Potrosnja.Brojac) {
         val rec = recorder ?: return
+        val prep = prepis
+        val zavrsena = sesijaZavrsena
+        val otkaz = otkazana
+        val mojaVeza = liveVeza
         val myTicket = nextTicket++
         val mojaSesija = session
         pending.incrementAndGet()
         synchronized(formalParts) { pendingBy[mojaSesija] = (pendingBy[mojaSesija] ?: 0) + 1 }
 
         var totalBytes = 0L
+        var pala = false
         var tekst = ""
         var problem: String? = null
         // Rezerva (12.12.2026): zvuk sesije SAMO u memoriji dok sesija traje,
@@ -349,14 +363,14 @@ class DictationService : Service() {
         try {
             var zavrseno = false
             val onUpdate: (String) -> Unit = { raw ->
-                val text = GeminiStt.postProcess(raw, cfg).trim()
-                kasnjenje.reset()
-                zapamtiPrikaz(text)
                 // Posle Stop-a (1.101) zakasneli odgovor ne sme ni na traku.
-                if (cfg.geminiLivePreview && !sesijaZavrsena.get()) {
+                if (!zavrsena.get()) {
+                    val text = GeminiStt.postProcess(raw, cfg).trim()
+                    kasnjenje.reset()
+                    zapamtiPrikaz(text, prep)
                     // Ceo tekst: okvir sam odbacuje cele stare redove (1.98).
-                    handler.post {
-                        if (session == mojaSesija && !sesijaZavrsena.get()) pilula.pregled(text)
+                    if (cfg.geminiLivePreview) handler.post {
+                        if (session == mojaSesija && !zavrsena.get()) pilula.pregled(text)
                     }
                 }
             }
@@ -377,7 +391,7 @@ class DictationService : Service() {
                         // Mikrofon je stao; ostatak iz reda mora jos da prodje.
                         zavrseno = true
                         val rest = rec.stop()
-                        recorder = null
+                        if (recorder === rec) recorder = null
                         if (rest.isNotEmpty()) {
                             totalBytes += rest.size
                             b.snimljeno(rest.size)
@@ -393,28 +407,28 @@ class DictationService : Service() {
             izvorZaRezervu = izvor
             val sirov = if (SonioxStt.enabled(cfg)) {
                 SonioxStt.recognizeStream(cfg, onUpdate = onUpdate,
-                    veza = liveVeza, komadi = izvor)
+                    veza = mojaVeza,
+                    onNepotpuno = { b.greska(); pala = true }, komadi = izvor)
             } else GeminiStt.recognizeStream(
                 cfg, onUpdate = onUpdate,
-                veza = liveVeza, komadi = izvor,
+                veza = mojaVeza, komadi = izvor,
             )
             tekst = GeminiStt.postProcess(sirov, cfg)
             if (tekst.isBlank()) problem = "Ništa nije prepoznato"
         } catch (e: GeminiStt.GeminiSttException) {
             // Obnova veze nije uspela: tekst koji je vec stigao ide u polje,
             // a greska se javlja uz njega (12.12.2026).
-            // Posle Stop-a se veza namerno sece (1.101), pa to nije greska.
-            if (!sesijaZavrsena.get()) b.greska()
+            b.greska()
+            pala = true
             tekst = GeminiStt.postProcess(e.delimicno, cfg)
             problem = (e.message ?: "Gemini Transcribe Live nije uspeo") +
                 if (tekst.isNotBlank()) " · prepoznat tekst je upisan" else ""
-            snimajDoStopa(izvorZaRezervu)
-            rezervniPrepis(ceoZvuk.toByteArray(), GeminiStt.postProcess(e.delimicno, cfg), mojaSesija)
+            snimajDoStopa(izvorZaRezervu, zavrsena)
         } catch (e: Exception) {
-            if (!sesijaZavrsena.get()) b.greska()
+            b.greska()
+            pala = true
             problem = e.message ?: "Gemini Transcribe Live nije uspeo"
-            snimajDoStopa(izvorZaRezervu)
-            rezervniPrepis(ceoZvuk.toByteArray(), prepis.vidjeno(), mojaSesija)
+            snimajDoStopa(izvorZaRezervu, zavrsena)
         } finally {
             if (recorder === rec) {
                 runCatching { rec.stop() }
@@ -422,11 +436,22 @@ class DictationService : Service() {
             }
         }
 
-        // Spasavanje je moglo da preuzme kraj dok smo cekali odgovor.
-        if (!sesijaZavrsena.compareAndSet(false, true)) return
+        // Otkaz: tekst sa trake je vec sacuvan (`ugasiSve`), dalje se ne radi nista.
+        if (otkaz.get()) return
+        val poslednji = zavrsena.compareAndSet(false, true)
+        // Rezervni prepis samo kad je veza STVARNO pala. Dopuna se racuna od
+        // teksta koji je korisnik dobio, ne od onog koji je stigao posle Stop-a.
+        if (pala) rezervniPrepis(
+            ceoZvuk.toByteArray(), if (poslednji) tekst else prep.vidjeno(), mojaSesija)
+        if (!poslednji) {
+            // Stop je vec upisao tekst sa trake; ostatak ide samo u istoriju.
+            cfg.addRecordedSeconds(totalBytes / 2.0 / cfg.sampleRate)
+            handler.post { zakasneliPrepis(prep.vidjeno(), tekst) }
+            return
+        }
         handler.post { handler.removeCallbacks(salvageRunnable) }
 
-        val missing = prepis.ostatak(tekst)
+        val missing = prep.ostatak(tekst)
         if (missing.isNotBlank()) {
             tekst = missing
             if (problem == "Ništa nije prepoznato") problem = null
@@ -440,11 +465,21 @@ class DictationService : Service() {
     }
 
     /** Veza je pala za stalno: mikrofon ne staje, zvuk ide u rezervu do Stop-a. */
-    private fun snimajDoStopa(izvor: (() -> ByteArray?)?) {
+    private fun snimajDoStopa(izvor: (() -> ByteArray?)?, zavrsena: java.util.concurrent.atomic.AtomicBoolean) {
         if (izvor == null) return
-        while (!sesijaZavrsena.get()) {
-            izvor() ?: break
-        }
+        // Do kraja reda, ne do Stop-a: poslednji komadi su mozda jos u njemu.
+        while (izvor() != null) { /* zvuk cuva izvor */ }
+        // Stop prvo pusti mikrofon pa uzme tekst sa trake; pusti ga da zavrsi.
+        val rok = System.currentTimeMillis() + 1_000
+        while (!zavrsena.get() && !isRecording && System.currentTimeMillis() < rok) Thread.sleep(10)
+    }
+
+    /** Kraj prepisa koji je stigao posle Stop-a: samo istorija, bez polja i clipboard-a. */
+    private fun zakasneliPrepis(prikazan: String, tekst: String) {
+        val ceo = LivePrenos.najbolji(prikazan, tekst)
+        if (ceo.isBlank() || ceo == prikazan) return
+        cfg.dopuniHistory(TextPolish.glasovneKomande(prikazan), TextPolish.glasovneKomande(ceo))
+        if (prikazan.isBlank()) toast("Prepis je stigao posle Stop-a i nalazi se u istoriji.")
     }
 
     /**
@@ -454,6 +489,7 @@ class DictationService : Service() {
      */
     private fun rezervniPrepis(pcm: ByteArray, vec: String, sesija: Int) {
         if (pcm.size < GeminiStt.MIN_AUDIO_BYTES) return
+        if (vec.isBlank() && GeminiStt.vrh(pcm) < GeminiStt.PRAG_TISINE) return
         thread(name = "diktat-rezervni-prepis") {
             fun mereno(servis: String, posao: () -> String): () -> String =
                 { Potrosnja.izmeri(sesija, servis, "rezerva", pcm.size, cfg.sampleRate, posao) }
@@ -482,9 +518,9 @@ class DictationService : Service() {
         }
     }
 
-    private fun zapamtiPrikaz(tekst: String) {
-        if (tekst.isBlank() || sesijaZavrsena.get()) return
-        prepis.vidi(tekst)
+    private fun zapamtiPrikaz(tekst: String, prep: LivePrenos) {
+        if (tekst.isBlank()) return
+        prep.vidi(tekst)
         val sada = System.currentTimeMillis()
         if (sada - poslednjeCuvanje >= 500) {
             poslednjeCuvanje = sada
@@ -506,9 +542,10 @@ class DictationService : Service() {
     private fun prisilnoZavrsi() = zavrsiSaPrikazom(javi = true)
 
     /**
-     * Kraj sa tekstom koji je na traci: upis (ili clipboard), veza se sece, a
-     * zakasneli odgovor servisa vise ne moze da upise nista (`sesijaZavrsena`).
-     * Bez teksta na traci ne upisuje se nista.
+     * Kraj sa tekstom koji je na traci: upis (ili clipboard), a zakasneli
+     * odgovor servisa vise ne moze da upise nista (`sesijaZavrsena`). Bez teksta
+     * na traci ne upisuje se nista. Veza se sece samo kad je stala (`javi`), ili
+     * ako ne zavrsi u roku.
      */
     private fun zavrsiSaPrikazom(javi: Boolean) {
         if (!sesijaZavrsena.compareAndSet(false, true)) return
@@ -517,8 +554,9 @@ class DictationService : Service() {
         prijemZaustavljen = true
         isRecording = false
         zakljucavanje.pusti()
-        liveVeza.get()?.abort()
-        runCatching { recorder?.stop() }
+        val veza = liveVeza
+        if (javi) veza.prekini() else handler.postDelayed({ veza.prekini() }, krajRokMs)
+        runCatching { recorder?.pustiMikrofon() }
         recorder = null
         val tekst = prepis.ostatak("")
         InsertService.finishLive()
@@ -890,7 +928,8 @@ class DictationService : Service() {
         handler.removeCallbacks(tickRunnable)
         handler.removeCallbacks(salvageRunnable)
         handler.removeCallbacks(watchdogRunnable)
-        liveVeza.get()?.abort()
+        otkazana.set(true)
+        liveVeza.prekini()
         runCatching { recorder?.stop() }
         recorder = null
         runCatching { InsertService.finishLive() }
@@ -948,9 +987,12 @@ class DictationService : Service() {
         handler.removeCallbacks(tickRunnable)
         handler.removeCallbacks(watchdogRunnable)
         handler.removeCallbacks(salvageRunnable)
-        if (!sesijaZavrsena.get()) zapamtiOdmah()
+        // Posle Stop-a se servis gasi, a veza jos zavrsava: nju ne diramo.
+        if (!sesijaZavrsena.get()) {
+            zapamtiOdmah()
+            liveVeza.prekini()
+        }
         zakljucavanje.pusti()
-        liveVeza.get()?.abort()
         recorder?.stop()
         pilula.sakrij()
         isRecording = false

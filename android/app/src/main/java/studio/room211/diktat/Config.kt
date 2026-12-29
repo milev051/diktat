@@ -367,6 +367,19 @@ class Config(context: Context) {
         prefs.edit().putString("history", json.toString()).apply()
     }
 
+    /** Zakasneli kraj diktata: duzi tekst zamenjuje svoj unos, na istom mestu. */
+    fun dopuniHistory(stari: String, novi: String) {
+        val clean = novi.trim()
+        if (clean.isBlank()) return
+        val values = history().toMutableList()
+        val i = values.indexOf(stari.trim())
+        if (i < 0) return addHistory(clean)
+        values[i] = clean
+        val json = JSONArray()
+        values.forEach(json::put)
+        prefs.edit().putString("history", json.toString()).apply()
+    }
+
     fun clearHistory() {
         prefs.edit().remove("history").apply()
     }
