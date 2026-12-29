@@ -38,6 +38,7 @@ SADRZAJ = ("dictate", "run.py", "doctor.py", "selftest.py",
 # Jednom dnevno, kao i pri pokretanju.
 RAZMAK_PROVERE = 24 * 3600
 _GIT_VERZIJA = None
+_PROCITANA = ""          # poslednja procitana VERZIJA instalirane kopije
 
 
 class Izdanje:
@@ -56,10 +57,15 @@ def instalirana_kopija() -> bool:
 
 
 def trenutna_verzija() -> str:
+    global _PROCITANA
     try:
-        return (KOREN / FAJL_VERZIJE).read_text(encoding="utf-8").strip()
+        _PROCITANA = (KOREN / FAJL_VERZIJE).read_text(encoding="utf-8").strip()
+        return _PROCITANA
     except OSError:
-        pass
+        # Fajl je postojao, pa nestao: neko upravo menja instaliranu kopiju.
+        # Prazna verzija bi znacila „zastarela" i vratila bi staro izdanje.
+        if _PROCITANA:
+            return _PROCITANA
     # Razvojna kopija nema fajl VERZIJA; njena verzija je poslednja oznaka u
     # gitu. Pita se jednom, jer se ovo zove pri svakom osvezavanju prozora.
     global _GIT_VERZIJA
@@ -236,6 +242,12 @@ def instaliraj(izdanje: Izdanje, javi=lambda _poruka: None) -> None:
             if marker.is_file():
                 shutil.copy2(marker, novo / "LOKALNA-POPRAVKA")
         (novo / FAJL_VERZIJE).write_text(izdanje.oznaka + "\n", encoding="utf-8")
+
+        # Dok je preuzimanje trajalo, `make_app.sh kod` je mogao da instalira
+        # isto ili novije; starije izdanje ga ne sme pregaziti.
+        zatecena = trenutna_verzija()
+        if zatecena and not novije(zatecena, izdanje.oznaka):
+            raise RuntimeError(f"u međuvremenu je instalirana {zatecena}")
 
         # Zamena je dva preimenovanja u istom folderu, pa nema trenutka u kom
         # instalirana kopija postoji samo napola.

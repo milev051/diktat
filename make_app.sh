@@ -51,16 +51,16 @@ prepisi_kod() {
   mkdir -p "$DOM"
   # Odavde dugme za azuriranje zna koji folder da osvezi posle aplikacije.
   echo "$IZVOR" > "$DOM/izvor"
-  local cuvani=""
-  if [ -f "$DOM/app/config.json" ]; then
-    cuvani="$(mktemp)"
-    cp "$DOM/app/config.json" "$cuvani"
-  fi
-
-  rm -rf "$DOM/app"
-  mkdir -p "$DOM/app"
-  cp -R dictate run.py doctor.py selftest.py requirements.txt config.example.json "$DOM/app/"
-  find "$DOM/app" -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null || true
+  # Pokrenut Diktat sve vreme cita $DOM/app: VERZIJA odlucuje da li se
+  # azurira sam, a po radnom folderu ga pokretac nalazi i gasi. Zato se nova
+  # kopija prvo cela spremi sa strane, a folder ostaje isti i menja se samo
+  # sadrzaj, preimenovanjem. Ranije se brisao: dok VERZIJA nije postojala,
+  # aplikacija je vratila prethodno izdanje (29.12.2026).
+  local novo
+  novo="$(mktemp -d "$DOM/instalacija-XXXXXX")"
+  mkdir -p "$DOM/app" "$novo/staro"
+  cp -R dictate run.py doctor.py selftest.py requirements.txt config.example.json "$novo/"
+  find "$novo" -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null || true
 
   # Oznaka poslednjeg izdanja u ovom kodu. Po njoj aplikacija zna da li na
   # GitHub-u postoji novija verzija (Podesavanja > Verzija i azuriranje).
@@ -68,23 +68,31 @@ prepisi_kod() {
   # da fali dok se ne povuce.
   git -C "$IZVOR" fetch --tags --quiet 2>/dev/null || true
   VERZIJA="$(git -C "$IZVOR" describe --tags --abbrev=0 2>/dev/null || true)"
-  if [ -n "$VERZIJA" ]; then
-    echo "$VERZIJA" > "$DOM/app/VERZIJA"
-    echo "Verzija: $VERZIJA"
-  fi
-
-  if [ -n "$cuvani" ]; then
-    cp "$cuvani" "$DOM/app/config.json"
-    rm -f "$cuvani"
-  elif [ -f config.json ]; then
-    cp config.json "$DOM/app/config.json"
-    echo "Preuzeta postojeca podesavanja iz config.json."
-  fi
 
   # Lokalna popravka ne sme nestati kada dugme preuzme starije izdanje.
   # Oznaka je u instaliranoj kopiji; ne sadrži ključeve ni lične podatke.
-  if [ -n "$(git -C "$IZVOR" status --porcelain -- dictate 2>/dev/null)" ]; then
+  # Prevedeni .pyc fajlovi nisu popravka.
+  if [ -n "$(git -C "$IZVOR" status --porcelain -- dictate ':(exclude)*.pyc' 2>/dev/null)" ]; then
     date -u '+%Y-%m-%dT%H:%M:%SZ' > "$DOM/app/LOKALNA-POPRAVKA"
+  else
+    rm -f "$DOM/app/LOKALNA-POPRAVKA"
+  fi
+  # VERZIJA ide prva: od tog trenutka staro izdanje vise nije „novije".
+  if [ -n "$VERZIJA" ]; then
+    echo "$VERZIJA" > "$novo/VERZIJA"
+    mv -f "$novo/VERZIJA" "$DOM/app/VERZIJA"
+    echo "Verzija: $VERZIJA"
+  fi
+  local ime
+  for ime in dictate run.py doctor.py selftest.py requirements.txt config.example.json; do
+    if [ -e "$DOM/app/$ime" ]; then mv "$DOM/app/$ime" "$novo/staro/$ime"; fi
+    mv "$novo/$ime" "$DOM/app/$ime"
+  done
+  rm -rf "$novo"
+
+  if [ ! -f "$DOM/app/config.json" ] && [ -f config.json ]; then
+    cp config.json "$DOM/app/config.json"
+    echo "Preuzeta postojeca podesavanja iz config.json."
   fi
 
   # Okruzenje se prepisuje kad se promeni requirements.txt, da ne zaostane.

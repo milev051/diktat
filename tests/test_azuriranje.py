@@ -2,6 +2,7 @@
 
 import io
 import json
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -29,6 +30,51 @@ class _Odgovor(io.BytesIO):
 
     def __exit__(self, *_):
         self.close()
+
+
+class InstalacijaKoda(unittest.TestCase):
+    """`make_app.sh kod` menja kopiju iz koje Diktat upravo radi (29.12.2026)."""
+
+    def test_verzija_i_folder_postoje_sve_vreme(self):
+        skripta = (Path(__file__).parent.parent / "make_app.sh").read_text()
+        i = skripta.index("prepisi_kod() {")
+        funkcija = skripta[i:skripta.index("\n}\n", i) + 3]
+        with tempfile.TemporaryDirectory() as tmp:
+            izvor, dom = Path(tmp) / "izvor", Path(tmp) / "dom"
+            (izvor / "dictate").mkdir(parents=True)
+            (dom / "app" / "dictate").mkdir(parents=True)
+            (dom / "venv" / "bin").mkdir(parents=True)
+            for ime in ("run.py", "doctor.py", "selftest.py", "requirements.txt",
+                        "config.example.json", "dictate/novi.py"):
+                (izvor / ime).write_text("novo\n")
+            (dom / "app" / "run.py").write_text("staro\n")
+            (dom / "app" / "dictate" / "stari.py").write_text("staro\n")
+            (dom / "app" / "config.json").write_text("moje\n")
+            (dom / "app" / "VERZIJA").write_text("v1.115\n")
+            (dom / "venv" / "requirements.txt").write_text("novo\n")
+            python = dom / "venv" / "bin" / "python"
+            python.write_text("#!/bin/sh\ncat >/dev/null\n")
+            python.chmod(0o755)
+            inode = (dom / "app").stat().st_ino
+            # Posle svake komande proveri da VERZIJA postoji; git je zamenjen.
+            proba = f"""set -euo pipefail
+cd '{izvor}'; IZVOR='{izvor}'; DOM='{dom}'
+git() {{ case "$*" in *describe*) echo v1.116;; esac; }}
+provera() {{ [ -s "$DOM/app/VERZIJA" ] || echo NEMA-VERZIJE; }}
+{funkcija}
+set -T; trap provera DEBUG
+prepisi_kod
+"""
+            ishod = subprocess.run(["bash", "-c", proba], capture_output=True, text=True, timeout=60)
+            self.assertEqual(ishod.returncode, 0, ishod.stderr)
+            self.assertNotIn("NEMA-VERZIJE", ishod.stdout)
+            app = dom / "app"
+            self.assertEqual(app.stat().st_ino, inode)
+            self.assertEqual((app / "VERZIJA").read_text(), "v1.116\n")
+            self.assertEqual((app / "run.py").read_text(), "novo\n")
+            self.assertEqual([p.name for p in (app / "dictate").iterdir()], ["novi.py"])
+            self.assertEqual((app / "config.json").read_text(), "moje\n")
+            self.assertEqual(sorted(p.name for p in dom.iterdir()), ["app", "izvor", "venv"])
 
 
 class Verzije(unittest.TestCase):
@@ -89,6 +135,7 @@ class Instalacija(unittest.TestCase):
             mock.patch.object(azuriranje, "DOM", self.dom),
             mock.patch.object(azuriranje, "INSTALIRANO", self.app),
             mock.patch.object(azuriranje, "KOREN", self.app),
+            mock.patch.object(azuriranje, "_PROCITANA", ""),
         ]
         for zakrpa in self.zakrpe:
             zakrpa.start()
@@ -119,6 +166,20 @@ class Instalacija(unittest.TestCase):
         self.assertEqual(azuriranje.trenutna_verzija(), "v1.67")
         # Radni folder ne ostaje posle instalacije.
         self.assertEqual(sorted(p.name for p in self.dom.iterdir()), ["app"])
+
+    def test_verzija_koja_nestane_tokom_instalacije_nije_zastarela(self):
+        (self.app / "VERZIJA").write_text("v1.115\n")
+        self.assertEqual(azuriranje.trenutna_verzija(), "v1.115")
+        (self.app / "VERZIJA").unlink()
+        self.assertFalse(azuriranje.nudi_izdanje(azuriranje.trenutna_verzija(), "v1.114"))
+
+    def test_preuzimanje_ne_gazi_noviju_instalaciju(self):
+        (self.app / "VERZIJA").write_text("v1.68\n")
+        with self.assertRaises(RuntimeError):
+            self._instaliraj({"run.py": "staro izdanje\n", "dictate/a.py": "",
+                              "requirements.txt": "rumps\n"})
+        self.assertEqual((self.app / "run.py").read_text(), "stari\n")
+        self.assertEqual((self.app / "VERZIJA").read_text(), "v1.68\n")
 
     def test_lokalna_popravka_i_dalje_nudi_novije_izdanje(self):
         (self.app / "LOKALNA-POPRAVKA").write_text("2026-10-28")
