@@ -87,3 +87,78 @@ class LiveOkvirPlaceholder(unittest.TestCase):
             self.assertEqual(visine[0], visine[1])
         finally:
             panel.hide()
+
+
+def _slika(v):
+    b = v.bounds()
+    rep = v.bitmapImageRepForCachingDisplayInRect_(b)
+    v.cacheDisplayInRect_toBitmapImageRep_(b, rep)
+    return rep
+
+
+def _boja(rep, x, y):
+    # Bez konverzije: colorAtX_y_ oznaci boju kao Generic RGB i kad je slika u
+    # prostoru ekrana, pa bi prevodjenje u sRGB dalo pogresno svetliju boju.
+    c = rep.colorAtX_y_(x, y)
+    return c.redComponent(), c.greenComponent(), c.blueComponent(), c.alphaComponent()
+
+
+class IzgledKartice(unittest.TestCase):
+    """1.115: kartica po uzoru na Agent Desk, neprovidna, squircle uglovi."""
+
+    def setUp(self):
+        AppKit.NSApplication.sharedApplication()
+        self.panel = overlay.LivePanel()
+        self.panel._width = lambda: 400.0
+        self.panel.set_text("jedan red teksta")
+        self.addCleanup(self.panel.hide)
+
+    def _proveri_boju(self, x, y, ocekivano):
+        rep = _slika(self.panel._panel.contentView())
+        # Slika je u prostoru ekrana, pa se i sRGB boja prevodi u njega.
+        c = AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_(*ocekivano, 1.0)
+        c = c.colorUsingColorSpace_(rep.colorSpace())
+        cilj = c.redComponent(), c.greenComponent(), c.blueComponent()
+        for a, b in zip(_boja(rep, x, y), (*cilj, 1.0)):
+            self.assertAlmostEqual(a, b, delta=0.03)
+
+    def test_povrsina_neprovidna_uglovi_providni(self):
+        rep = _slika(self.panel._panel.contentView())
+        w, h = rep.pixelsWide(), rep.pixelsHigh()
+        for x, y in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
+            self.assertEqual(_boja(rep, x, y)[3], 0.0)
+        self._proveri_boju(w - 20, h // 2, overlay.POVRSINA)
+        self.assertFalse(self.panel._panel.hasShadow())
+        self.assertTrue(self.panel._panel.ignoresMouseEvents())
+        self.assertEqual(self.panel._panel.alphaValue(), 1.0)
+
+    def test_stanja_menjaju_boju_a_ne_velicinu(self):
+        p = self.panel
+        okvir = p._panel.frame()
+        rep = _slika(p._panel.contentView())
+        x, y = rep.pixelsWide() - 20, rep.pixelsHigh() // 2
+        p.set_delayed(True)
+        self._proveri_boju(x, y, overlay.ZUTA_POVRSINA)
+        self._proveri_boju(x // 2, 1, overlay.ZUTO)
+        p.set_error(True)                       # greska je jaca od kasnjenja
+        self._proveri_boju(x, y, overlay.CRVENA_POVRSINA)
+        p.set_error(False)
+        self._proveri_boju(x, y, overlay.ZUTA_POVRSINA)
+        p.set_delayed(False)
+        self._proveri_boju(x, y, overlay.POVRSINA)
+        self.assertEqual(p._panel.frame(), okvir)
+
+    def test_povrsina_prati_visinu(self):
+        self.panel.set_text("rec " * 60)
+        spolja = self.panel._kartica.pogled.bounds().size
+        unutra = self.panel._kartica._unutra.frame().size
+        self.assertEqual(spolja.height, self.panel._panel.frame().size.height)
+        self.assertEqual((unutra.width, unutra.height), (spolja.width - 2, spolja.height - 2))
+
+    def test_mala_kartica_ne_sece_tekst(self):
+        h = overlay.Overlay()
+        h._build()
+        for tekst, mono in ((overlay.MONO_TEMPLATE, True), ("obrada", False), ("Nema mreže", False)):
+            h._label.setStringValue_(tekst)
+            h._layout(tekst, mono)
+            self.assertGreaterEqual(h._label.frame().size.width, h._label.cell().cellSize().width, tekst)

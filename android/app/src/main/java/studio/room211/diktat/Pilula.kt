@@ -1,9 +1,7 @@
 package studio.room211.diktat
 
 import android.content.Context
-import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.Gravity
 import android.view.View
@@ -13,11 +11,12 @@ import android.widget.FrameLayout
 import android.widget.TextView
 
 /**
- * Okvir preko ekrana dok diktat traje (1.98): crna traka gore, od ivice do
- * ivice, 100 % neprovidna. Crno ide i ispod statusne trake, pa vrh telefona
- * izgleda kao jedan crni header; sat i ikonice sistem crta preko nje. Tastatura
- * dole ostaje slobodna. Do 5 redova (1.99); od 1.104 raste red po red, tekst levo, novi red ulazi
- * dole, a stari izlaze gore (vidi [OkvirTekst]). Ivice ravne (1.99). Zuta traka i crn tekst kad prepis kasni. Bez dugmeta.
+ * Okvir preko ekrana dok diktat traje. Od 1.115 je kartica po uzoru na Agent
+ * Desk ([Kartica], [Izgled]): ispod statusne trake, odvojena od ivica ekrana,
+ * tamna i 100 % neprovidna, squircle uglovi. Zamenjuje crnu traku ravnih ivica
+ * iz 1.98 i 1.99. Raste red po red do 5 redova (1.104), tekst levo, novi red
+ * ulazi dole, a stari izlaze gore (vidi [OkvirTekst]). Kad prepis kasni, ivica
+ * je zuta i povrsina blago zuta. Bez dugmeta.
  *
  * Prozor je FLAG_NOT_FOCUSABLE i FLAG_NOT_TOUCHABLE: polje u koje tekst ide
  * mora da zadrzi fokus, a dodiri prolaze kroz okvir i ne menjaju snimanje.
@@ -37,7 +36,7 @@ class Pilula(
     private var tipProzora = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
     private var pill: FrameLayout? = null
     private var preview: TextView? = null
-    private val kartica = GradientDrawable()
+    private val kartica = Kartica(dp(Izgled.UGAO_DP).toFloat())
     private var kasni = false
     private var poslednjiTekst = ""
     private var pocetak = 0
@@ -94,7 +93,8 @@ class Pilula(
         val text = TextView(ctx).apply {
             text = LISTENING
             textSize = 16f
-            setTextColor(DIM)
+            setTextColor(Izgled.PRIGUSENO)
+            setLineSpacing(dp(RAZMAK_REDOVA).toFloat(), 1f)
             gravity = Gravity.TOP or Gravity.START
             setHorizontallyScrolling(false)
             isVerticalScrollBarEnabled = false
@@ -110,8 +110,7 @@ class Pilula(
                 hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             }
         }
-        // Pravougaona traka, bez zaobljenja (1.99), potpuno neprovidna.
-        kartica.setColor(CRNO)
+        povrsina(false)
         val view = FrameLayout(ctx).apply {
             background = kartica
             addView(text, FrameLayout.LayoutParams(-1, visinaTeksta(text)))
@@ -183,27 +182,26 @@ class Pilula(
         poslednjiTekst = tekst
         pocetak = 0
         kasni = false
-        kartica.setColor(CRNO)
+        povrsina(false)
         t.text = tekst
         t.scrollTo(0, 0)
-        t.setTextColor(Color.WHITE)
+        t.setTextColor(Izgled.TEKST)
     }
 
     private fun postaviKasnjenje(novo: Boolean) {
         if (novo == kasni) return
         kasni = novo
-        kartica.setColor(if (kasni) ZUTO else CRNO)
+        povrsina(kasni)
         oboji()
     }
 
+    private fun povrsina(kasni: Boolean) =
+        if (kasni) kartica.postavi(Izgled.ZUTA_POVRSINA, Izgled.ZUTO, dp(2).toFloat())
+        else kartica.postavi(Izgled.POVRSINA, Izgled.IVICA, dp(1).toFloat())
+
     private fun oboji() {
-        val prazno = poslednjiTekst.isBlank()
-        preview?.setTextColor(when {
-            kasni && prazno -> 0xFF4D4D4D.toInt()
-            kasni -> Color.BLACK
-            prazno -> DIM
-            else -> Color.WHITE
-        })
+        preview?.setTextColor(
+            if (poslednjiTekst.isBlank()) Izgled.PRIGUSENO else Izgled.TEKST)
     }
 
     fun sakrij() {
@@ -215,8 +213,9 @@ class Pilula(
         preview = null
     }
 
-    /** Trenutni broj redova (1 do 5) plus isti luft gore i dole kao do sada (12 dp). */
-    private fun visinaTeksta(t: TextView) = OkvirTekst.visinaOkvira(redova, t.lineHeight, dp(12))
+    /** Trenutni broj redova (1 do 5) plus luft gore i dole. */
+    private fun visinaTeksta(t: TextView) =
+        OkvirTekst.visinaOkvira(redova, t.lineHeight, dp(LUFT_Y), dp(RAZMAK_REDOVA))
 
     private data class Uvuceno(val gore: Int, val levo: Int, val desno: Int)
 
@@ -233,29 +232,33 @@ class Pilula(
         return Uvuceno(gore, 0, 0)
     }
 
+    private fun sirinaEkrana(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) windows.currentWindowMetrics.bounds.width()
+        else context.resources.displayMetrics.widthPixels
+
     private fun kljucRasporeda(): String {
         val u = uvuceno()
-        val sirina = context.resources.displayMetrics.widthPixels
-        return "$sirina/${u.gore}/${u.levo}/${u.desno}"
+        return "${sirinaEkrana()}/${u.gore}/${u.levo}/${u.desno}"
     }
 
     private fun parametri(): WindowManager.LayoutParams {
         val u = uvuceno()
         raspored = kljucRasporeda()
         val t = preview!!
-        t.setPadding(dp(14) + u.levo, dp(12), dp(14) + u.desno, dp(12))
-        pill!!.setPadding(0, u.gore, 0, 0)
+        t.setPadding(dp(LUFT_X), dp(LUFT_Y), dp(LUFT_X), dp(LUFT_Y))
+        val m = OkvirTekst.mesto(sirinaEkrana(), u.gore, u.levo, u.desno, dp(OD_IVICE), dp(NAJVISE))
         return WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            u.gore + visinaTeksta(t),
+            m.sirina,
+            visinaTeksta(t),
             tipProzora,
             zastavice(drzi),
-            PixelFormat.OPAQUE,
+            // Kartica je neprovidna; providni su samo uglovi prozora izvan nje.
+            PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             alpha = 1f
-            x = 0
-            y = 0
+            x = m.x
+            y = m.y
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -290,11 +293,13 @@ class Pilula(
                 (if (drziEkran) WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON else 0)
 
         const val LISTENING = "Listening…"
-        // Natpis „Listening…” je siv, ali neproziran (1.103), da ne izgleda mutno.
-        const val DIM = 0xFFB0B0B0.toInt()
         const val MAX_REDOVA = 5
         const val SIROCE_MS = 3_000L
-        const val CRNO = 0xFF000000.toInt()  // 100 % crno (od 1.98)
-        const val ZUTO = 0xFFFFCC0D.toInt()  // neprovidno zuto (od 1.98)
+        // Razmaci u dp.
+        const val LUFT_X = 18
+        const val LUFT_Y = 14
+        const val RAZMAK_REDOVA = 4
+        const val OD_IVICE = 10
+        const val NAJVISE = 640
     }
 }

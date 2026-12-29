@@ -34,11 +34,27 @@ object OkvirTekst {
 
     /**
      * Visina okvira u pikselima: [redova] celih redova i [luft] gore i dole.
+     * [razmak] je dodatak izmedju redova: ulazi u [visinaReda], ali ga posle
+     * poslednjeg reda nema.
      * Tacna je samo kad TextView nema includeFontPadding (1.105), jer je
      * tada visina rasporeda tacno redova × lineHeight.
      */
-    fun visinaOkvira(redova: Int, visinaReda: Int, luft: Int): Int =
-        visinaReda * redova.coerceAtLeast(1) + luft * 2
+    fun visinaOkvira(redova: Int, visinaReda: Int, luft: Int, razmak: Int = 0): Int =
+        visinaReda * redova.coerceAtLeast(1) - razmak + luft * 2
+
+    /** Mesto okvira na ekranu, u pikselima. */
+    data class Mesto(val x: Int, val y: Int, val sirina: Int)
+
+    /**
+     * Kartica (1.115): [razmak] od ivica ekrana i izreza za kameru i isto toliko
+     * ispod statusne trake. Preko [najvise] se ne siri, nego stoji na sredini,
+     * da u polozenom ekranu red ne bude predug za citanje.
+     */
+    fun mesto(ekran: Int, gore: Int, levo: Int, desno: Int, razmak: Int, najvise: Int): Mesto {
+        val slobodno = (ekran - levo - desno - razmak * 2).coerceAtLeast(1)
+        val sirina = minOf(slobodno, najvise)
+        return Mesto(levo + razmak + (slobodno - sirina) / 2, gore + razmak, sirina)
+    }
 
     /** Koliko piksela tekst ide nagore da se vidi poslednji red. */
     fun pomak(visinaTeksta: Int, vidljivaVisina: Int): Int =

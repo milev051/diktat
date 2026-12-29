@@ -194,12 +194,14 @@ class GeminiTok:
         if novo != bool(getattr(self, "_live_waiting", False)):
             self._live_waiting = novo
             self._live_text_dirty = True
-        # Kasnjenje se ne ispisuje: tacka u okviru postaje narandzasta i brze
-        # pulsira, pa nema teksta koji treba procitati usred diktiranja.
+        # Kasnjenje se ne ispisuje: kartica pozuti, pa nema teksta koji treba
+        # procitati usred diktiranja.
         kasni = bool(getattr(self, "_live_waiting", False))
         if hasattr(self.live_panel, "set_delayed"):
             self.live_panel.set_delayed(kasni)
         status = getattr(self, "_live_napomena", "") or ""
+        if hasattr(self.live_panel, "set_error"):
+            self.live_panel.set_error(bool(status))
         trace = getattr(self, "_live_trace", None)
         if show_diagnostics and trace is not None:
             status = "\n".join(filter(None, (status, trace.snapshot())))

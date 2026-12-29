@@ -1,10 +1,9 @@
-"""Mala obojena pilula koja pokazuje stanje diktata.
+"""Okviri diktata: prepis uzivo (`LivePanel`) i mala kartica stanja (`Overlay`).
 
-Bez teksta i bez ikonice — boja pozadine je citav indikator:
+Od 1.115 oba izgledaju kao kartice Agent Deska: ista tamna neprovidna
+povrsina, tanka ivica, squircle uglovi. Stanje se vidi po boji ivice i teksta:
 
-    zeleno       snima      sadrzaj: proteklo vreme
-    zuto         obradjuje  sadrzaj: vreme zamrznuto na kraju snimanja
-    narandzasto  greska     sadrzaj: poruka
+    snima      zeleno     obradjuje / kasni   zuto     greska   crveno
 
 Panel je `NSWindowStyleMaskNonactivatingPanel` i nikad ne preuzima fokus —
 to je bitno jer se prepoznat tekst na kraju lepi u aplikaciju koja je bila
@@ -16,9 +15,8 @@ Dve stvari koje nisu ocigledne:
     zaokruzuje nanize, a `NSLineBreakByTruncatingHead` onda odsece POCETAK i
     zalepi "…" — pa "snimam" postane "…imam".
 
-  * Pozadina je obican sloj sa `cornerRadius`, ne `NSVisualEffectView`. Za
-    zamucenu pozadinu je bila potrebna `maskImage` jer `masksToBounds` ne
-    sece backdrop koji crta window server; sa punom bojom to otpada.
+  * Pozadina je obican sloj sa `cornerRadius`, ne `NSVisualEffectView`:
+    staklo i providnost je korisnik odbio. Providni su samo uglovi prozora.
 
 Svi metodi se smeju zvati SAMO sa glavne niti (rumps Timer je na njoj).
 """
@@ -30,33 +28,86 @@ import objc
 import Quartz
 from Foundation import NSMakeRect
 
-HEIGHT = 34.0
+# Boje i uglovi iz Agent Deska (public/style.css, tamna tema, decembar 2026).
+POVRSINA = (0x17 / 255, 0x17 / 255, 0x17 / 255)          # .files-card
+IVICA = (0x3A / 255, 0x3A / 255, 0x3A / 255)             # .files-card
+TEKST = (0xF2 / 255, 0xF2 / 255, 0xF2 / 255)             # tekst poruke
+PRIGUSENO = (0x99 / 255, 0x99 / 255, 0x99 / 255)
+ZUTO = (0xF4 / 255, 0xC7 / 255, 0x5B / 255)              # radi / kasni
+ZUTA_POVRSINA = (0x38 / 255, 0x31 / 255, 0x21 / 255)     # zuta 15 % preko povrsine
+ZELENO = (0x98 / 255, 0xCF / 255, 0xA6 / 255)
+CRVENO = (0xFF / 255, 0x7B / 255, 0x72 / 255)
+CRVENA_POVRSINA = (0x48 / 255, 0x29 / 255, 0x2E / 255)   # --voice-error-fill
+CRVEN_TEKST = (0xFF / 255, 0xD0 / 255, 0xCD / 255)       # --voice-error-text
+# CSS `corner-shape: squircle` od 24 px (--r-polje) i Apple `continuous` nisu
+# ista kriva: izmereno po redovima piksela, 24 px odgovara ovde 14 pt.
+UGAO = 14.0
+
+HEIGHT = 36.0
 PAD_X = 16.0
 MIN_WIDTH = 74.0
 MAX_WIDTH = 640.0
-SLACK = 3.0              # rezerva da se tekst nikad ne odseca
-RING_WIDTH = 3.0         # zuti prsten kad se nesto obradjuje u pozadini
+SLACK = 10.0             # celija NSTextField-a trazi 8 pt vise od izmerenog teksta
+RING_WIDTH = 2.0         # zuti prsten kad se nesto obradjuje u pozadini
 MONO_TEMPLATE = "99s left"   # najsiri sadrzaj tajmera; po njemu je fiksna sirina
 
 BOTTOM_MARGIN = 150      # za position="bottom"
 EDGE_MARGIN = 12         # za position="top-right"
 
-# stanje -> (pozadina, boja teksta)
+# stanje -> (povrsina, ivica i tekst)
 STATES = {
-    "recording": ((0.11, 0.57, 0.24), (1.00, 1.00, 1.00)),
-    "processing": ((1.00, 0.76, 0.03), (0.14, 0.11, 0.02)),
-    "error": ((0.82, 0.31, 0.02), (1.00, 1.00, 1.00)),
-    "done": ((0.11, 0.57, 0.24), (1.00, 1.00, 1.00)),
+    "recording": (POVRSINA, ZELENO),
+    "processing": (POVRSINA, ZUTO),
+    "error": (CRVENA_POVRSINA, CRVEN_TEKST),
+    "done": (POVRSINA, ZELENO),
 }
 STATES["thinking"] = STATES["processing"]
 
 
 def _cgcolor(rgb):
-    return Quartz.CGColorCreateGenericRGB(rgb[0], rgb[1], rgb[2], 1.0)
+    # sRGB kao na vebu; „Generic RGB” bi iste brojeve prikazao svetlije.
+    return Quartz.CGColorCreateSRGB(rgb[0], rgb[1], rgb[2], 1.0)
 
 
 def _nscolor(rgb):
     return AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_(rgb[0], rgb[1], rgb[2], 1.0)
+
+
+def _zaobljen(frame, ugao):
+    v = AppKit.NSView.alloc().initWithFrame_(frame)
+    v.setWantsLayer_(True)
+    v.layer().setCornerRadius_(ugao)
+    v.layer().setCornerCurve_(Quartz.kCACornerCurveContinuous)
+    return v
+
+
+class _Kartica:
+    """Povrsina oba okvira: neprovidna, squircle uglovi, tanka ivica.
+
+    Ivica je zaseban pogled ispod povrsine, ne `borderWidth` sloja: on uz
+    `continuous` krivu pravi prelom od jednog piksela gde se ugao zavrsava.
+    """
+
+    def __init__(self, frame):
+        self.pogled = _zaobljen(frame, UGAO)
+        self._unutra = _zaobljen(self.pogled.bounds(), UGAO)
+        self.pogled.addSubview_(self._unutra)
+        self.oboji(POVRSINA, IVICA, 1.0)
+
+    def oboji(self, povrsina, ivica, debljina):
+        self._debljina = debljina
+        self.pogled.layer().setBackgroundColor_(_cgcolor(ivica))
+        self._unutra.layer().setBackgroundColor_(_cgcolor(povrsina))
+        self._unutra.layer().setCornerRadius_(UGAO - debljina)
+        self._smesti()
+
+    def velicina(self, width, height):
+        self.pogled.setFrame_(NSMakeRect(0, 0, width, height))
+        self._smesti()
+
+    def _smesti(self):
+        self._unutra.setFrame_(AppKit.NSInsetRect(
+            self.pogled.bounds(), self._debljina, self._debljina))
 
 
 class Overlay:
@@ -95,7 +146,7 @@ class Overlay:
         panel.setLevel_(AppKit.NSScreenSaverWindowLevel)
         panel.setOpaque_(False)
         panel.setBackgroundColor_(AppKit.NSColor.clearColor())
-        panel.setHasShadow_(True)
+        panel.setHasShadow_(False)      # senka pravi siv pojas oko ivice (1.102)
         panel.setIgnoresMouseEvents_(True)
         panel.setReleasedWhenClosed_(False)
         panel.setHidesOnDeactivate_(False)
@@ -107,13 +158,8 @@ class Overlay:
             | AppKit.NSWindowCollectionBehaviorIgnoresCycle
         )
 
-        pill = AppKit.NSView.alloc().initWithFrame_(
-            NSMakeRect(0, 0, MIN_WIDTH, HEIGHT)
-        )
-        pill.setWantsLayer_(True)
-        pill.layer().setCornerRadius_(HEIGHT / 2)
-        pill.layer().setBackgroundColor_(_cgcolor(STATES["recording"][0]))
-        panel.setContentView_(pill)
+        pill = _Kartica(NSMakeRect(0, 0, MIN_WIDTH, HEIGHT))
+        panel.setContentView_(pill.pogled)
 
         label = AppKit.NSTextField.alloc().initWithFrame_(
             NSMakeRect(PAD_X, 0, MIN_WIDTH - PAD_X * 2, HEIGHT)
@@ -129,7 +175,7 @@ class Overlay:
         label.setUsesSingleLineMode_(True)
         label.setMaximumNumberOfLines_(1)
         label.setStringValue_("")
-        pill.addSubview_(label)
+        pill.pogled.addSubview_(label)
 
         self._panel = panel
         self._pill = pill
@@ -194,7 +240,7 @@ class Overlay:
         current = self._panel.frame()
         if abs(current.size.width - width) > 0.5 or abs(current.origin.x - x) > 0.5:
             self._panel.setFrame_display_(NSMakeRect(x, y, width, HEIGHT), True)
-            self._pill.setFrame_(NSMakeRect(0, 0, width, HEIGHT))
+            self._pill.velicina(width, HEIGHT)
 
     # ------------------------------------------------------------------
 
@@ -215,26 +261,25 @@ class Overlay:
     def set_state(self, state):
         if self._pill is None or state == self._state:
             return
-        background, foreground = STATES.get(state, STATES["recording"])
-        self._pill.layer().setBackgroundColor_(_cgcolor(background))
-        self._label.setTextColor_(_nscolor(foreground))
         self._state = state
+        self._label.setTextColor_(_nscolor(STATES.get(state, STATES["recording"])[1]))
+        self._osvezi()
+
+    def _osvezi(self):
+        povrsina, boja = STATES.get(self._state, STATES["recording"])
+        ivica = ZUTO if self._busy else boja if self._state == "error" else IVICA
+        self._pill.oboji(povrsina, ivica, RING_WIDTH if self._busy else 1.0)
 
     def set_busy(self, busy: bool):
-        """Zuti prsten oko zelene pilule: snima, a nesto se paralelno obradjuje.
+        """Zuta ivica kartice: snima, a nesto se paralelno obradjuje.
 
         Bez ovoga se tokom snimanja uopste ne vidi da prethodni segment jos
-        putuje — pilula je zelena i dok se u pozadini nesto obradjuje.
+        putuje — tekst je zelen i dok se u pozadini nesto obradjuje.
         """
         if self._pill is None or busy == self._busy:
             return
-        layer = self._pill.layer()
-        if busy:
-            layer.setBorderWidth_(RING_WIDTH)
-            layer.setBorderColor_(_cgcolor(STATES["processing"][0]))
-        else:
-            layer.setBorderWidth_(0.0)
         self._busy = busy
+        self._osvezi()
 
     def hide(self):
         self.set_busy(False)
@@ -253,18 +298,12 @@ LIVE_MAX_WIDTH = 760.0
 LIVE_MAX_HEIGHT = 260.0
 LIVE_BOTTOM = 12.0        # dole, tik iznad Dock-a (1.101)
 LIVE_CHARS = 400          # koliko poslednjih znakova stoji na ekranu
-# Izgled kao u 1.76 (vraceno 2026-11-25 na zahtev korisnika): tamna teget
-# kutija fiksne sirine, zaobljena, tekst levo. Titl sa trakom po redu (1.87)
-# korisniku je izgledao kao go tekst preko ekrana.
+# Izgled po uzoru na Agent Desk (1.115): tamna kartica, squircle uglovi, tanka
+# ivica. Zamenjuje crnu kutiju ostrih ivica iz 1.101. Sirina je ista, tekst levo.
 TITL_FONT = 17.0
-TITL_PAD_X = 18.0         # unutrasnji luft kutije levo i desno
-TITL_PAD_Y = 18.0         # i gore i dole
-TITL_RAZMAK = 2.0         # dodatni razmak izmedju redova
-# 1.101 (korisnik 30.11.): potpuno crna, ostre ivice, dole na sredini ekrana,
-# ista sirina. Zuta pri kasnjenju ostaje, takodje neprovidna.
-TITL_UGAO = 0.0
-TITL_TRAKA = (0.0, 0.0, 0.0, 1.0)
-TITL_TRAKA_KASNI = (1.00, 0.80, 0.05, 1.0)   # zuto: prepis kasni, mikrofon snima
+TITL_PAD_X = 20.0         # unutrasnji luft kartice levo i desno
+TITL_PAD_Y = 16.0         # i gore i dole
+TITL_RAZMAK = 5.0         # dodatni razmak izmedju redova (red oko 1,5 slova)
 PLACEHOLDER = "Listening…"
 # 1.104: okvir raste red po red do LIVE_REDOVA, posle toga se vide samo
 # poslednji redovi (stari izlaze gore), bez velikog praznog pravougaonika.
@@ -279,7 +318,7 @@ def visina_za_redove(redova, visina_reda, razmak, pad) -> float:
 
 
 class TitlView(AppKit.NSView):
-    """Crta tamnu kutiju fiksne sirine i prelomljen tekst u njoj."""
+    """Prelomljen tekst; povrsinu, ivicu i uglove crta sloj kartice ispod."""
 
     def initWithFrame_(self, frame):
         self = objc.super(TitlView, self).initWithFrame_(frame)
@@ -293,7 +332,6 @@ class TitlView(AppKit.NSView):
         self.container.setLineFragmentPadding_(0)
         self.lm.addTextContainer_(self.container)
         self.storage.addLayoutManager_(self.lm)
-        self.traka = TITL_TRAKA
         self.visina_reda = 0.0
         self.pomak = 0.0
         return self
@@ -302,7 +340,7 @@ class TitlView(AppKit.NSView):
         return True
 
     @objc.python_method
-    def postavi(self, text, boja, font):
+    def postavi(self, text, boja, font, istaknuto=0, boja_istaknutog=None):
         stil = AppKit.NSMutableParagraphStyle.alloc().init()
         stil.setAlignment_(AppKit.NSTextAlignmentLeft)
         stil.setLineBreakMode_(AppKit.NSLineBreakByWordWrapping)
@@ -313,8 +351,12 @@ class TitlView(AppKit.NSView):
             AppKit.NSForegroundColorAttributeName: boja,
             AppKit.NSParagraphStyleAttributeName: stil,
         }
-        self.storage.setAttributedString_(
-            AppKit.NSAttributedString.alloc().initWithString_attributes_(text, attrs))
+        niz = AppKit.NSMutableAttributedString.alloc().initWithString_attributes_(text, attrs)
+        if istaknuto:
+            niz.addAttribute_value_range_(
+                AppKit.NSForegroundColorAttributeName, boja_istaknutog,
+                AppKit.NSMakeRange(0, istaknuto))
+        self.storage.setAttributedString_(niz)
         self.setNeedsDisplay_(True)
 
     @objc.python_method
@@ -345,8 +387,6 @@ class TitlView(AppKit.NSView):
         redovi = self.redovi()
         if not redovi:
             return
-        AppKit.NSColor.colorWithRed_green_blue_alpha_(*self.traka).set()
-        AppKit.NSBezierPath.fillRect_(self.bounds())
         # Kad ima vise od LIVE_REDOVA, tekst ide nagore (`pomak`) i sece se
         # na unutrasnjem luftu, pa se vide samo poslednji redovi.
         b = self.bounds()
@@ -367,8 +407,9 @@ class LivePanel:
     celinu. Ovde se vidi i medjurezultat, koji se u polje namerno NE kuca:
     model sme da ga promeni, pa bi kasnija izmena obrisala rucnu ispravku.
 
-    Izgled (od 1.101): potpuno crna kutija ostrih ivica, fiksne sirine, dole,
-    tekst levo. Kad prepis kasni, kutija postaje zuta, tekst crn.
+    Izgled (od 1.115): tamna kartica kao u Agent Desku, fiksne sirine, dole,
+    tekst levo. Kad prepis kasni, ivica je zuta i povrsina blago zuta; kad je
+    veza pala, isto to u crvenom. Tekst se pri tome ne pomera.
 
     Panel je `NonactivatingPanel`, propusta klik i nikad ne uzima fokus, jer
     tekst mora da ode u polje koje je bilo aktivno pre diktata.
@@ -380,10 +421,12 @@ class LivePanel:
         self._panel = None
         self._view = None
         self._delayed = False
+        self._error = False
+        self._status = 0          # koliko znakova na pocetku je poruka stanja
         self._visible = False
         self._text = ""
         self._font = AppKit.NSFont.systemFontOfSize_weight_(
-            TITL_FONT, AppKit.NSFontWeightMedium
+            TITL_FONT, AppKit.NSFontWeightRegular
         )
 
     @property
@@ -404,10 +447,10 @@ class LivePanel:
             False,
         )
         panel.setLevel_(AppKit.NSScreenSaverWindowLevel)
-        # 1.102: neprovidan crn prozor bez senke. Senka je ispod donje ivice
-        # pravila sivi, providan pojas, pa okvir nije izgledao potpuno crn.
-        panel.setOpaque_(True)
-        panel.setBackgroundColor_(AppKit.NSColor.blackColor())
+        # Kartica je neprovidna; providni su samo uglovi prozora izvan nje.
+        # Bez senke: ona je ispod donje ivice pravila siv pojas (1.102).
+        panel.setOpaque_(False)
+        panel.setBackgroundColor_(AppKit.NSColor.clearColor())
         panel.setHasShadow_(False)
         panel.setIgnoresMouseEvents_(True)
         panel.setReleasedWhenClosed_(False)
@@ -420,25 +463,36 @@ class LivePanel:
             | AppKit.NSWindowCollectionBehaviorIgnoresCycle
         )
         view = TitlView.alloc().initWithFrame_(NSMakeRect(0, 0, LIVE_MAX_WIDTH, 40))
-        panel.setContentView_(view)
+        kartica = _Kartica(NSMakeRect(0, 0, LIVE_MAX_WIDTH, 40))
+        kartica.pogled.addSubview_(view)
+        panel.setContentView_(kartica.pogled)
+        self._kartica = kartica
         self._panel = panel
         self._view = view
 
     def set_delayed(self, delayed: bool):
-        """Prepis kasni: trake postaju zute, tekst crn, bez poruke."""
-        delayed = bool(delayed)
+        """Prepis kasni: ivica i povrsina kartice pozute, bez poruke."""
+        self._stanje("_delayed", delayed)
+
+    def set_error(self, error: bool):
+        """Veza je pala za stalno: ista kartica u crvenom, uz poruku stanja."""
+        self._stanje("_error", error)
+
+    def _stanje(self, polje, novo):
         self._build()
-        if delayed == self._delayed:
+        if bool(novo) == getattr(self, polje):
             return
-        self._delayed = delayed
-        self._view.traka = TITL_TRAKA_KASNI if delayed else TITL_TRAKA
+        setattr(self, polje, bool(novo))
+        if self._error:
+            self._kartica.oboji(CRVENA_POVRSINA, CRVENO, 2.0)
+        elif self._delayed:
+            self._kartica.oboji(ZUTA_POVRSINA, ZUTO, 2.0)
+        else:
+            self._kartica.oboji(POVRSINA, IVICA, 1.0)
         self._crtaj()
 
     def _boja_teksta(self):
-        prazno = self._text in ("", PLACEHOLDER)
-        if self._delayed:
-            return AppKit.NSColor.colorWithWhite_alpha_(0.0, 0.6 if prazno else 0.95)
-        return AppKit.NSColor.colorWithWhite_alpha_(1.0, 0.6 if prazno else 1.0)
+        return _nscolor(PRIGUSENO if self._text in ("", PLACEHOLDER) else TEKST)
 
     def _width(self) -> float:
         screen = AppKit.NSScreen.mainScreen()
@@ -449,7 +503,9 @@ class LivePanel:
     def _height(self, text, width) -> float:
         """Visina do LIVE_REDOVA redova; visak teksta ide nagore (`pomak`)."""
         self._view.sirina_teksta(width)
-        self._view.postavi(text or " ", self._boja_teksta(), self._font)
+        self._view.postavi(
+            text or " ", self._boja_teksta(), self._font, self._status,
+            _nscolor(CRVEN_TEKST if self._error else PRIGUSENO))
         sadrzaj = self._view.visina()
         visina = min(LIVE_MAX_HEIGHT, sadrzaj, visina_za_redove(
             LIVE_REDOVA, self._view.visina_reda, TITL_RAZMAK, TITL_PAD_Y))
@@ -470,6 +526,7 @@ class LivePanel:
         x = v.origin.x + (v.size.width - width) / 2
         y = v.origin.y + dno
         self._panel.setFrame_display_(NSMakeRect(x, y, width, height), True)
+        self._kartica.velicina(width, height)
         self._view.setFrame_(NSMakeRect(0, 0, width, height))
         self._view.setNeedsDisplay_(True)
 
@@ -486,10 +543,11 @@ class LivePanel:
         # Samo rep: dug diktat bi inace prerastao ekran, a gleda se ionako
         # poslednja recenica.
         clean = " ".join((text or "").split())[-(180 if status else LIVE_CHARS):]
-        prikaz = (status + "\n\n" + (clean or PLACEHOLDER)) if status else (clean or PLACEHOLDER)
+        prikaz = (status + "\n" + (clean or PLACEHOLDER)) if status else (clean or PLACEHOLDER)
         if prikaz == self._text:
             return
         self._text = prikaz
+        self._status = len(status.encode("utf-16-le")) // 2      # NSRange broji UTF-16
         self._crtaj()
 
     def hide(self):
@@ -499,3 +557,4 @@ class LivePanel:
         self._text = ""
         if self._view is not None:
             self.set_delayed(False)
+            self.set_error(False)

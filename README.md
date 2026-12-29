@@ -30,7 +30,7 @@ Ovaj odeljak zamenjuje starija macOS uputstva ispod. Android ekran podešavanja 
 - Verzija se ne prikazuje i nema dugmeta za ažuriranje. Nova GitHub verzija se preuzima i instalira sama, tek kada nema snimanja ni teksta koji čeka upis.
 - Početni servis je Gemini Transcribe Live 1 (`gemini-transcribe-live-1`). Može se izabrati i Google Speech-to-Text ili Soniox; izbor se pamti. Gemini 3.5 Transcribe Live je uklonjen u 1.107; ko je imao izabran bilo koji Gemini model (`gemini_live` ili `gemini_live_1`) automatski prelazi na Gemini Transcribe Live 1 sa istim ključem.
 - Aktivacija je uvek prekidač. Neprekidno snimanje je uključeno, a oba servisa automatski staju posle 600 sekundi i traže novu aktivaciju.
-- Oba servisa prikazuju prepis u okviru za snimanje: tamna kartica sa crvenom tačkom koja pulsira. Na Androidu kartica ima samo tekst i mali Stop, bez brojača.
+- Oba servisa prikazuju prepis u okviru za snimanje. Od 1.115 je to tamna neprovidna kartica po uzoru na Agent Desk, sa squircle uglovima i tankom ivicom: na Macu dole na sredini, na telefonu ispod statusne trake. Kad prepis kasni, ivica je žuta i površina blago žuta; kad je na Macu veza pala, ista kartica je crvena. Boje i uglovi su na vrhu `dictate/overlay.py` i u `Kartica.kt`.
 - Jedno dugme `Record mouse button` stoji levo od `Quit`, u istom redu na dnu. Prikazuje snimljeno dugme ili taster unutar okvira. Natpis je poravnat ulevo. Ponovni klik snima drugo; Esc tokom snimanja briše prečicu i ostavlja prozor otvoren. Esc van snimanja zatvara prozor.
 - Ostaju mikrofon, pojedinačna lokalna pravila, pokretanje pri prijavi i istorija teksta do 100 diktata. `Remove punctuation` uklanja interpunkciju kada je uključen (negativna logika); nema zajedničkog prekidača pravila.
 - Taster § je uvek uključen, a ` isključen; njihovi izbori i ukupno snimljeno vreme se ne prikazuju. Snimljeni taster miša nosi naziv `Mouse: F18` ili odgovarajući naziv dugmeta.
@@ -432,7 +432,7 @@ izvora, tekstualna pravila i ostale opcije nalaze se u prozoru Podešavanja.
 | `insert_method` | `auto` | `auto` = kuca tekst i ne dira clipboard (prelazi na lepljenje samo za tekst sa novim redom); `type` \| `paste` \| `clipboard_only` | `paste`, `type` (znak po znak), `clipboard_only` |
 | `save_clipboard` | `false` | ostavi diktat i u clipboard-u; isključeno vraća prethodni sadržaj, istorija se uvek čuva |
 | `history_size` | `100` | koliko poslednjih tekstova čuvati; prozor pokazuje pet, ostalo se skroluje |
-| `show_overlay` | `false` | pilula sa vremenom preko ekrana |
+| `show_overlay` | `false` | mala kartica stanja sa vremenom preko ekrana |
 | `live_preview` | `true` | okvir sa prepisom uživo (Gemini Live) |
 | `overlay_position` | `top-right` | `top-right` ili `bottom` |
 | `text_model` | `gemini` | model za manipulaciju teksta: `gemini` ili `groq` |
@@ -624,7 +624,7 @@ dictate/
   audio.py     mikrofon → 16 kHz PCM komadi + detekcija pauze
   webstt.py    Google Web Speech endpoint
   insert.py    lepljenje/kucanje u aktivnu aplikaciju
-  overlay.py   pilula sa vremenom (podrazumevano isključena)
+  overlay.py   kartica uživo i mala kartica stanja (podrazumevano isključena)
   settings_window.py  prozor Podešavanja (tri kolone na jednom ekranu)
   azuriranje.py  provera i instalacija novog izdanja sa GitHub-a
   debugdump.py snimanje zvuka i teksta radi poređenja (samo uz `debug: true`)

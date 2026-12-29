@@ -11,8 +11,8 @@ android {
         applicationId = "studio.room211.diktat"
         minSdk = 26
         targetSdk = 34
-        versionCode = 126
-        versionName = "1.114"
+        versionCode = 127
+        versionName = "1.115"
     }
 
     buildTypes {
@@ -37,6 +37,7 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
@@ -48,4 +49,6 @@ dependencies {
     // samo prazan kalup koji vraca podrazumevane vrednosti, pa bi svaki
     // test nad JSON odgovorom tiho prolazio na praznom.
     testImplementation("org.json:json:20240303")
+    // Okvir se u testu zaista rasporedi i nacrta (PilulaIzgledTest), bez telefona.
+    testImplementation("org.robolectric:robolectric:4.13")
 }

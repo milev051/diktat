@@ -258,3 +258,13 @@
 - (agent) Rok od 5 s za izgubljeno puštanje tastera računa se od poslednjeg ponavljanja, ne od pritiska. Bez toga bi `§` držan duže od 5 s posle Stop-a pokrenuo novo snimanje, jer je Stop sada na pritisak.
 - Ostaje: prepoznavanje pauze u govoru, pauziranje plejera, obnova veze posle prekida i pravila 1.111 do 1.113.
 - Poništavanje: vratiti commit 1.114.
+
+## 2026-12-29, okvir uživo po uzoru na Agent Desk (1.115, Mac i Android)
+- Odluka (korisnik, 2026-12-29T19:31Z): „ako analiziras agent desk aplikaciju sa ovim zaobljenim ivicama i slicne stvari da li to mozes primeniti i na diktat aplikaciju kada se prica zato sto ovo deluje mnogo nekako jeftino to mozes primeniti i za telefon i za mac taj novi izgled“.
+- Zamenjuje odluke od 30.11. o oštrim i ravnim ivicama, punoj crnoj traci i celoj žutoj kutiji pri kašnjenju (1.98, 1.99, 1.101, 1.102). Razlozi iza njih ostaju: površina je neprovidna, bez senke i sivog pojasa; bez stakla, providnosti i crvene tačke.
+- (agent) Kašnjenje je žuta ivica od 2 px i površina sa 15 % žute, da se vidi i krajičkom oka, a tekst ostaje isti i ne pomera se.
+- (agent) Pala veza na Macu je ista kartica u crvenom, jer je ranije ličila na običan prepis.
+- (agent) Telefon: kartica ispod statusne trake, 10 dp od ivica, najviše 640 dp širine u položenom ekranu. Statusna traka se više ne prekriva.
+- (agent) Bez animacija: nema prelaza koji bi trebalo gasiti uz smanjeno kretanje.
+- (agent) Panel glasovne tastature na telefonu nije menjan; ima svoj stil i nije deo zahteva.
+- Poništavanje: vratiti commit 1.115; boje i uglovi su na vrhu `dictate/overlay.py` i u `Kartica.kt`.
