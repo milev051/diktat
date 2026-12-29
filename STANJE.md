@@ -2,9 +2,10 @@
 _2026-12-29_
 - 1.118 (Mac i telefon): red `zvuk …` u dnevniku na kraju svakog diktata: servis, format, sirov i kodiran zvuk, ukupno poslato (`docs/potrosnja-zvuka.md`). Python 491/491, Android 176/176. Na telefonu nije provereno.
 - 1.119 (telefon): rešeno ponovno slanje zvuka posle Stop-a. Stop je sam prekidao vezu, a petlja je to čitala kao pad mreže. Sada ista veza završi, zakasneli tekst ide samo u istoriju. Python 491/491, Android 187/187. Na telefonu nije provereno: posle običnog Stop-a u dnevniku treba da piše `veza=1`, bez reda `vrsta=rezerva`.
-- Otvoreno (Mac): Gemini server 29.12. odbija sačuvani ključ („API key not valid“); proveriti ga u Podešavanjima. Bez njega nema ni rezervnog prepisa za Soniox.
+- 1.120 (Mac): Soniox veza prekinuta pre kraja prepisa je pad, sa rezervnim prepisom, a ne uspeh sa delom teksta. Python 499/499, Android 187/187. Uživo prekid nije izazvan.
+- Otvoreno (telefon): rezervni prepis i tastatura preko Sonioxa još primaju nepotpun tekst kao ceo (`SonioxStt.recognize`).
+- Probe servisa pokretati sa `config.json` instalirane aplikacije; onaj u folderu projekta je star.
 - 1.117 (Mac): lažna prijava „Polje nije primilo tekst“ uklonjena: polje se prati od početka lepljenja, pa brz Enter više ne izgleda kao neuspeh. Python 477/477, Android 168/168.
-- Sledeći korak: u `dnevnik.log` pratiti `upis ishod=neuspeo` (uz njega piše aplikacija, uloga i stanje polja).
 - 1.116 (Mac i telefon): prekidač „Compress audio“, podrazumevano uključen: Soniox prima Opus, Google i OpenAI FLAC, a Gemini Live samo PCM (piše uz prekidač). Brže samo na vrlo sporoj vezi; merenje u `docs/kompresija-zvuka.md`. Python 471/471, Android 168/168. Opus koder na telefonu nije proveren.
 - 1.115 (Mac i telefon): okvir uživo je kartica po uzoru na Agent Desk: neprovidna tamna površina, squircle uglovi, tanka ivica; kašnjenje je žuta ivica i blago žuta površina, a pala veza (Mac) isto to u crvenom. Python 453/453, Android 155/155. Snimljeno van ekrana, na telefonu nije provereno.
 - 1.114 (Mac i telefon): ručna pauza diktata iz 1.104 potpuno uklonjena iz koda. Mac: dok snima, svaki pritisak je Stop, ma koliko trajao; držanje dok ne snima i dalje otvara meni. Telefon: dodir na traku ili polje ne menja snimanje i ide aplikaciji ispod. Python 449/449, Android 149/149. Na telefonu nije provereno.
@@ -14,5 +15,4 @@ _2026-12-29_
 - 1.109 (Mac i telefon): tekst se nikad ne gubi: obnova čuva sav prikazan tekst (i međurezultat), zastoj pokreće obnovu, posle pada mikrofon snima do Stop-a i ceo zvuk se prepisuje drugim putem (dopuna u clipboard i istoriju), neuspelo lepljenje ide u clipboard. Python 446/446, Android 139/139. Odluka u ODLUKE.md.
 - Sledeći korak: provera uživo na Macu i telefonu (Gemini Transcribe Live 1, dug diktat; u `Diktat.log` tražiti „obnova“, u `dnevnik.log` „rezervni_prepis“).
 _Ranije (sažetak)_
-- 1.104 (2026-11-30, Mac i telefon): okvir raste red po red do 5 (pauza iz iste verzije uklonjena u 1.114).
 - Folder projekta: `/Users/milev051/Desktop/Projects/Android apps/20260904 Diktat`.

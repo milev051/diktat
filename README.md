@@ -21,6 +21,8 @@ Mikrofon otvara isključivo pomoćni proces `python -m dictate.mikrofon_proces`;
 
 Na kraju svakog diktata dnevnik beleži koliko je zvuka stvarno poslato (red `zvuk …`), na Macu i telefonu. Polja, putanje i zbir po servisu: `docs/potrosnja-zvuka.md`.
 
+Probe pravih servisa (Gemini, Soniox) pokreći sa podešavanjima instalirane aplikacije, `~/Library/Application Support/Diktat/app/config.json`, učitanim u procesu i bez ispisa. `config.json` u folderu projekta može da bude star i da nosi ključ koji više ne važi.
+
 ## Android: zaključavanje zaustavlja snimanje (1.111)
 
 Zaključavanje telefona ili gašenje ekrana dok se snima (i tokom obnove veze) radi isto što i Stop: mikrofon se odmah gasi, a izgovoreno ide uobičajenim putem. Ako polje nije dostupno, tekst ide u clipboard i istoriju. Posle otključavanja snimanje se ne nastavlja samo. Dok se snima, ekran se ne gasi sam zbog isteka vremena. Kod: `Zakljucavanje.kt`.

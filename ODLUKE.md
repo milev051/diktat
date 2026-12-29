@@ -296,3 +296,10 @@
 - (agent) Otkaz (dugme u aplikaciji) seče vezu i ništa se više ne šalje; tekst sa trake ostaje u istoriji i clipboard-u.
 - (agent) Svaki diktat ima svoju vezu i zastavice, da kraj prethodnog ne dira nov diktat.
 - Poništavanje: vratiti commit 1.119.
+
+## 2026-12-29 · Soniox bez `finished` je pad (1.120, Mac)
+- Zadatak (glavni čet, 2026-12-29T22:38Z): prekid pre kraja prepisa tretirati kao stvaran pad, po pravilima 1.109 i 1.101.
+- (agent) Uspeh je samo prepis posle koga je server poslao `finished`, i kad zatvori vezu sa kodom 1000. Važi i za prepis celog snimka, jer se posle uspeha snimak briše.
+- (agent) Tekst koji stigne između Stop-a i prekida ide samo u istoriju; dopuna za clipboard računa se od teksta koji je otišao u polje.
+- (agent) Rok od 15 s teče od poslednje poruke servera, da dug snimak ne bude proglašen za prekid dok server još radi.
+- Poništavanje: vratiti commit 1.120.

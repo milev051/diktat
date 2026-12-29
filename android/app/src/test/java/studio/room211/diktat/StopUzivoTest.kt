@@ -36,7 +36,8 @@ class StopUzivoTest {
     /**
      * Ponasa se kao pravi serveri. Soniox (izmereno 29.12.2026): posle prazne
      * poruke stize ostatak, `finished`, pa CLOSE 1000. Gemini: posle
-     * `audioStreamEnd` stize konacan prepis i veza ostaje otvorena.
+     * `audioStreamEnd` konacan prepis za 0,4 s, pa jos dve poruke bez teksta, a
+     * veza ostaje otvorena (izmereno 29.12.2026, 14 s bez CLOSE).
      */
     private class Server(private val soniox: Boolean, private vararg val veze: Veza) {
         val uho = ServerSocket(0)
@@ -113,6 +114,8 @@ class StopUzivoTest {
                     iz.write(byteArrayOf(0x88.toByte(), 2, 3, 0xE8.toByte())); iz.flush()
                     return
                 }
+                posalji("""{"serverContent":{"generationComplete":true}}""")
+                posalji("""{"serverContent":{},"voiceActivity":{}}""")
             }
         }
     }

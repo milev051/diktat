@@ -394,6 +394,7 @@ class Snimanje:
     def _run_session(self, recorder):
         text = ""
         error = None
+        delimicno = ""
         rate = int(self.cfg.get("sample_rate", 16000))
         brojac = potrosnja.Brojac(getattr(recorder, "session", None),
                                   potrosnja.servis(self.cfg), rate=rate)
@@ -402,6 +403,7 @@ class Snimanje:
                 text = self._transcribe(recorder)
         except Exception as exc:  # noqa: BLE001
             error = _short_error(exc)
+            delimicno = getattr(exc, "delimicno", "") or ""
             dnevnik.zapisi("greska", sesija=getattr(recorder, "session", None),
                            tip=type(exc).__name__)
             traceback.print_exc()
@@ -442,6 +444,12 @@ class Snimanje:
             najbolji = dobijen or prikaz
         # Čuvanje prethodi svim izlazima, uključujući grešku i prazan dodatak.
         tekst_sacuvan = self._sacuvaj_prepis(recorder, najbolji)
+        if error and self._strim_uzivo() and not recorder.cancelled:
+            # Stiglo je između Stop-a i prekida: samo istorija. `najbolji` ostaje
+            # tekst koji je korisnik dobio, da dopuna iz rezerve bude cela.
+            delimicno = geministt.post_process(delimicno, self.cfg).strip()
+            if len(delimicno) > len(najbolji):
+                self.upis.zapamti(delimicno, sesija=recorder.session)
 
         # Rezervni snimak ostaje samo kad prepis nije stigao; uspeo diktat ga
         # brise odmah, da glas ne stoji na disku bez razloga.

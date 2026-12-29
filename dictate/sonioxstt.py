@@ -40,6 +40,8 @@ class SonioxError(Exception):
     def __init__(self, message, retryable=True):
         super().__init__(message)
         self.retryable = retryable
+        # Tekst koji je stigao pre prekida; greška ga nikad ne odbacuje.
+        self.delimicno = ""
 
 
 class _KompresijaPala(Exception):
@@ -152,10 +154,15 @@ def _tekst(tokeni) -> str:
 def _jedna_veza(komadi, cfg, api_key, timeout, on_update, _ws_factory,
                 konacni, tok=None, on_potvrdjeno=None) -> str:
     """Jedna WebSocket veza; `tok` je Opus koder ili None za PCM."""
-    stanje = {"privremeni": [], "error": None, "kraj": False}
+    stanje = {"privremeni": [], "error": None}
 
     poslato = threading.Event()
     oblik = "pcm" if tok is None else "ogg-opus"
+
+    def prekid(greska):
+        # Bez `finished` se zadržava ono što je stiglo, uključujući privremeni rep.
+        greska.delimicno = (_tekst(konacni) + _tekst(stanje["privremeni"])).strip()
+        return greska
 
     def prikazi():
         if on_update is None:
@@ -177,7 +184,8 @@ def _jedna_veza(komadi, cfg, api_key, timeout, on_update, _ws_factory,
                         if poslato.is_set() and rok is None:
                             rok = time.monotonic() + KRAJ_ROK
                         if rok is not None and time.monotonic() > rok:
-                            break
+                            raise SonioxError(
+                                f"Soniox nije završio prepis ({KRAJ_ROK:.0f} s bez odgovora)")
                         try:
                             if not ws.wait_readable(0.3):
                                 continue
@@ -185,10 +193,12 @@ def _jedna_veza(komadi, cfg, api_key, timeout, on_update, _ws_factory,
                         except WebSocketTimeout:
                             continue
                         if poruka is None:
-                            if ws.close_code not in (None, 1000) and not konacni:
-                                raise SonioxError(
-                                    f"Soniox je zatvorio vezu: {ws.close_code} {ws.close_reason}".strip())
-                            break
+                            # `finished` izlazi iz petlje pre zatvaranja, pa je
+                            # ovo uvek prekid, i sa kodom 1000 (1.120). Ranije
+                            # je deo teksta prolazio kao ceo diktat.
+                            raise SonioxError("Soniox je zatvorio vezu pre kraja prepisa "
+                                              f"({ws.close_code or 'bez koda'})")
+                        rok = None          # server još radi; rok ide od poslednje poruke
                         if poruka.get("error_code") or poruka.get("error_message"):
                             kod = poruka.get("error_code")
                             if tok is not None and kod in (400, 415, 422):
@@ -205,7 +215,6 @@ def _jedna_veza(komadi, cfg, api_key, timeout, on_update, _ws_factory,
                         if tokeni:
                             prikazi()
                         if poruka.get("finished"):
-                            stanje["kraj"] = True
                             break
                 except Exception as exc:
                     stanje["error"] = exc
@@ -235,7 +244,7 @@ def _jedna_veza(komadi, cfg, api_key, timeout, on_update, _ws_factory,
                 raise
             finally:
                 poslato.set()
-            citac.join(KRAJ_ROK + 2)
+            citac.join()    # čitač se sam završi najkasnije KRAJ_ROK posle poslednje poruke
     except opus.OpusGreska as exc:
         raise _KompresijaPala(str(exc)) from exc
     except WebSocketError as exc:
@@ -243,14 +252,14 @@ def _jedna_veza(komadi, cfg, api_key, timeout, on_update, _ws_factory,
         # nego što čitač obradi razlog.
         if isinstance(stanje["error"], _KompresijaPala):
             raise stanje["error"] from exc
-        raise SonioxError(f"Soniox: {exc}", exc.retryable) from exc
+        raise prekid(SonioxError(f"Soniox: {exc}", exc.retryable)) from exc
     if stanje["error"] is not None:
-        if isinstance(stanje["error"], (SonioxError, _KompresijaPala)):
+        if isinstance(stanje["error"], _KompresijaPala):
             raise stanje["error"]
-        raise SonioxError(f"Soniox: {stanje['error']}") from stanje["error"]
-    # Bez `finished` se zadržava ono što je stiglo, uključujući privremeni rep.
-    tekst = _tekst(konacni) + ("" if stanje["kraj"] else _tekst(stanje["privremeni"]))
-    return tekst.strip()
+        if isinstance(stanje["error"], SonioxError):
+            raise prekid(stanje["error"])
+        raise prekid(SonioxError(f"Soniox: {stanje['error']}")) from stanje["error"]
+    return _tekst(konacni).strip()
 
 
 def _otvori_koder(cfg):
@@ -298,8 +307,12 @@ def recognize_live_stream(komadi, cfg, timeout=20, on_update=None,
         return f"{pre} {novo.strip()}".strip()
 
     prikaz = None if on_update is None else (lambda t: on_update(spoji(t)))
-    tekst = spoji(_jedna_veza(izvor.nastavi(), cfg, api_key, timeout, prikaz,
-                              _ws_factory, []))
+    try:
+        tekst = spoji(_jedna_veza(izvor.nastavi(), cfg, api_key, timeout, prikaz,
+                                  _ws_factory, []))
+    except SonioxError as exc:
+        exc.delimicno = spoji(exc.delimicno)
+        raise
     # Tek kad PCM uspe zna se da je kriva kompresija, a ne ključ ili mreža.
     if tekst:
         _kompresija_radi = False
