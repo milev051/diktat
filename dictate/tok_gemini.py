@@ -7,7 +7,7 @@ rep obicnog aktivnog polja; potvrda ga zakljucava.
 import time
 from contextlib import nullcontext
 
-from . import dijagnostika, geministt, insert, kasnjenje, nastavak, rezerva, sonioxstt
+from . import dijagnostika, geministt, insert, kasnjenje, nastavak, overlay, rezerva, sonioxstt
 
 LIVE_MREZNI_ROK = 20
 
@@ -157,10 +157,12 @@ class GeminiTok:
         if self._recorder is None and not self._starting and time.monotonic() < getattr(self, "_kopirano_do", 0):
             self.live_panel.set_delayed(False)
             self.live_panel.set_error(False)
+            if hasattr(self.live_panel, "set_bez_polja"):
+                self.live_panel.set_bez_polja(getattr(self, "_kopirano_bez_polja", False))
             if not self.live_panel.visible:
-                self.live_panel.show("Copied")
+                self.live_panel.show(overlay.KOPIRANO)
             else:
-                self.live_panel.set_text("Copied")
+                self.live_panel.set_text(overlay.KOPIRANO)
             return
         # Zaustavljeno snimanje gasi okvir odmah, u sledecem otkucaju (50ms).
         # Reader jos radi i sme da posalje jos koju celinu — one idu u polje,
@@ -207,6 +209,9 @@ class GeminiTok:
         kasni = bool(getattr(self, "_live_waiting", False))
         if hasattr(self.live_panel, "set_delayed"):
             self.live_panel.set_delayed(kasni)
+        boja = getattr(self, "_boja_cilja", None)
+        if boja is not None and hasattr(self.live_panel, "set_bez_polja"):
+            self.live_panel.set_bez_polja(boja.bez_polja)
         status = getattr(self, "_live_napomena", "") or ""
         if hasattr(self.live_panel, "set_error"):
             self.live_panel.set_error(bool(status))

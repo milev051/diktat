@@ -116,7 +116,7 @@ class SttService : RecognitionService() {
                     return@thread
                 }
                 // Posle zakljucavanja tastatura mozda vise ne prima: tekst se
-                // zato cuva i u istoriji i u clipboard-u.
+                // zato cuva i u istoriji.
                 if (zakljucano) sacuvaj(text)
                 listener.results(Bundle().apply {
                     putStringArrayList(
@@ -127,7 +127,7 @@ class SttService : RecognitionService() {
             } catch (exc: Exception) {
                 // Bez Toast-a: tastatura vec prikazuje gresku, a dodatna
                 // poruka je izgledala kao da isti poziv puca vise puta.
-                // Prekinut prepis nije ceo, pa ide u istoriju i clipboard, ne u polje.
+                // Prekinut prepis nije ceo, pa ide u istoriju, ne u polje.
                 if (exc is Prepoznaj.Nepotpuno) sacuvaj(exc.deo)
                 runCatching { listener.error(SpeechRecognizer.ERROR_NETWORK) }
             }
@@ -135,11 +135,7 @@ class SttService : RecognitionService() {
     }
 
     private fun sacuvaj(text: String) {
-        handler.post {
-            cfg.addHistory(text)
-            getSystemService(android.content.ClipboardManager::class.java)
-                ?.setPrimaryClip(android.content.ClipData.newPlainText("diktat", text))
-        }
+        cfg.addHistory(text)
     }
 
     override fun onDestroy() {

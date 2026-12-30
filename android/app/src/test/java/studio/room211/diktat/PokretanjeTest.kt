@@ -76,4 +76,11 @@ class PokretanjeTest {
         e.zaboravi()
         assertFalse(e.tekProbudjen(2_000))
     }
+
+    @Test
+    fun istiPritisakDvaputNijeStartPaStop() {
+        assertTrue(Pokretanje.dvostruko(1_000, 1_050))
+        assertFalse(Pokretanje.dvostruko(1_000, 1_400))
+        assertFalse(Pokretanje.dvostruko(Long.MIN_VALUE / 2, 5))
+    }
 }

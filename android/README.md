@@ -137,7 +137,7 @@ sa dugmetom koje vodi tačno na taj ekran, i redom zašto treba:
 | Mikrofon | bez njega nema snimanja |
 | Digitalni asistent | bočni taster pokreće diktat |
 | Prikaz preko drugih aplikacija | tajmer dok snimaš |
-| Unos teksta (Pristupačnost) | bez toga tekst ostaje u clipboard-u |
+| Unos teksta (Pristupačnost) | bez toga tekst ostaje samo u istoriji |
 | Instaliranje ažuriranja | nova verzija se instalira iz aplikacije |
 | Obaveštenja | stanje diktata u statusnoj traci |
 
@@ -151,8 +151,8 @@ kasniju promenu. Tu je i **Mikrofon na tastaturi (Voice input)**, koji nije
 obavezan pa se ne gura na vrh ekrana: to je zamena za bočni taster, a ne uslov
 da aplikacija radi.
 
-Aplikacija radi i bez Pristupačnosti: tekst tada završi u clipboard-u i lepiš
-ga ručno.
+Aplikacija radi i bez Pristupačnosti: tekst je tada samo u istoriji, odakle ga
+kopiraš dodirom.
 
 ---
 
@@ -167,7 +167,7 @@ Samsungu zakopana.
 2. **Prikaz preko drugih aplikacija** → dozvoli (tajmer)
 3. **Pristupačnost** → uključi Diktat (upis u polje)
 
-Bez trećeg tekst i dalje radi, ali završi u clipboard-u pa ga lepiš ručno.
+Bez trećeg diktat i dalje radi, ali tekst ostaje samo u istoriji.
 Ekran aplikacije jasno kaže da li je Pristupačnost uključena.
 
 **Za mikrofon na tastaturi (Gboard):** Podešavanja → Opšte upravljanje →
@@ -201,14 +201,12 @@ na to odgovara. Gboard to ne pita.
 | | podrazumevano | |
 |---|---|---|
 | Snimaj samo kad ima polja za unos | uključeno | bez toga se diktat pokrene i sa početnog ekrana pa završi u prazno |
-| Ne ostavljaj tekst u clipboard-u | uključeno | clipboard se posle upisa vrati kakav je bio |
 
-Ako upis **ne prođe**, tekst svejedno ostane u clipboard-u — izgubiti diktat je
-gore nego da ostane zapisan. Zato drugi prekidač znači „ne ostavljaj kad ne
-moraš", a ne „nikad".
+Diktat ne piše u clipboard (1.126). Svaki tekst je u istoriji pre upisa; ako
+upis **ne prođe**, okvir kaže „Saved in history" i tekst ostaje tamo.
 
-Kartica **Istorija diktata** čuva poslednja 3 uspešna rezultata lokalno na
-telefonu. Dodirni bilo koju stavku da ceo tekst kopiraš u clipboard; dugme
+Kartica **Istorija diktata** čuva do 100 poslednjih diktata, sa vremenom, lokalno
+na telefonu. Dodirni bilo koju stavku da ceo tekst kopiraš u clipboard; dugme
 **Obriši istoriju** briše samo tu lokalnu listu.
 
 Podrazumevane skraćenice su u `Abbreviations.kt`, lista `DEFAULT`. Na telefonu
@@ -502,6 +500,8 @@ app/src/main/java/studio/room211/diktat/
   GlasovnaTastatura.kt   glasovna tastatura (mikrofon na Gboard-u)
   Prepoznaj.kt           zajedničko prepoznavanje za oba puta preko tastature
   TileService.kt         rezervni okidač
+  Ivica.kt               trake na ivicama i njihova podešavanja
+  PanelIstorije.kt       poslednji diktati na potez i zadržavanje
   Recorder.kt            mikrofon → 16 kHz PCM
   WebStt.kt              endpoint i parsiranje odgovora
   OpenAiTranscription.kt završeni upload na OpenAI gpt-transcribe endpoint
@@ -518,7 +518,13 @@ sistemski PASTE, koji čuva stvarni sadržaj i položaj kursora. Kod ne uklanja
 izgovorenu reč „poruka”. Testovi: `./gradlew test`; proba na telefonu: prazno
 polje, postojeći tekst i diktat koji zaista počinje rečju „poruka”.
 
-## Ispravka upisa 1.76
+## Upis bez clipboard-a (1.126)
+
+Zamenjuje 1.75 i 1.76: PASTE se više ne koristi. Android 13+ upisuje kroz
+`AccessibilityInputConnection.commitText`; `SET_TEXT` ostaje samo za prazno polje.
+`commitText` ne vraća uspeh, pa se posle predaje nikad ne pokušava ponovo.
+
+## Ispravka upisa 1.76 (zamenjeno)
 
 Završni upis koristi sistemski PASTE, koji obrađuje stvarni sadržaj i selekciju
 u ciljnoj aplikaciji. Natpis polja se više ne koristi za sastavljanje poruke,

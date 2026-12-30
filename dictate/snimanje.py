@@ -10,7 +10,7 @@ import threading
 import time
 import traceback
 
-from . import audio, config, dijagnostika, dnevnik, geministt, insert, nastavak, potrosnja, rezerva, sonioxstt
+from . import audio, boja_cilja, config, dijagnostika, dnevnik, geministt, insert, nastavak, potrosnja, rezerva, sonioxstt
 from .pomoc import _short_error
 
 # Koliko posle repa STOP sme da ceka pre nego sto osigurac oslobodi mikrofon.
@@ -139,6 +139,7 @@ class Snimanje:
             self._live_waiting = False
             self._live_last_update_at = time.monotonic()
             self._kopirano_do = 0
+            self._boja().pokreni()
             self._record_started_at = time.monotonic()
             recorder.pokrenuto = self._record_started_at
             self.tisina.pocni(self.cfg)
@@ -150,6 +151,12 @@ class Snimanje:
 
         threading.Thread(target=self._run_session, args=(recorder,), daemon=True).start()
         return True
+
+    def _boja(self):
+        """Provera fokusa za boju okvira; pravi se pri prvom diktatu."""
+        if getattr(self, "_boja_cilja", None) is None:
+            self._boja_cilja = boja_cilja.BojaCilja(aktivno=lambda: self._recorder is not None)
+        return self._boja_cilja
 
     def _novi_snimak(self):
         """Zvuk za rezervni prepis: na disku samo ako je to uključeno, inače u memoriji."""
@@ -172,6 +179,7 @@ class Snimanje:
             recorder.zaustavljen = True
             recorder.stop_u = time.monotonic()
             recorder.cilj_na_stop = insert.cilj_na_stop()
+            self._boja().stani()
         dnevnik.zapisi("stop", sesija=getattr(recorder, "session", None))
         # Istorija mora prethoditi promeni faze i skrivanju okvira.
         self._unesi_vidljivi_prepis(recorder)
@@ -629,6 +637,7 @@ class Snimanje:
             return
         if cilj == "bez_polja":
             if insert.kopiraj_bez_polja(tekst):
+                self._kopirano_bez_polja = True
                 self._kopirano_do = time.monotonic() + 2
             return
         nepotvrdjeno = False
@@ -648,6 +657,7 @@ class Snimanje:
                 self._lepljenje_nije_uspelo(tekst)
                 raise
         if nepotvrdjeno:
+            self._kopirano_bez_polja = False      # cilj nejasan: obicna boja
             self._kopirano_do = time.monotonic() + 2
 
     def _lepljenje_nije_uspelo(self, tekst):

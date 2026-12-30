@@ -90,11 +90,12 @@ class PilulaIzgledTest {
     }
 
     @Test
-    fun povrsinaJeNeprovidnaAUgloviSuProvidni() {
+    fun povrsinaJe85PostoAUgloviSuProvidni() {
         prikazi("gore")
         val b = slika()
         for ((x, y) in listOf(0 to 0, b.width - 1 to 0, 0 to b.height - 1, b.width - 1 to b.height - 1))
             assertEquals(0, Color.alpha(b.getPixel(x, y)))
+        // Bez servisa Pristupacnosti sistem sam svede prozor na 80 %, pa se ne sabira.
         assertEquals(Izgled.POVRSINA, b.getPixel(b.width - 60, b.height / 2))
         assertEquals(Izgled.IVICA, b.getPixel(b.width / 2, 1))
         // Izmedju ugla i ivice nema svetlog ni tamnog pojasa: samo te dve boje.
@@ -141,5 +142,35 @@ class PilulaIzgledTest {
         assertEquals(3.82f, t[k + 1], 0.02f)
         // Ugao se smanjuje kad je okvir nizak.
         assertEquals(95f, Squircle.tacke(0f, 0f, 100f, 10f, 24f)[0], 0.01f)
+    }
+
+    @Test
+    @Okruzenje(sdk = [30], qualifiers = "w411dp-h891dp-xxhdpi", application = android.app.Application::class)
+    fun podlogaJeProvidnaATekstIIvicaNisu() {
+        prikazi("gore")
+        val b = slika()
+        assertEquals(217, Color.alpha(b.getPixel(b.width - 60, b.height / 2)))
+        assertEquals(Izgled.IVICA, b.getPixel(b.width / 2, 1))
+        assertEquals(255, Color.alpha(tekst.currentTextColor))
+        assertEquals(1f, params.alpha)
+    }
+
+    @Test
+    fun providnostSeNeSabiraSaSistemskom() {
+        val obican = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        val servis = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        assertTrue(Pilula.sistemProvidi(obican, 31))
+        assertEquals(listOf(false, false), listOf(Pilula.sistemProvidi(obican, 30), Pilula.sistemProvidi(servis, 34)))
+    }
+
+    /** Bela je najgora pozadina za svetao tekst; ostale su za proveru. */
+    @Test
+    fun kontrastPrekoSvakePozadine() {
+        for (iza in listOf(Color.WHITE, Color.BLACK, Color.YELLOW, Color.CYAN, Color.MAGENTA))
+            for (podloga in listOf(Izgled.POVRSINA, Izgled.ZUTA_POVRSINA))
+                for (t in listOf(Izgled.TEKST, Izgled.PRIGUSENO)) {
+                    val mesano = androidx.core.graphics.ColorUtils.compositeColors(Izgled.providna(podloga), iza)
+                    assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(t, mesano) >= 4.5)
+                }
     }
 }

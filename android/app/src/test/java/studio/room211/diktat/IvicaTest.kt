@@ -68,7 +68,7 @@ class IvicaTest {
         pref.edit().putBoolean("ukljuceno", true).commit()
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         Ivica.pripremi(activity)
-        val traka = Ivica.Traka(activity)
+        val traka = Ivica.Traka(activity, false)
         bitmap(traka, 44, 1400)
         fun dodir(akcija: Int, x: Float) = MotionEvent.obtain(0L, 0L, akcija, x, 100f, 0).let {
             traka.dispatchTouchEvent(it); it.recycle()
@@ -129,9 +129,9 @@ class IvicaTest {
         assertTrue(kontrast(onPrimary, primary) >= 4.5)
         assertTrue(kontrast(prigusen, povrsina) >= 4.5)
         // Mikrofon stvarno crta tim bojama.
-        val spreman = bitmap(Ivica.MikrofonGesta(context).apply { spreman = true }, 142, 104)
+        val spreman = bitmap(Ivica.MikrofonGesta(context, false).apply { spreman = true }, 142, 104)
         assertEquals(Ui.boja(prozor, primary), spreman.getPixel(110, 52))
-        val rano = bitmap(Ivica.MikrofonGesta(context), 142, 104)
+        val rano = bitmap(Ivica.MikrofonGesta(context, false), 142, 104)
         assertEquals(Ui.boja(prozor, povrsina), rano.getPixel(110, 52))
     }
 
@@ -174,8 +174,8 @@ class IvicaTest {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         Ivica.pripremi(activity)
         val pref = context.getSharedPreferences("ivica", 0)
-        val traka = Ivica.Traka(activity)
-        val prikaz = Ivica.MikrofonGesta(activity).apply { spreman = true }
+        val traka = Ivica.Traka(activity, false)
+        val prikaz = Ivica.MikrofonGesta(activity, false).apply { spreman = true }
         try {
             pref.edit().putBoolean("rucica", true).commit()
             val vidljiva = bitmap(traka, 44, 168)
@@ -250,7 +250,7 @@ class IvicaTest {
             glavni.performClick()
             glavni.performClick()
             assertTrue(levo.isChecked)
-            assertTrue(pref.getBoolean("levo", false))
+            assertEquals("left", pref.getString("strana", null))
             assertFalse(rucica.isChecked)
             assertFalse(vibracija.isChecked)
         } finally {

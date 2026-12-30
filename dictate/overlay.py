@@ -1,7 +1,7 @@
 """Okviri diktata: prepis uzivo (`LivePanel`) i mala kartica stanja (`Overlay`).
 
-Od 1.115 oba izgledaju kao kartice Agent Deska: ista tamna neprovidna
-povrsina, tanka ivica, squircle uglovi. Stanje se vidi po boji ivice i teksta:
+Od 1.115 oba izgledaju kao kartice Agent Deska: ista tamna
+povrsina (od 1.126 neprovidna 85 %), tanka ivica, squircle uglovi. Stanje se vidi po boji ivice i teksta:
 
     snima      zeleno     obradjuje / kasni   zuto     greska   crveno
 
@@ -15,8 +15,9 @@ Dve stvari koje nisu ocigledne:
     zaokruzuje nanize, a `NSLineBreakByTruncatingHead` onda odsece POCETAK i
     zalepi "…" — pa "snimam" postane "…imam".
 
-  * Pozadina je obican sloj sa `cornerRadius`, ne `NSVisualEffectView`:
-    staklo i providnost je korisnik odbio. Providni su samo uglovi prozora.
+  * Pozadina su dva `CAShapeLayer`-a, ne `NSVisualEffectView`: staklo i
+    zamucenje je korisnik odbio, a blagu providnost podloge trazio (1.126).
+    Ivica je prsten, da se ne vidi kroz podlogu; tekst i ivica su neprovidni.
 
 Svi metodi se smeju zvati SAMO sa glavne niti (rumps Timer je na njoj).
 """
@@ -32,16 +33,18 @@ from Foundation import NSMakeRect
 POVRSINA = (0x17 / 255, 0x17 / 255, 0x17 / 255)          # .files-card
 IVICA = (0x3A / 255, 0x3A / 255, 0x3A / 255)             # .files-card
 TEKST = (0xF2 / 255, 0xF2 / 255, 0xF2 / 255)             # tekst poruke
-PRIGUSENO = (0x99 / 255, 0x99 / 255, 0x99 / 255)
+# Svetlije od Agent Deska (999999): preko providne podloge mora 4,5:1.
+PRIGUSENO = (0xC4 / 255, 0xC4 / 255, 0xC4 / 255)
 ZUTO = (0xF4 / 255, 0xC7 / 255, 0x5B / 255)              # radi / kasni
 ZUTA_POVRSINA = (0x38 / 255, 0x31 / 255, 0x21 / 255)     # zuta 15 % preko povrsine
 ZELENO = (0x98 / 255, 0xCF / 255, 0xA6 / 255)
 CRVENO = (0xFF / 255, 0x7B / 255, 0x72 / 255)
 CRVENA_POVRSINA = (0x48 / 255, 0x29 / 255, 0x2E / 255)   # --voice-error-fill
 CRVEN_TEKST = (0xFF / 255, 0xD0 / 255, 0xCD / 255)       # --voice-error-text
-# CSS `corner-shape: squircle` od 24 px (--r-polje) i Apple `continuous` nisu
-# ista kriva: izmereno po redovima piksela, 24 px odgovara ovde 14 pt.
-UGAO = 14.0
+# CSS `corner-shape: squircle` od 24 px (--r-polje): ista superelipsa
+# |x|^4 + |y|^4 = 1 kao `Squircle` u android/.../Kartica.kt.
+UGAO = 24.0
+NEPROVIDNOST = 0.85      # samo podloga
 
 HEIGHT = 36.0
 PAD_X = 16.0
@@ -64,50 +67,73 @@ STATES = {
 STATES["thinking"] = STATES["processing"]
 
 
-def _cgcolor(rgb):
+def _cgcolor(rgb, neprovidnost=1.0):
     # sRGB kao na vebu; „Generic RGB” bi iste brojeve prikazao svetlije.
-    return Quartz.CGColorCreateSRGB(rgb[0], rgb[1], rgb[2], 1.0)
+    return Quartz.CGColorCreateSRGB(rgb[0], rgb[1], rgb[2], neprovidnost)
 
 
 def _nscolor(rgb):
     return AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_(rgb[0], rgb[1], rgb[2], 1.0)
 
 
-def _zaobljen(frame, ugao):
-    v = AppKit.NSView.alloc().initWithFrame_(frame)
-    v.setWantsLayer_(True)
-    v.layer().setCornerRadius_(ugao)
-    v.layer().setCornerCurve_(Quartz.kCACornerCurveContinuous)
-    return v
+def _squircle(putanja, x, y, w, h, ugao, koraka=16):
+    r = max(0.0, min(ugao, w / 2, h / 2))
+    centri = ((x + w - r, y + r), (x + w - r, y + h - r), (x + r, y + h - r), (x + r, y + r))
+    prva = True
+    for u, (cx, cy) in enumerate(centri):
+        for k in range(koraka + 1):
+            t = math.pi / 2 * (u - 1 + k / koraka)
+            c, s = math.cos(t), math.sin(t)
+            tx = cx + r * math.copysign(math.sqrt(abs(c)), c)
+            ty = cy + r * math.copysign(math.sqrt(abs(s)), s)
+            (Quartz.CGPathMoveToPoint if prva else Quartz.CGPathAddLineToPoint)(putanja, None, tx, ty)
+            prva = False
+    Quartz.CGPathCloseSubpath(putanja)
 
 
 class _Kartica:
-    """Povrsina oba okvira: neprovidna, squircle uglovi, tanka ivica.
-
-    Ivica je zaseban pogled ispod povrsine, ne `borderWidth` sloja: on uz
-    `continuous` krivu pravi prelom od jednog piksela gde se ugao zavrsava.
-    """
+    """Podloga oba okvira: squircle uglovi, blago providna povrsina, tanka ivica."""
 
     def __init__(self, frame):
-        self.pogled = _zaobljen(frame, UGAO)
-        self._unutra = _zaobljen(self.pogled.bounds(), UGAO)
-        self.pogled.addSubview_(self._unutra)
+        self.pogled = AppKit.NSView.alloc().initWithFrame_(frame)
+        self.pogled.setWantsLayer_(True)
+        self._povrsina = Quartz.CAShapeLayer.layer()
+        self._ivica = Quartz.CAShapeLayer.layer()
+        self._ivica.setFillRule_(Quartz.kCAFillRuleEvenOdd)
+        ekran = AppKit.NSScreen.mainScreen()
+        for sloj in (self._povrsina, self._ivica):
+            sloj.setContentsScale_(ekran.backingScaleFactor() if ekran else 2.0)
+            self.pogled.layer().addSublayer_(sloj)
         self.oboji(POVRSINA, IVICA, 1.0)
 
     def oboji(self, povrsina, ivica, debljina):
         self._debljina = debljina
-        self.pogled.layer().setBackgroundColor_(_cgcolor(ivica))
-        self._unutra.layer().setBackgroundColor_(_cgcolor(povrsina))
-        self._unutra.layer().setCornerRadius_(UGAO - debljina)
+        self._bez_animacije(lambda: (
+            self._povrsina.setFillColor_(_cgcolor(povrsina, NEPROVIDNOST)),
+            self._ivica.setFillColor_(_cgcolor(ivica))))
         self._smesti()
 
     def velicina(self, width, height):
         self.pogled.setFrame_(NSMakeRect(0, 0, width, height))
         self._smesti()
 
+    @staticmethod
+    def _bez_animacije(posao):
+        # Sloj koji nije sloj pogleda svaku promenu inace animira 0,25 s.
+        Quartz.CATransaction.begin()
+        Quartz.CATransaction.setDisableActions_(True)
+        posao()
+        Quartz.CATransaction.commit()
+
     def _smesti(self):
-        self._unutra.setFrame_(AppKit.NSInsetRect(
-            self.pogled.bounds(), self._debljina, self._debljina))
+        v = self.pogled.bounds().size
+        d = self._debljina
+        unutra = Quartz.CGPathCreateMutable()
+        _squircle(unutra, d, d, v.width - 2 * d, v.height - 2 * d, UGAO - d)
+        prsten = Quartz.CGPathCreateMutable()
+        _squircle(prsten, 0, 0, v.width, v.height, UGAO)
+        Quartz.CGPathAddPath(prsten, None, unutra)
+        self._bez_animacije(lambda: (self._povrsina.setPath_(unutra), self._ivica.setPath_(prsten)))
 
 
 class Overlay:
@@ -305,6 +331,7 @@ TITL_PAD_X = 20.0         # unutrasnji luft kartice levo i desno
 TITL_PAD_Y = 16.0         # i gore i dole
 TITL_RAZMAK = 5.0         # dodatni razmak izmedju redova (red oko 1,5 slova)
 PLACEHOLDER = "Listening…"
+KOPIRANO = "Copied"
 # 1.104: okvir raste red po red do LIVE_REDOVA, posle toga se vide samo
 # poslednji redovi (stari izlaze gore), bez velikog praznog pravougaonika.
 LIVE_REDOVA = 5
@@ -409,7 +436,8 @@ class LivePanel:
 
     Izgled (od 1.115): tamna kartica kao u Agent Desku, fiksne sirine, dole,
     tekst levo. Kad prepis kasni, ivica je zuta i povrsina blago zuta; kad je
-    veza pala, isto to u crvenom. Tekst se pri tome ne pomera.
+    veza pala, isto to u crvenom. Kad polje sigurno nije izabrano, zuti su samo
+    ivica i oznaka („Listening…”, „Copied”). Tekst se pri tome ne pomera.
 
     Panel je `NonactivatingPanel`, propusta klik i nikad ne uzima fokus, jer
     tekst mora da ode u polje koje je bilo aktivno pre diktata.
@@ -422,6 +450,7 @@ class LivePanel:
         self._view = None
         self._delayed = False
         self._error = False
+        self._bez_polja = False
         self._status = 0          # koliko znakova na pocetku je poruka stanja
         self._visible = False
         self._text = ""
@@ -447,7 +476,6 @@ class LivePanel:
             False,
         )
         panel.setLevel_(AppKit.NSScreenSaverWindowLevel)
-        # Kartica je neprovidna; providni su samo uglovi prozora izvan nje.
         # Bez senke: ona je ispod donje ivice pravila siv pojas (1.102).
         panel.setOpaque_(False)
         panel.setBackgroundColor_(AppKit.NSColor.clearColor())
@@ -478,6 +506,10 @@ class LivePanel:
         """Veza je pala za stalno: ista kartica u crvenom, uz poruku stanja."""
         self._stanje("_error", error)
 
+    def set_bez_polja(self, bez_polja: bool):
+        """Fokus sigurno nije u polju: zuta ivica i oznaka, povrsina ista."""
+        self._stanje("_bez_polja", bez_polja)
+
     def _stanje(self, polje, novo):
         self._build()
         if bool(novo) == getattr(self, polje):
@@ -487,11 +519,15 @@ class LivePanel:
             self._kartica.oboji(CRVENA_POVRSINA, CRVENO, 2.0)
         elif self._delayed:
             self._kartica.oboji(ZUTA_POVRSINA, ZUTO, 2.0)
+        elif self._bez_polja:
+            self._kartica.oboji(POVRSINA, ZUTO, 2.0)
         else:
             self._kartica.oboji(POVRSINA, IVICA, 1.0)
         self._crtaj()
 
     def _boja_teksta(self):
+        if self._bez_polja and not self._error and self._text in ("", PLACEHOLDER, KOPIRANO):
+            return _nscolor(ZUTO)
         return _nscolor(PRIGUSENO if self._text in ("", PLACEHOLDER) else TEKST)
 
     def _width(self) -> float:
@@ -558,3 +594,4 @@ class LivePanel:
         if self._view is not None:
             self.set_delayed(False)
             self.set_error(False)
+            self.set_bez_polja(False)

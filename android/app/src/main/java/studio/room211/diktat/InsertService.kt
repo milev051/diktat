@@ -1,33 +1,63 @@
 package studio.room211.diktat
 
 import android.accessibilityservice.AccessibilityService
-import android.content.ClipData
-import android.content.ClipboardManager
+import android.accessibilityservice.InputMethod
+import android.os.Build
 import android.os.Bundle
+import android.text.InputType
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inputmethod.EditorInfo
+import androidx.annotation.RequiresApi
+
+/** Kojim putem tekst ide u polje (1.126). Clipboard nije nijedan od njih. */
+internal object PutUpisa {
+    enum class Put { VEZA, SET_TEXT, NISTA }
+
+    /**
+     * `veza`: aktivna veza sa urednikom (API 33+), upisuje na kursor i menja
+     * selekciju. `praznoPolje`: SET_TEXT menja ceo sadrzaj, pa sme samo tada.
+     * `cekajVezu`: veza ume da kasni za fokusom, pa SET_TEXT ne ide odmah.
+     */
+    fun izaberi(veza: Boolean, praznoPolje: Boolean, zabranjeno: Boolean, cekajVezu: Boolean): Put = when {
+        zabranjeno -> Put.NISTA
+        veza -> Put.VEZA
+        praznoPolje && !cekajVezu -> Put.SET_TEXT
+        else -> Put.NISTA
+    }
+
+    fun lozinka(tip: Int): Boolean {
+        val varijanta = tip and InputType.TYPE_MASK_VARIATION
+        return when (tip and InputType.TYPE_MASK_CLASS) {
+            InputType.TYPE_CLASS_TEXT -> varijanta == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                varijanta == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                varijanta == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            InputType.TYPE_CLASS_NUMBER -> varijanta == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
+    }
+}
 
 /**
- * Upisuje prepoznat tekst u polje u kome je kursor.
+ * Upisuje prepoznat tekst u polje u kome je kursor, bez clipboard-a (1.126).
  *
- * Dve stvari koje nisu ocigledne:
+ * Glavni put je veza sa urednikom teksta koju Android 13+ daje servisu
+ * Pristupacnosti (`flagInputMethodEditor`): isti upis kao sa tastature, na
+ * kursor, nezavisno od toga koja je tastatura ukljucena.
  *
- *   * ACTION_PASTE ide PRE ACTION_SET_TEXT. Paste postuje poziciju kursora i
- *     prolazi u aplikacijama koje SET_TEXT tiho odbijaju, a SET_TEXT zamenjuje
- *     ceo sadrzaj polja pa mora rucno da vraca kursor na kraj.
- *
- *   * Trazi se u vise pokusaja. Aktivnost pokrenuta bocnim tasterom tek sto se
- *     zatvorila, pa fokus jos nije stigao nazad u polje — prvi pokusaj skoro
- *     uvek promasi. To je bio razlog zasto je tekst zavrsavao u clipboard-u.
- *
- * Zove se iz radne niti, jer ceka izmedju pokusaja.
+ * Trazi se u vise pokusaja. Aktivnost pokrenuta bocnim tasterom tek sto se
+ * zatvorila, pa fokus jos nije stigao nazad u polje i prvi pokusaj skoro uvek
+ * promasi. Zato se zove iz radne niti.
  */
 class InsertService : AccessibilityService() {
+
+    enum class Ishod { UPISANO, NEMA_POLJA, NIJE_PRIMLJENO }
 
     companion object {
         private const val TRIES = 12
         private const val WAIT_MS = 120L
-        private const val CLIP_RESTORE_MS = 450L
+        /** Toliko pokusaja se ceka veza pre nego sto SET_TEXT dobije red. */
+        private const val CEKAJ_VEZU = 3
 
         @Volatile
         private var instance: InsertService? = null
@@ -36,30 +66,14 @@ class InsertService : AccessibilityService() {
 
         /**
          * Kontekst za prozor trake (1.103). Prozor servisa pristupacnosti je
-         * pouzdan, pa ga sistem crta potpuno neprovidno i kad propusta dodire;
+         * pouzdan, pa ga sistem crta kako je zadato i kad propusta dodire;
          * obican prozor preko aplikacija Android 12+ tada svede na ~80 %.
          */
         fun kontekstZaTraku(): android.content.Context? = instance
 
-        /** Vraca true ako je tekst zaista negde upisan. */
-        fun insert(text: String, restoreClipboard: Boolean = false): Boolean =
-            instance?.insertNow(text, restoreClipboard) ?: false
-
-        fun previewLive(text: String): Boolean = instance?.previewNow(text) ?: false
-
-        fun commitLive(text: String, restoreClipboard: Boolean): Boolean =
-            instance?.commitNow(text, restoreClipboard) ?: false
-
-        fun finishLive() { instance?.finishNow() }
-
-        /**
-         * Ima li uopste polja u koje bi tekst mogao da udje.
-         * Bez pokusaja i cekanja — zove se pre snimanja, mora da bude trenutno.
-         */
-        fun hasInputField(): Boolean = instance?.findEditable()?.let {
-            runCatching { @Suppress("DEPRECATION") it.recycle() }
-            true
-        } ?: false
+        /** Tekst mora vec da bude u istoriji: ovde se nigde drugde ne cuva. */
+        fun insert(text: String, pokusaja: Int = TRIES): Ishod =
+            instance?.insertNow(text, pokusaja) ?: Ishod.NEMA_POLJA
     }
 
     private var odjavaEkrana: (() -> Unit)? = null
@@ -73,208 +87,84 @@ class InsertService : AccessibilityService() {
 
     override fun onDestroy() {
         instance = null
-        Ivica.tastatura(null)
         Ivica.osvezi()
         odjavaEkrana?.invoke()
         odjavaEkrana = null
         super.onDestroy()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED || !Ivica.pratiProzore()) return
-        val vrh = windows.firstOrNull { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD }
-            ?.let { prozor -> android.graphics.Rect().apply { prozor.getBoundsInScreen(this) }.top }
-        Ivica.tastatura(vrh)
-    }
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
 
-    private var liveNode: AccessibilityNodeInfo? = null
-    private var livePreview = ""
-    private var liveBlocked = false
-
-    @Synchronized
-    private fun previewNow(text: String): Boolean {
-        if (text.isBlank() || liveBlocked) return false
-        val node = findEditable() ?: return false.also { liveBlocked = true }
-        try {
-            if (liveNode != null && node != liveNode) {
-                liveBlocked = true
-                return false
-            }
-            val (kind, current) = sadrzaj(node)
-            if (kind == Sadrzaj.NEJASNO) {
-                liveBlocked = true
-                return false
-            }
-            val replacement = if (livePreview.isEmpty()) current + text else {
-                if (!current.endsWith(livePreview)) {
-                    liveBlocked = true
-                    return false
-                }
-                current.dropLast(livePreview.length) + text
-            }
-            if (!setExact(node, replacement)) {
-                liveBlocked = true
-                return false
-            }
-            if (liveNode == null) liveNode = AccessibilityNodeInfo.obtain(node)
-            livePreview = text
-            return true
-        } finally {
-            @Suppress("DEPRECATION") node.recycle()
-        }
-    }
-
-    @Synchronized
-    private fun commitNow(text: String, restoreClipboard: Boolean): Boolean {
-        val oldNode = liveNode
-        val oldPreview = livePreview
-        val node = findEditable()
-        if (node != null) {
-            try {
-                if (oldNode != null && node == oldNode) {
-                    val (kind, current) = sadrzaj(node)
-                    if (kind != Sadrzaj.NEJASNO && !current.endsWith(oldPreview)) {
-                        // Korisnik je izmenio privremeni tekst: ne dodaj duplikat.
-                        clearLive()
-                        return true
-                    }
-                    if (kind != Sadrzaj.NEJASNO && current.endsWith(oldPreview) &&
-                        setExact(node, current.dropLast(oldPreview.length) + text)
-                    ) {
-                        clearLive()
-                        return true
-                    }
-                }
-            } finally {
-                @Suppress("DEPRECATION") node.recycle()
-            }
-        }
-        // Ako je fokus presao u drugo polje, ukloni samo svoj nedovrseni rep.
-        rollbackLive()
-        clearLive()
-        return insertNow(text, restoreClipboard)
-    }
-
-    @Synchronized
-    private fun finishNow() {
-        rollbackLive()
-        clearLive()
-    }
-
-    private fun rollbackLive() {
-        val oldNode = liveNode ?: return
-        if (!oldNode.refresh()) return
-        val (kind, current) = sadrzaj(oldNode)
-        if (kind != Sadrzaj.NEJASNO && livePreview.isNotEmpty() &&
-            current.endsWith(livePreview)) {
-            setExact(oldNode, current.dropLast(livePreview.length))
-        }
-    }
-
-    private fun clearLive() {
-        liveNode?.let { @Suppress("DEPRECATION") it.recycle() }
-        liveNode = null
-        livePreview = ""
-        liveBlocked = false
-    }
+    @RequiresApi(33)
+    override fun onCreateInputMethod(): InputMethod = InputMethod(this)
 
     // ------------------------------------------------------------------
 
-    /**
-     * PASTE je prvi: ciljna aplikacija sama obradjuje natpis i selekciju.
-     *
-     * Accessibility tekst moze biti natpis i kada postoji selekcija.
-     * Zato ne rekonstruisemo sadrzaj polja. SET_TEXT je rezerva samo za
-     * eksplicitno prazno polje; ostalo ostaje u clipboard-u ako PASTE ne radi.
-     */
     @Synchronized
-    private fun insertNow(text: String, restoreClipboard: Boolean): Boolean {
-        repeat(TRIES) {
-            val node = findEditable()?.takeUnless { zakljucanEkran(it) }
-            if (node != null) {
-                // Native PASTE sam razlikuje natpis i tekst i postuje kursor.
-                // node.text se nikad ne nadovezuje: WebView ume da prijavi
-                // natpis kao tekst cak i sa selekcijom na njegovom kraju.
-                val previous = if (restoreClipboard) currentClip() else null
-                putOnClipboard(text)
-                val done = paste(node)
-                runCatching { @Suppress("DEPRECATION") node.recycle() }
-                if (done) {
-                    if (restoreClipboard) {
-                        Thread.sleep(CLIP_RESTORE_MS)
-                        putOnClipboard(previous ?: "")
-                    }
-                    return true
+    private fun insertNow(text: String, pokusaja: Int): Ishod {
+        var imaPolja = false
+        repeat(pokusaja) { i ->
+            val node = findEditable()
+            try {
+                val urednik = if (Build.VERSION.SDK_INT >= 33) Veza.urednik(this, node != null) else null
+                if (node != null || urednik != null) imaPolja = true
+                val praznoPolje = node != null && InputContent.setTextFallback(
+                    node.text?.toString().orEmpty(), node.isShowingHintText, text) != null
+                when (PutUpisa.izaberi(
+                    veza = urednik != null,
+                    praznoPolje = praznoPolje,
+                    zabranjeno = zabranjeno(node, urednik),
+                    cekajVezu = Build.VERSION.SDK_INT >= 33 && i < minOf(CEKAJ_VEZU, pokusaja - 1),
+                )) {
+                    // Posle predaje se nikad ne pokusava ponovo: commitText ne
+                    // vraca uspeh, a drugi pokusaj bi mogao da upise dvaput.
+                    PutUpisa.Put.VEZA -> if (Veza.upisi(this, text)) return zapisi("veza")
+                    PutUpisa.Put.SET_TEXT -> if (setExact(node!!, text)) return zapisi("set_text")
+                    PutUpisa.Put.NISTA -> {}
                 }
-                // SET_TEXT je dozvoljen samo kad nema sadrzaja za cuvanje.
-                // Ne ponavljaj PASTE posle uspesnog upisa.
-                val fallbackNode = findEditable()?.takeUnless { zakljucanEkran(it) }
-                if (fallbackNode != null) {
-                    try {
-                        val replacement = InputContent.setTextFallback(
-                            fallbackNode.text?.toString().orEmpty(),
-                            fallbackNode.isShowingHintText,
-                            text,
-                        )
-                        if (replacement != null && setText(fallbackNode, "", replacement)) {
-                            if (restoreClipboard) putOnClipboard(previous ?: "")
-                            return true
-                        }
-                    } finally {
-                        @Suppress("DEPRECATION") fallbackNode.recycle()
-                    }
-                }
+            } finally {
+                runCatching { @Suppress("DEPRECATION") node?.recycle() }
             }
-            Thread.sleep(WAIT_MS)
+            if (i < pokusaja - 1) Thread.sleep(WAIT_MS)
         }
-        // Upis nije prosao — tekst ide u clipboard i kad je vracanje ukljuceno,
-        // jer je izgubiti ga gore od toga da ostane zapisan.
-        putOnClipboard(text)
-        return false
+        val ishod = if (imaPolja) Ishod.NIJE_PRIMLJENO else Ishod.NEMA_POLJA
+        zapisi(ishod.name.lowercase())
+        return ishod
     }
 
-    /** Polje zakljucanog ekrana (PIN, lozinka): diktat tu nikad ne ide (1.111). */
-    private fun zakljucanEkran(node: AccessibilityNodeInfo): Boolean =
-        Zakljucavanje.zakljucan(this) &&
-            (node.isPassword || node.packageName?.toString() == "com.android.systemui")
-
-    private fun currentClip(): String =
-        getSystemService(ClipboardManager::class.java)
-            ?.primaryClip?.takeIf { it.itemCount > 0 }
-            ?.getItemAt(0)?.coerceToText(this)?.toString()
-            ?: ""
-
-    private fun paste(node: AccessibilityNodeInfo): Boolean =
+    private fun zapisi(put: String): Ishod {
         runCatching {
-            node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-            node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
-        }.getOrDefault(false)
-
-    /** Sta `node.text` zapravo znaci na ovom polju. */
-    private enum class Sadrzaj { PRAZNO, TEKST, NEJASNO }
-
-    /**
-     * `node.text` na PRAZNOM polju vraca njegov NATPIS — „Message" u caskanju,
-     * „Ovde probaj diktat" u nasoj probi — pa bi nadovezivanje upisalo taj
-     * natpis ispred izdiktiranog teksta.
-     *
-     * Kursor na nuli postoji i kada WebView prikazuje samo natpis. Takvo
-     * polje je NEJASNO i ide kroz PASTE, bez nadovezivanja na node.text.
-     * Isti put cuva stvaran tekst kada korisnik postavi kursor na pocetak.
-     */
-    private fun sadrzaj(node: AccessibilityNodeInfo): Pair<Sadrzaj, String> {
-        val tekst = node.text?.toString().orEmpty()
-        if (tekst.isEmpty() || node.isShowingHintText) return Sadrzaj.PRAZNO to ""
-        val hint = runCatching { node.hintText?.toString() }.getOrNull()
-        if (InputContent.canAppend(tekst, hint, node.textSelectionStart, node.textSelectionEnd)) {
-            return Sadrzaj.TEKST to tekst
+            Potrosnja.pripremi(this)
+            Potrosnja.upisi("upis put=$put")
         }
-        return Sadrzaj.NEJASNO to tekst
+        return Ishod.UPISANO
     }
 
-    private fun setText(node: AccessibilityNodeInfo, postojece: String, text: String): Boolean =
-        setExact(node, postojece + text)
+    /** Lozinka i PIN nikad, a na zakljucanom telefonu ni sistemska polja (1.111). */
+    private fun zabranjeno(node: AccessibilityNodeInfo?, urednik: EditorInfo?): Boolean {
+        if (node?.isPassword == true || (urednik != null && PutUpisa.lozinka(urednik.inputType))) return true
+        return Zakljucavanje.zakljucan(this) &&
+            (node?.packageName?.toString() == "com.android.systemui" || urednik?.packageName == "com.android.systemui")
+    }
+
+    /** API 33+ stoji zasebno, da stariji Android te klase nikad ne ucita. */
+    @RequiresApi(33)
+    private object Veza {
+        /** Urednik u kome je unos poceo, ili null. TYPE_NULL bez polja nije polje za tekst. */
+        fun urednik(servis: InsertService, imaPolje: Boolean): EditorInfo? {
+            val metoda = servis.inputMethod ?: return null
+            if (!metoda.currentInputStarted || metoda.currentInputConnection == null) return null
+            val info = metoda.currentInputEditorInfo ?: return null
+            return info.takeIf { it.inputType != InputType.TYPE_NULL || imaPolje }
+        }
+
+        fun upisi(servis: InsertService, text: String): Boolean {
+            val veza = servis.inputMethod?.currentInputConnection ?: return false
+            veza.commitText(text, 1, null)
+            return true
+        }
+    }
 
     private fun setExact(node: AccessibilityNodeInfo, merged: String): Boolean =
         runCatching {
@@ -326,10 +216,5 @@ class InsertService : AccessibilityService() {
             focusedEditable(child)?.let { return it }
         }
         return null
-    }
-
-    private fun putOnClipboard(text: String) {
-        getSystemService(ClipboardManager::class.java)
-            ?.setPrimaryClip(ClipData.newPlainText("diktat", text))
     }
 }

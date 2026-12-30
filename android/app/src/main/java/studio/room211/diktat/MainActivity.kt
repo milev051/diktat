@@ -182,11 +182,10 @@ class MainActivity : AppCompatActivity() {
     /**
      * Gasi proces i otvara aplikaciju iznova.
      *
-     * Ako je prepis ostao samo na prikazu, ide u clipboard pre gašenja: polje
-     * u drugoj aplikaciji tada više nije u fokusu, pa se lepi ručno.
+     * Ako je prepis ostao samo na prikazu, ide u istoriju pre gašenja.
      */
     /**
-     * Gasi snimanje, traku i servis (prikazan tekst ide u istoriju i clipboard),
+     * Gasi snimanje, traku i servis (prikazan tekst ide u istoriju),
      * pa aplikaciju pokrece iznova. Proces se gasi, pa nestaje i traka koja bi
      * ostala posle kvara.
      */
@@ -203,11 +202,9 @@ class MainActivity : AppCompatActivity() {
     private fun ponovoPokreni() {
         val tekst = cfg.nedovrseniPrepis.trim()
         if (tekst.isNotBlank()) {
-            getSystemService(ClipboardManager::class.java).setPrimaryClip(
-                ClipData.newPlainText("diktat", tekst)
-            )
+            cfg.addHistory(TextPolish.glasovneKomande(tekst))
             cfg.nedovrseniPrepis = ""
-            cfg.porukaPosleRestarta = "The interrupted transcript is in the clipboard. Paste it into a field."
+            cfg.porukaPosleRestarta = "The interrupted transcript is saved in history."
         }
         val restart = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
@@ -228,13 +225,11 @@ class MainActivity : AppCompatActivity() {
         if (DictationService.isRecording) return
         val tekst = cfg.nedovrseniPrepis.trim()
         if (tekst.isBlank()) return
-        getSystemService(ClipboardManager::class.java).setPrimaryClip(
-            ClipData.newPlainText("diktat", tekst)
-        )
+        cfg.addHistory(TextPolish.glasovneKomande(tekst))
         cfg.nedovrseniPrepis = ""
         Toast.makeText(
             this,
-            "The interrupted transcript is in the clipboard. Paste it into a field.",
+            "The interrupted transcript is saved in history.",
             Toast.LENGTH_LONG,
         ).show()
     }
@@ -306,7 +301,7 @@ class MainActivity : AppCompatActivity() {
             ),
             Provera(
                 "Text input (Accessibility)",
-                "without it, text stays in the clipboard",
+                "without it, text is only saved in history",
                 { InsertService.isRunning },
                 { openAny(Settings.ACTION_ACCESSIBILITY_SETTINGS) },
             ),
@@ -701,8 +696,8 @@ class MainActivity : AppCompatActivity() {
         box.addView(
             body(
                 this,
-                "Without Accessibility, dictation still works, but the text goes to the clipboard " +
-                    "and you paste it yourself. Instead of the side button, you can choose Diktat as " +
+                "Without Accessibility, dictation still works, but the text is only saved in history. " +
+                    "Instead of the side button, you can choose Diktat as " +
                     "Voice input; the keyboard microphone then works the same way.",
             )
         )

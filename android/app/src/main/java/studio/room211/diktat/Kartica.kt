@@ -16,17 +16,23 @@ import kotlin.math.sin
 
 /**
  * Izgled okvira uzivo po uzoru na Agent Desk (1.115), isto kao `overlay.py` na
- * Macu: neprovidna tamna kartica, squircle uglovi, tanka ivica. Vrednosti su iz
+ * Macu: tamna kartica (podloga 85 %, od 1.126), squircle uglovi, tanka ivica. Vrednosti su iz
  * `public/style.css`: `.files-card`, `--r-polje`, `--voice-error-*`.
  */
 internal object Izgled {
     const val POVRSINA = 0xFF171717.toInt()
     const val IVICA = 0xFF3A3A3A.toInt()
     const val TEKST = 0xFFF2F2F2.toInt()
-    const val PRIGUSENO = 0xFF999999.toInt()
+    /** Svetlije od Agent Deska (999999): preko providne podloge mora 4,5:1. */
+    const val PRIGUSENO = 0xFFC4C4C4.toInt()
     const val ZUTO = 0xFFF4C75B.toInt()            // prepis kasni
     const val ZUTA_POVRSINA = 0xFF383121.toInt()   // zuta 15 % preko povrsine
     const val UGAO_DP = 24
+    /** Podloga okvira sa tekstom; tekst i ivica su uvek neprovidni. */
+    const val NEPROVIDNOST = 0.85f
+
+    fun providna(boja: Int, neprovidnost: Float = NEPROVIDNOST) =
+        (boja and 0xFFFFFF) or (Math.round(255 * neprovidnost) shl 24)
 }
 
 /**
@@ -58,7 +64,8 @@ internal object Squircle {
 /** Pozadina okvira. Putanje se racunaju samo kad se promeni velicina ili ivica. */
 internal class Kartica(private val ugao: Float) : Drawable() {
     private val boja = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val spolja = Path()
+    /** Samo ivica (prsten): inace bi se videla kroz providnu podlogu. */
+    private val prsten = Path()
     private val unutra = Path()
     private var povrsina = Izgled.POVRSINA
     private var ivica = Izgled.IVICA
@@ -78,13 +85,16 @@ internal class Kartica(private val ugao: Float) : Drawable() {
 
     private fun izracunaj() {
         val b = RectF(bounds)
-        oblik(spolja, b, ugao)
+        prsten.rewind()
+        prsten.fillType = Path.FillType.EVEN_ODD
+        oblik(prsten, b, ugao)
         b.inset(debljina, debljina)
+        unutra.rewind()
         oblik(unutra, b, ugao - debljina)
+        prsten.addPath(unutra)
     }
 
     private fun oblik(p: Path, b: RectF, r: Float) {
-        p.rewind()
         if (b.isEmpty) return
         val t = Squircle.tacke(b.left, b.top, b.right, b.bottom, r)
         p.moveTo(t[0], t[1])
@@ -93,10 +103,10 @@ internal class Kartica(private val ugao: Float) : Drawable() {
     }
 
     override fun draw(canvas: Canvas) {
-        boja.color = ivica
-        canvas.drawPath(spolja, boja)
         boja.color = povrsina
         canvas.drawPath(unutra, boja)
+        boja.color = ivica
+        canvas.drawPath(prsten, boja)
     }
 
     override fun setAlpha(alpha: Int) {}

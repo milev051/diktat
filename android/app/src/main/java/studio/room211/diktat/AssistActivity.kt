@@ -1,6 +1,7 @@
 package studio.room211.diktat
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 
 /**
@@ -17,7 +18,17 @@ class AssistActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Pokretanje.posalji(this, DictationService.ACTION_TOGGLE, bocniTaster = true)
+        okidac("onCreate", intent)
+    }
+
+    /** `singleInstance`: ako prethodna jos nije unistena, pritisak stize ovde (1.126). */
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        okidac("onNewIntent", intent)
+    }
+
+    private fun okidac(ulaz: String, intent: Intent?) {
+        Pokretanje.asistent(this, ulaz, intent?.action)
         finish()
         overridePendingTransition(0, 0)
     }

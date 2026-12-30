@@ -121,9 +121,10 @@
                 android:resource="@xml/recognition_service" />
         </service>
 
-        <!-- Glasovna tastatura, kao Google Voice Typing: Samsung tastatura je
-             nudi pod „Voice input", pa mikrofon na tastaturi ne zavisi od
-             Google aplikacije. -->
+        <!-- Glasovna tastatura, kao Google Voice Typing: radi na mikrofonu
+             Gboard-a i iz prebacivaca tastatura. Samsung tastatura pod „Voice
+             input" nudi samo Samsung i Google glasovni unos, pa drzanje
+             razmaka na njoj ne moze da vodi u Diktat. -->
         <service
             android:name=".GlasovnaTastatura"
             android:exported="true"

@@ -42,6 +42,8 @@ class Config(context: Context) {
     }
 
     companion object {
+        private val bravaIstorije = Any()
+
         /** Izvori transkripcije; spisak stoji na jednom mestu. */
         val PROVIDERS = MobilePolicy.providers
 
@@ -327,11 +329,6 @@ class Config(context: Context) {
     val abbreviationRules: String
         get() = Abbreviations.defaultText()
 
-    /** Posle uspesnog upisa vrati clipboard kakav je bio — da izdiktirano ne
-     *  ostane u istoriji clipboard-a. */
-    /** Uvek ukljuceno: tekst se ne ostavlja u clipboard-u kad upis prodje. */
-    val restoreClipboard = true
-
     /** Uvek ukljuceno: bez razmaka se recenice slepe pri nadovezivanju. */
     val trailingSpace = true
 
@@ -339,45 +336,53 @@ class Config(context: Context) {
     private val historyLimit = 100
 
     /** Najnoviji uspešni diktati, najviše sto; čuvaju se lokalno. */
-    fun history(): List<String> {
+    /** Diktat iz istorije; `vreme` je 0 za unose sacuvane pre 1.126. */
+    data class Zapis(val tekst: String, val vreme: Long)
+
+    fun history(): List<String> = zapisi().map { it.tekst }
+
+    fun zapisi(): List<Zapis> {
         val raw = prefs.getString("history", null) ?: return emptyList()
         return runCatching {
             val json = JSONArray(raw)
-            val values = (0 until json.length()).mapNotNull { index ->
-                json.optString(index).takeIf { it.isNotBlank() }
+            (0 until json.length()).mapNotNull { i ->
+                // Do 1.126 je unos bio samo tekst.
+                val o = json.optJSONObject(i)
+                val zapis = if (o != null) Zapis(o.optString("t"), o.optLong("at")) else Zapis(json.optString(i), 0)
+                zapis.takeIf { it.tekst.isNotBlank() }
             }.take(historyLimit)
-            if (values.size < json.length()) {
-                val trimmed = JSONArray()
-                values.forEach(trimmed::put)
-                prefs.edit().putString("history", trimmed.toString()).apply()
-            }
-            values
         }.getOrDefault(emptyList())
+    }
+
+    /**
+     * Istorija je jedino mesto gde ostaje neupisan tekst (1.126), pa se cuva
+     * odmah (`commit`), a upisi iz vise niti idu jedan po jedan.
+     */
+    private fun sacuvaj(zapisi: List<Zapis>) {
+        val json = JSONArray()
+        for (z in zapisi.take(historyLimit)) json.put(org.json.JSONObject().put("t", z.tekst).put("at", z.vreme))
+        prefs.edit().putString("history", json.toString()).commit()
     }
 
     fun addHistory(text: String) {
         val clean = text.trim()
         if (clean.isBlank()) return
-        val values = history().toMutableList()
-        values.remove(clean)
-        values.add(0, clean)
-        while (values.size > historyLimit) values.removeLast()
-        val json = JSONArray()
-        values.forEach(json::put)
-        prefs.edit().putString("history", json.toString()).apply()
+        synchronized(bravaIstorije) {
+            sacuvaj(listOf(Zapis(clean, System.currentTimeMillis())) + zapisi().filter { it.tekst != clean })
+        }
     }
 
     /** Zakasneli kraj diktata: duzi tekst zamenjuje svoj unos, na istom mestu. */
     fun dopuniHistory(stari: String, novi: String) {
         val clean = novi.trim()
         if (clean.isBlank()) return
-        val values = history().toMutableList()
-        val i = values.indexOf(stari.trim())
-        if (i < 0) return addHistory(clean)
-        values[i] = clean
-        val json = JSONArray()
-        values.forEach(json::put)
-        prefs.edit().putString("history", json.toString()).apply()
+        synchronized(bravaIstorije) {
+            val values = zapisi().toMutableList()
+            val i = values.indexOfFirst { it.tekst == stari.trim() }
+            if (i < 0) return addHistory(clean)
+            values[i] = values[i].copy(tekst = clean)
+            sacuvaj(values)
+        }
     }
 
     fun clearHistory() {

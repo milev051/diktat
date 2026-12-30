@@ -11,6 +11,16 @@ Posle svake izmene u ovom projektu **uvek** uradi ceo ciklus objave:
    `gh release create vX.Y android/app/build/outputs/apk/release/app-release.apk -R milev051/diktat -t "Diktat X.Y" --target main`
 6. Lokalno instaliraj izmene na Mac: `./make_app.sh kod` (posle objave, da instalirana kopija dobije tačnu oznaku verzije bez zastavice `LOKALNA-POPRAVKA`).
 
+## 1.126: panel na zadržavanje, obe strane i upis bez clipboard-a
+
+- **Upis na telefonu:** Diktat više nikad sam ne piše u clipboard. Na Androidu 13+ tekst ide kroz vezu sa urednikom teksta koju servis Pristupačnosti dobija od sistema (`flagInputMethodEditor`), na kursor i preko selekcije. Na starijem Androidu, ili kad veze nema, upisuje se samo u prazno polje. Svaki diktat je pre upisa u istoriji; kad upis ne uspe, okvir kaže „Saved in history“. U polja za lozinku i PIN se ne upisuje. Clipboard se koristi samo na dodir „Copy“.
+- **Zadržavanje:** potez sa ivice i miran prst 0,45 s otvaraju poslednje diktate uz istu ivicu. Dodir na stavku je upisuje u polje sa kursorom, ikonica je kopira, a „Settings“ otvara aplikaciju. Diktat se tada ne pokreće i ne zaustavlja. Panel ne uzima fokus, pa ne dobija ni taster Back; zatvara ga dodir van njega.
+- **Strane:** Left, Right ili Both. Kod Both su položaj, dužina i širina zajednički, a mogu i da se odvoje po strani. Dok prst drži jednu traku, druga se ne računa.
+- **Mesto i oblik:** traka stoji na istom mestu i kad je tastatura otvorena. Strana uz ivicu ekrana je ravna, a obojeno je tačno od početka do kraja zone. Sa uključenom Pristupačnošću traka je iznad tastature; samo sa „prikazom preko drugih aplikacija“ tastatura može da je prekrije.
+- **Bočni taster:** svako okidanje ostavlja red `asistent …` u dnevniku. Ako posle pritiska za Stop reda nema, pritisak nije stigao do Diktata.
+- **Okvir (telefon i Mac):** podloga je neprovidna 85 %, a tekst i ivica potpuno. Kontrast teksta je bar 4,5:1 preko svake pozadine, uz svetliju prigušenu boju.
+- **Mac:** dok diktat traje, ivica i oznaka okvira požute kad polje sigurno nije izabrano (`boja_cilja.py`, dve iste provere zaredom). Nejasan fokus ostaje obične boje. Odluka o upisu na Stop nije menjana.
+
 ## 1.125: duža traka, boje aplikacije i engleski
 
 - **Dužina trake:** od 40 dp do cele bezbedne visine ekrana (računa se po uređaju i orijentaciji). Širina je najviše 48 dp. Android potiskuje Back samo na 200 dp po ivici, pa je na dužoj traci zaštićeno 200 dp oko sredine; van toga Back može da preuzme potez, a tada se diktat ne pokreće i ne zaustavlja.
@@ -42,7 +52,7 @@ Probe pravih servisa (Gemini, Soniox) pokreći sa podešavanjima instalirane apl
 
 ## Android: zaključavanje zaustavlja snimanje (1.111)
 
-Zaključavanje telefona ili gašenje ekrana dok se snima (i tokom obnove veze) radi isto što i Stop: mikrofon se odmah gasi, a izgovoreno ide uobičajenim putem. Ako polje nije dostupno, tekst ide u clipboard i istoriju. Posle otključavanja snimanje se ne nastavlja samo. Dok se snima, ekran se ne gasi sam zbog isteka vremena. Kod: `Zakljucavanje.kt`.
+Zaključavanje telefona ili gašenje ekrana dok se snima (i tokom obnove veze) radi isto što i Stop: mikrofon se odmah gasi, a izgovoreno ide uobičajenim putem. Ako polje nije dostupno, tekst je u istoriji. Posle otključavanja snimanje se ne nastavlja samo. Dok se snima, ekran se ne gasi sam zbog isteka vremena. Kod: `Zakljucavanje.kt`.
 
 ## macOS: kompaktan meni, 2026-11-04
 
@@ -51,7 +61,7 @@ Ovaj odeljak zamenjuje starija macOS uputstva ispod. Android ekran podešavanja 
 - Verzija se ne prikazuje i nema dugmeta za ažuriranje. Nova GitHub verzija se preuzima i instalira sama, tek kada nema snimanja ni teksta koji čeka upis.
 - Početni servis je Gemini Transcribe Live 1 (`gemini-transcribe-live-1`). Može se izabrati i Google Speech-to-Text ili Soniox; izbor se pamti. Gemini 3.5 Transcribe Live je uklonjen u 1.107; ko je imao izabran bilo koji Gemini model (`gemini_live` ili `gemini_live_1`) automatski prelazi na Gemini Transcribe Live 1 sa istim ključem.
 - Aktivacija je uvek prekidač. Neprekidno snimanje je uključeno, a oba servisa automatski staju posle 600 sekundi i traže novu aktivaciju.
-- Oba servisa prikazuju prepis u okviru za snimanje. Od 1.115 je to tamna neprovidna kartica po uzoru na Agent Desk, sa squircle uglovima i tankom ivicom: na Macu dole na sredini, na telefonu ispod statusne trake. Kad prepis kasni, ivica je žuta i površina blago žuta; kad je na Macu veza pala, ista kartica je crvena. Boje i uglovi su na vrhu `dictate/overlay.py` i u `Kartica.kt`.
+- Oba servisa prikazuju prepis u okviru za snimanje. Od 1.115 je to tamna kartica (podloga od 1.126 na 85 %) po uzoru na Agent Desk, sa squircle uglovima i tankom ivicom: na Macu dole na sredini, na telefonu ispod statusne trake. Kad prepis kasni, ivica je žuta i površina blago žuta; kad je na Macu veza pala, ista kartica je crvena. Boje i uglovi su na vrhu `dictate/overlay.py` i u `Kartica.kt`.
 - Jedno dugme `Record mouse button` stoji levo od `Quit`, u istom redu na dnu. Prikazuje snimljeno dugme ili taster unutar okvira. Natpis je poravnat ulevo. Ponovni klik snima drugo; Esc tokom snimanja briše prečicu i ostavlja prozor otvoren. Esc van snimanja zatvara prozor.
 - Ostaju mikrofon, pojedinačna lokalna pravila, pokretanje pri prijavi i istorija teksta do 100 diktata. `Remove punctuation` uklanja interpunkciju kada je uključen (negativna logika); nema zajedničkog prekidača pravila.
 - Taster § je uvek uključen, a ` isključen; njihovi izbori i ukupno snimljeno vreme se ne prikazuju. Snimljeni taster miša nosi naziv `Mouse: F18` ili odgovarajući naziv dugmeta.

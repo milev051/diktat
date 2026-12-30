@@ -2,6 +2,7 @@
 import unittest
 
 import AppKit
+import Quartz
 
 from dictate import overlay
 
@@ -104,7 +105,7 @@ def _boja(rep, x, y):
 
 
 class IzgledKartice(unittest.TestCase):
-    """1.115: kartica po uzoru na Agent Desk, neprovidna, squircle uglovi."""
+    """1.115: kartica po uzoru na Agent Desk; od 1.126 je podloga 85 %."""
 
     def setUp(self):
         AppKit.NSApplication.sharedApplication()
@@ -113,21 +114,22 @@ class IzgledKartice(unittest.TestCase):
         self.panel.set_text("jedan red teksta")
         self.addCleanup(self.panel.hide)
 
-    def _proveri_boju(self, x, y, ocekivano):
+    def _proveri_boju(self, x, y, ocekivano, neprovidnost=1.0):
         rep = _slika(self.panel._panel.contentView())
         # Slika je u prostoru ekrana, pa se i sRGB boja prevodi u njega.
         c = AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_(*ocekivano, 1.0)
         c = c.colorUsingColorSpace_(rep.colorSpace())
         cilj = c.redComponent(), c.greenComponent(), c.blueComponent()
-        for a, b in zip(_boja(rep, x, y), (*cilj, 1.0)):
+        for a, b in zip(_boja(rep, x, y), (*cilj, neprovidnost)):
             self.assertAlmostEqual(a, b, delta=0.03)
 
-    def test_povrsina_neprovidna_uglovi_providni(self):
+    def test_povrsina_85_posto_uglovi_providni(self):
         rep = _slika(self.panel._panel.contentView())
         w, h = rep.pixelsWide(), rep.pixelsHigh()
         for x, y in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
             self.assertEqual(_boja(rep, x, y)[3], 0.0)
-        self._proveri_boju(w - 20, h // 2, overlay.POVRSINA)
+        self._proveri_boju(w - 20, h // 2, overlay.POVRSINA, 0.85)
+        self._proveri_boju(w // 2, 0, overlay.IVICA)      # ivica ostaje puna
         self.assertFalse(self.panel._panel.hasShadow())
         self.assertTrue(self.panel._panel.ignoresMouseEvents())
         self.assertEqual(self.panel._panel.alphaValue(), 1.0)
@@ -138,22 +140,58 @@ class IzgledKartice(unittest.TestCase):
         rep = _slika(p._panel.contentView())
         x, y = rep.pixelsWide() - 20, rep.pixelsHigh() // 2
         p.set_delayed(True)
-        self._proveri_boju(x, y, overlay.ZUTA_POVRSINA)
+        self._proveri_boju(x, y, overlay.ZUTA_POVRSINA, 0.85)
         self._proveri_boju(x // 2, 1, overlay.ZUTO)
         p.set_error(True)                       # greska je jaca od kasnjenja
-        self._proveri_boju(x, y, overlay.CRVENA_POVRSINA)
+        self._proveri_boju(x, y, overlay.CRVENA_POVRSINA, 0.85)
         p.set_error(False)
-        self._proveri_boju(x, y, overlay.ZUTA_POVRSINA)
+        self._proveri_boju(x, y, overlay.ZUTA_POVRSINA, 0.85)
         p.set_delayed(False)
-        self._proveri_boju(x, y, overlay.POVRSINA)
+        self._proveri_boju(x, y, overlay.POVRSINA, 0.85)
+        p.set_bez_polja(True)                   # samo ivica, povrsina ista
+        self._proveri_boju(x, y, overlay.POVRSINA, 0.85)
+        self._proveri_boju(x // 2, 1, overlay.ZUTO)
+        p.set_bez_polja(False)
+        self._proveri_boju(x // 2, 0, overlay.IVICA)
         self.assertEqual(p._panel.frame(), okvir)
 
     def test_povrsina_prati_visinu(self):
         self.panel.set_text("rec " * 60)
         spolja = self.panel._kartica.pogled.bounds().size
-        unutra = self.panel._kartica._unutra.frame().size
+        unutra = Quartz.CGPathGetBoundingBox(self.panel._kartica._povrsina.path()).size
         self.assertEqual(spolja.height, self.panel._panel.frame().size.height)
-        self.assertEqual((unutra.width, unutra.height), (spolja.width - 2, spolja.height - 2))
+        self.assertAlmostEqual(unutra.width, spolja.width - 2, places=3)
+        self.assertAlmostEqual(unutra.height, spolja.height - 2, places=3)
+
+    def test_oznaka_bez_polja_je_zuta_a_prepis_nije(self):
+        p = self.panel
+        p.set_bez_polja(True)
+        self.assertEqual(p._boja_teksta(), overlay._nscolor(overlay.TEKST))
+        for oznaka in ("", overlay.KOPIRANO):
+            p.set_text(oznaka)
+            self.assertEqual(p._boja_teksta(), overlay._nscolor(overlay.ZUTO))
+        p.hide()
+        self.assertFalse(p._bez_polja)
+
+    def test_kontrast_preko_svake_pozadine(self):
+        """Bela je najgora pozadina za svetao tekst; crna i sarene su tamnije."""
+        def lum(c):
+            l = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in c]
+            return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]
+
+        def kontrast(tekst, podloga, iza):
+            n = overlay.NEPROVIDNOST
+            mesano = [n * a + (1 - n) * b for a, b in zip(podloga, iza)]
+            a, b = sorted((lum(tekst), lum(mesano)), reverse=True)
+            return (a + 0.05) / (b + 0.05)
+
+        o = overlay
+        parovi = [(o.TEKST, o.POVRSINA), (o.PRIGUSENO, o.POVRSINA), (o.ZUTO, o.POVRSINA), (o.ZELENO, o.POVRSINA),
+                  (o.TEKST, o.ZUTA_POVRSINA), (o.PRIGUSENO, o.ZUTA_POVRSINA),
+                  (o.TEKST, o.CRVENA_POVRSINA), (o.CRVEN_TEKST, o.CRVENA_POVRSINA)]
+        for iza in ((1, 1, 1), (0, 0, 0), (1, 1, 0), (0, 1, 1), (1, 0, 0.5)):
+            for tekst, podloga in parovi:
+                self.assertGreaterEqual(kontrast(tekst, podloga, iza), 4.5, (tekst, podloga, iza))
 
     def test_mala_kartica_ne_sece_tekst(self):
         h = overlay.Overlay()

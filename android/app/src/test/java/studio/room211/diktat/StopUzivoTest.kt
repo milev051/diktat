@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Looper
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -113,8 +112,8 @@ class StopUzivoTest {
         assertEquals(listOf("ok", "1", "diktat"), listOf("ishod", "veza", "vrsta").map { red(0)[it] })
         assertEquals("ceo snimljen zvuk je poslat", mikrofon.dao.toString(), red(0)["pcm"])
         if (usluga != "soniox") assertEquals(mikrofon.dao + 64_000L, moj.zvuk[0])
-        // Bez polja za unos tekst sa trake ide u clipboard, i samo on.
-        assertEquals(listOf("jedan dva"), clipboard.toList())
+        // Bez polja za unos tekst je samo u istoriji; clipboard se ne dira (1.126).
+        assertEquals(emptyList<String>(), clipboard.toList())
         // Rec izgovorena uz Stop nije izgubljena: istorija, jedan unos.
         assertEquals(listOf("jedan dva tri"), cfg.history())
     }
@@ -136,7 +135,7 @@ class StopUzivoTest {
         assertEquals("greska", red(0)["ishod"])
         assertEquals(1, redovi.count { "vrsta=rezerva" in it })
         assertEquals("ceo zvuk ide u rezervu", mikrofon.dao.toString(), red(1)["pcm"])
-        assertEquals(listOf("jedan dva", "tri"), clipboard.toList())
+        assertEquals(emptyList<String>(), clipboard.toList())
         assertEquals("jedan dva tri", cfg.history().first())
     }
 
@@ -164,7 +163,7 @@ class StopUzivoTest {
         jos()
         // Stvaran pad posle Stop-a: obnova je dovoljna, rezerva ne treba.
         assertEquals(listOf("2", "ok"), listOf("veza", "ishod").map { red(0)[it] })
-        assertEquals(listOf("jedan dva"), clipboard.toList())
+        assertEquals(emptyList<String>(), clipboard.toList())
         assertEquals(listOf("jedan dva tri"), cfg.history())
     }
 
@@ -177,7 +176,7 @@ class StopUzivoTest {
         jos()
         assertEquals("greska", red(0)["ishod"])
         assertEquals(1, gemini.zvuk.size)
-        assertEquals(listOf("jedan dva", "tri"), clipboard.toList())
+        assertEquals(emptyList<String>(), clipboard.toList())
         assertEquals("jedan dva tri", cfg.history().first())
     }
 
@@ -194,7 +193,7 @@ class StopUzivoTest {
         assertEquals(listOf("soniox" to "greska", "gemini_live" to "ok"),
             rezerva.map { it["servis"] to it["ishod"] })
         assertEquals("ceo zvuk i drugi put", rezerva[0]["pcm"], rezerva[1]["pcm"])
-        assertEquals(listOf("jedan dva", "tri"), clipboard.toList())
+        assertEquals(emptyList<String>(), clipboard.toList())
         assertEquals("jedan dva tri", cfg.history().first())
     }
 
@@ -212,7 +211,8 @@ class StopUzivoTest {
         cekaj("rezerva") { redovi.any { "vrsta=rezerva" in it } }
         jos()
         // Nista nije bilo na traci, pa je ovo jedini primerak teksta.
-        assertEquals(listOf("jedan dva tri"), clipboard.toList())
+        assertEquals(emptyList<String>(), clipboard.toList())
+        assertEquals(listOf("jedan dva tri"), cfg.history())
     }
 
     private fun otkaz(usluga: String) {
@@ -224,7 +224,8 @@ class StopUzivoTest {
         assertEquals(1, redovi.size)
         assertEquals(listOf("otkazano", "1"), listOf("ishod", "veza").map { red(0)[it] })
         assertEquals(1, gemini.zvuk.size + soniox.zvuk.size)
-        assertEquals(listOf("jedan dva"), clipboard.toList())
+        assertEquals(emptyList<String>(), clipboard.toList())
+        assertEquals(listOf("jedan dva"), cfg.history())
     }
 
     @Test fun otkazGemini() = otkaz("gemini_live")
@@ -247,6 +248,6 @@ class StopUzivoTest {
         assertEquals(2, soniox.zvuk.size)
         assertEquals(0, gemini.zvuk.size)
         assertTrue(redovi.all { "ishod=ok" in it && "veza=1" in it })
-        assertFalse(clipboard.any { "tri" in it })
+        assertEquals(emptyList<String>(), clipboard.toList())
     }
 }

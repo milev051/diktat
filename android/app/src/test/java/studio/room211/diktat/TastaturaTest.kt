@@ -121,7 +121,7 @@ class TastaturaTest {
     fun kadObaPadnuDeoNeIdeUPoljeAliOstaje() {
         val natpis = tastatura(TokVeza.DEO_PA_PAD, TokVeza.PADNE_NA_KRAJU)
         assertEquals(emptyList<String>(), polje.toList())
-        assertEquals(listOf("jedan dva"), clipboard.toList())
+        assertEquals(emptyList<String>(), clipboard.toList())
         assertEquals(listOf("jedan dva"), cfg.history())
         assertTrue(natpis, "Transcription was interrupted" in natpis)
     }
@@ -164,7 +164,7 @@ class TastaturaTest {
     @Test
     fun sistemskoPrepoznavanjeKadObaPadnu() {
         assertEquals(listOf("error"), sistemsko(TokVeza.DEO_PA_CLOSE, TokVeza.PADNE_NA_KRAJU))
-        assertEquals(listOf("jedan dva"), clipboard.toList())
+        assertEquals(emptyList<String>(), clipboard.toList())
         assertEquals(listOf("jedan dva"), cfg.history())
     }
 }

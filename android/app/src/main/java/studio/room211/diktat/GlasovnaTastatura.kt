@@ -194,16 +194,15 @@ class GlasovnaTastatura : InputMethodService() {
                         // Razmak na kraju, osim kad se diktat zavrsio komandom
                         // „novi red": tada prelom pojede i razmak.
                         val gotov = TextPolish.glasovneKomande(t.trim() + " ").trimStart()
-                        upisi(gotov)
                         cfg.addHistory(gotov)
+                        upisi(gotov)
                     }
                     vratiTastaturu()
                 }.onFailure { greska ->
                     if (greska is Prepoznaj.Nepotpuno) {
                         // Deo se ne upisuje kao ceo diktat, ali se ni ne gubi (1.122).
                         cfg.addHistory(greska.deo)
-                        kopiraj(greska.deo)
-                        natpis?.text = "Transcription was interrupted. The recognized part is in the clipboard and history."
+                        natpis?.text = "Transcription was interrupted. The recognized part is saved in history."
                     } else {
                         natpis?.text = "Failed: ${greska.message ?: "unknown error"}"
                     }
@@ -213,17 +212,12 @@ class GlasovnaTastatura : InputMethodService() {
         }
     }
 
-    /** Polje, a ako vise nije dostupno (zakljucan telefon), clipboard. */
+    /** Polje, a ako vise nije dostupno (zakljucan telefon), tekst je vec u istoriji. */
     private fun upisi(tekst: String) {
         val uPolje = !zaustavljenZakljucavanjem ||
             (!Zakljucavanje.zakljucan(this) && polje() == poljeNaPocetku)
         if (uPolje && currentInputConnection?.commitText(tekst, 1) == true) return
-        kopiraj(tekst)
-    }
-
-    private fun kopiraj(tekst: String) {
-        getSystemService(android.content.ClipboardManager::class.java)
-            ?.setPrimaryClip(android.content.ClipData.newPlainText("diktat", tekst))
+        android.widget.Toast.makeText(this, "Saved in history", android.widget.Toast.LENGTH_SHORT).show()
     }
 
     private fun otkazi() {

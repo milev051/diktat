@@ -26,8 +26,8 @@ import kotlin.concurrent.thread
 class DictationService : Service() {
 
     companion object {
-        private const val KOPIRANO = "Copied"
-        private const val KOPIRANO_MS = 1_500L
+        private const val SACUVANO = "Saved in history"
+        private const val SACUVANO_MS = 1_500L
         /** Rezerva u memoriji: najvise 10 min zvuka (16 kHz, 16 bit). */
         /** Koliko veza sme da zavrsava posle Stop-a pre nego sto se prekine. */
         internal var krajRokMs = 30_000L
@@ -143,11 +143,16 @@ class DictationService : Service() {
             return START_NOT_STICKY
         }
         // 1.100: dok se prethodni diktat jos zavrsava (Soniox/Gemini cekaju
-        // kraj, upis trazi polje, „Kopirano”), drugi pritisak je ranije
+        // kraj, upis trazi polje, „Saved in history”), drugi pritisak je ranije
         // pokretao NOVO snimanje preko starog. Traka je ostajala sa starim
         // tekstom, a svaki sledeci pritisak je opet palio i gasio, pa se
         // diktat „nije gasio”. Sada drugi pritisak zavrsava odmah.
-        when (Pokretanje.radnja(intent?.action, isRecording, zavrsavaSe(), Pokretanje.sme(this))) {
+        val radnja = Pokretanje.radnja(intent?.action, isRecording, zavrsavaSe(), Pokretanje.sme(this))
+        if (intent?.getBooleanExtra(Pokretanje.ASISTENT, false) == true) runCatching {
+            Potrosnja.pripremi(this)
+            Potrosnja.upisi("asistent radnja=$radnja snima=$isRecording zavrsava=${zavrsavaSe()}")
+        }
+        when (radnja) {
             Pokretanje.Radnja.POKRENI -> startRecording(put)
             Pokretanje.Radnja.ZAUSTAVI -> stopRecording()
             Pokretanje.Radnja.ZAVRSI_ODMAH -> zavrsiOdmah()
@@ -181,9 +186,8 @@ class DictationService : Service() {
             return
         }
         // Od 1.99 diktat krece uvek, i bez polja za unos: na kraju tekst ide u
-        // polje ako ga ima, a inace u istoriju i clipboard (poruka „Kopirano”).
+        // polje ako ga ima, a uvek i u istoriju (bez polja poruka „Saved in history”).
         prepis = LivePrenos()
-        kopirano = ""
         sesijaZavrsena = java.util.concurrent.atomic.AtomicBoolean(false)
         otkazana = java.util.concurrent.atomic.AtomicBoolean(false)
         prijemZaustavljen = false
@@ -508,7 +512,7 @@ class DictationService : Service() {
         while (!zavrsena.get() && !isRecording && System.currentTimeMillis() < rok) Thread.sleep(10)
     }
 
-    /** Kraj prepisa koji je stigao posle Stop-a: samo istorija, bez polja i clipboard-a. */
+    /** Kraj prepisa koji je stigao posle Stop-a: samo istorija, bez polja. */
     private fun zakasneliPrepis(prikazan: String, tekst: String) {
         val ceo = LivePrenos.najbolji(prikazan, tekst)
         if (ceo.isBlank() || ceo == prikazan) return
@@ -518,8 +522,7 @@ class DictationService : Service() {
 
     /**
      * Ceo zvuk sesije se prepisuje drugim putem (Soniox za Gemini, Gemini za
-     * Soniox); deo koji fali iza prikazanog teksta ide u istoriju i clipboard
-     * (posle Stop-a se u polje ne kuca nista, pravilo 1.101).
+     * Soniox); deo koji fali iza prikazanog teksta ide u istoriju (posle Stop-a se u polje ne kuca nista, pravilo 1.101).
      */
     private fun rezervniPrepis(pcm: ByteArray, vec: String, sesija: Int) {
         if (pcm.size < GeminiStt.MIN_AUDIO_BYTES) return
@@ -552,8 +555,7 @@ class DictationService : Service() {
                     toast("Backup transcription failed. Speech after the connection dropped was not transcribed.")
                 } else if (dopuna.isNotBlank()) {
                     cfg.addHistory(GeminiStt.spojiBezPonavljanja(vec, dopuna))
-                    copyToClipboard(dopuna)
-                    toast("The missing text is in the clipboard and history.")
+                    toast("The missing text is saved in history.")
                 }
             }
         }
@@ -583,7 +585,7 @@ class DictationService : Service() {
     private fun prisilnoZavrsi() = zavrsiSaPrikazom(javi = true)
 
     /**
-     * Kraj sa tekstom koji je na traci: upis (ili clipboard), a zakasneli
+     * Kraj sa tekstom koji je na traci: istorija i upis, a zakasneli
      * odgovor servisa vise ne moze da upise nista (`sesijaZavrsena`). Bez teksta
      * na traci ne upisuje se nista. Veza se sece samo kad je stala (`javi`), ili
      * ako ne zavrsi u roku.
@@ -600,15 +602,14 @@ class DictationService : Service() {
         runCatching { recorder?.pustiMikrofon() }
         recorder = null
         val tekst = prepis.ostatak("")
-        InsertService.finishLive()
         if (tekst.isNotBlank()) {
             val clean = TextPolish.glasovneKomande(tekst)
             cfg.nedovrseniPrepis = clean
             cfg.addHistory(clean)
             val upis = if (cfg.trailingSpace) TextPolish.zavrsiRazmakom(clean) else clean
-            upisiIliKopiraj(upis) { upisano ->
+            upisiUPolje(upis) { upisano ->
                 if (javi) toast(if (upisano) "Connection stalled. The visible text was inserted."
-                                else "Connection stalled. The visible text was copied.")
+                                else "Connection stalled. The visible text is saved in history.")
             }
         }
         pending.set(0)
@@ -891,39 +892,33 @@ class DictationService : Service() {
         // Soniox i Gemini prolaze kroz LivePrenos, koji tekst trimuje, pa je
         // razmak na kraju ponekad nestajao (1.97). Ovde se vraca za sve servise.
         val text = if (cfg.trailingSpace) TextPolish.zavrsiRazmakom(komande) else komande
-        upisiIliKopiraj(text)
+        upisiUPolje(text)
     }
 
-    /** Upisi koji jos traju: servis se ne gasi dok ne zavrse (i dok traje „Kopirano”). */
+    /** Upisi koji jos traju: servis se ne gasi dok ne zavrse (i dok traje poruka). */
     private val upisiUToku = java.util.concurrent.atomic.AtomicInteger(0)
-    /** Sve sto je u ovoj sesiji islo u clipboard, da deo ne pregazi prethodni. */
-    private var kopirano = ""
 
     /**
      * Tekst ide u polje sa fokusom. Ako polja nema (diktat pokrenut sa pocetnog
-     * ekrana, 1.99) ili upis ne prodje, tekst ostaje u istoriji i ide u clipboard,
-     * a okvir kratko pokaze „Kopirano”. Poruka preko ekrana posle uspesnog upisa
+     * ekrana, 1.99) ili upis ne prodje, tekst je u istoriji, a okvir to kratko
+     * kaze. Pozivalac ga upise u istoriju PRE poziva; clipboard se ne dira (1.126). Poruka preko ekrana posle uspesnog upisa
      * se ne prikazuje: pojavljivala se posle svakog diktata i samo smetala.
      */
-    private fun upisiIliKopiraj(text: String, posle: (Boolean) -> Unit = {}) {
+    private fun upisiUPolje(text: String, posle: (Boolean) -> Unit = {}) {
         upisiUToku.incrementAndGet()
         val zavrsi = { upisano: Boolean ->
             handler.post {
                 cfg.nedovrseniPrepis = ""
                 posle(upisano)
-                if (!upisano) {
-                    kopirano += text
-                    copyToClipboard(kopirano)
-                }
                 if (upisano) {
                     upisiUToku.decrementAndGet()
                     finishSession()
                 } else {
-                    pilula.poruka(KOPIRANO)
+                    pilula.poruka(SACUVANO)
                     handler.postDelayed({
                         upisiUToku.decrementAndGet()
                         finishSession()
-                    }, KOPIRANO_MS)
+                    }, SACUVANO_MS)
                 }
             }
         }
@@ -932,8 +927,7 @@ class DictationService : Service() {
             return
         }
         // Upis ceka da se fokus vrati u polje, pa ne sme na glavnu nit.
-        // Kad ne prodje, InsertService sam ostavi tekst u clipboard-u.
-        thread { zavrsi(InsertService.insert(text, cfg.restoreClipboard)) }
+        thread { zavrsi(InsertService.insert(text) == InsertService.Ishod.UPISANO) }
     }
 
     /** Snimanje je stalo, ali obrada ili upis jos traju. */
@@ -952,7 +946,7 @@ class DictationService : Service() {
 
     /**
      * Sve staje odmah: mikrofon, veza, obrada, traka i servis. Tekst koji je bio
-     * na prikazu, a jos nije predat, ide u istoriju i clipboard da se ne izgubi.
+     * na prikazu, a jos nije predat, ide u istoriju da se ne izgubi.
      * Koriste ga dugme u aplikaciji, ACTION_RESET i osigurac trake.
      */
     private fun ugasiSve() {
@@ -973,11 +967,9 @@ class DictationService : Service() {
         liveVeza.prekini()
         runCatching { recorder?.stop() }
         recorder = null
-        runCatching { InsertService.finishLive() }
         if (nepredat.isNotBlank()) {
             val clean = TextPolish.glasovneKomande(nepredat)
             cfg.addHistory(clean)
-            copyToClipboard(clean)
         }
         cfg.nedovrseniPrepis = ""
         pending.set(0)
@@ -1051,11 +1043,6 @@ class DictationService : Service() {
 
     private fun toast(text: String) =
         Toast.makeText(this, text, Toast.LENGTH_LONG).show()
-
-    private fun copyToClipboard(text: String) {
-        val cm = getSystemService(android.content.ClipboardManager::class.java)
-        cm?.setPrimaryClip(android.content.ClipData.newPlainText("diktat", text))
-    }
 
     private fun buildNotification(): Notification {
         val manager = getSystemService(NotificationManager::class.java)

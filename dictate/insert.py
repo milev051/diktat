@@ -130,6 +130,9 @@ def _agent_desk_active() -> bool:
         return False
 
 
+_ULOGE_POLJA = (AX.kAXTextFieldRole, AX.kAXTextAreaRole, "AXComboBox", "AXSearchField")
+
+
 def _input_snapshot():
     """Čita cilj unosa bez zahteva da AX dozvoljava menjanje njegove vrednosti."""
     global _uloga
@@ -141,7 +144,7 @@ def _input_snapshot():
             return None
         role = _ax_attr(element, AX.kAXRoleAttribute)
         _uloga = str(role or "")
-        if role not in (AX.kAXTextFieldRole, AX.kAXTextAreaRole, "AXComboBox", "AXSearchField"):
+        if role not in _ULOGE_POLJA:
             return None
         if "Secure" in str(_ax_attr(element, AX.kAXSubroleAttribute) or ""):
             return _SECURE_INPUT
@@ -157,13 +160,45 @@ def cilj_na_stop():
         return "bez_polja"
     if snapshot is not None and snapshot[1] is not None:
         return "polje"
-    if _uloga in {"AXDesktop", "AXMenu", "AXMenuItem", "AXMenuBar", "AXMenuBarItem", "AXDockItem"}:
+    return _cilj_po_ulozi(_uloga)
+
+
+def _cilj_po_ulozi(uloga):
+    if uloga in {"AXDesktop", "AXMenu", "AXMenuItem", "AXMenuBar", "AXMenuBarItem", "AXDockItem"}:
         return "bez_polja"
-    if _uloga in {"AXWindow", "AXOutline", "AXTable", "AXList", "AXScrollArea", "AXCell"}:
+    if uloga in {"AXWindow", "AXOutline", "AXTable", "AXList", "AXScrollArea", "AXCell"}:
         app = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
         if app is not None and app.bundleIdentifier() == "com.apple.finder":
             return "bez_polja"
     return "nesigurno"
+
+
+AX_ROK_BOJE = 0.15       # s; aplikacija koja ne odgovara daje „nesigurno”
+
+
+def cilj_za_boju():
+    """Isto pravilo kao `cilj_na_stop`, samo za boju okvira dok diktat traje.
+
+    Zove se iz svoje niti, pa ne dira `_uloga` (nju dnevnik upisa čita posle
+    Stop-a) i ne čita sadržaj polja. Rok se ne stavlja na sistemski element:
+    tamo bi važio za ceo proces, pa i za proveru na Stop.
+    """
+    try:
+        app = _ax_attr(AX.AXUIElementCreateSystemWide(), AX.kAXFocusedApplicationAttribute)
+        if app is None:
+            return "nesigurno"
+        AX.AXUIElementSetMessagingTimeout(app, AX_ROK_BOJE)
+        element = _ax_attr(app, AX.kAXFocusedUIElementAttribute)
+        if element is None:
+            return "nesigurno"
+        AX.AXUIElementSetMessagingTimeout(element, AX_ROK_BOJE)
+        uloga = _ax_attr(element, AX.kAXRoleAttribute)
+        if uloga in _ULOGE_POLJA:
+            tajno = "Secure" in str(_ax_attr(element, AX.kAXSubroleAttribute) or "")
+            return "bez_polja" if tajno else "polje"
+        return _cilj_po_ulozi(str(uloga or ""))
+    except Exception:
+        return "nesigurno"
 
 
 def kopiraj_bez_polja(text):

@@ -182,8 +182,7 @@ class ShareActivity : AppCompatActivity() {
     private fun showResult(text: String) {
         resultText = TextPolish.glasovneKomande(text).trimEnd()
         cfg.addHistory(resultText)
-        copyToClipboard(resultText)
-        status.text = "Transcription finished and copied to the clipboard."
+        status.text = "Transcription finished and saved in history."
         result.text = resultText
         result.visibility = View.VISIBLE
         copy.isEnabled = true

@@ -336,3 +336,17 @@
 - (agent) `Diktat-live.log` je na engleskom jer iste redove prikazuje okvir uživo. `dnevnik.log` i `Diktat.log` ostaju na srpskom.
 - (agent) Opisi dozvola u `Info.plist` (Mac) ostaju na srpskom: izmena paketa traži punu instalaciju i ponovno odobravanje mikrofona i Pristupačnosti. Prevesti ih uz prvu izmenu koja to ionako traži.
 - Poništavanje: vratiti commit 1.125.
+
+## 2026-12-30 · Telefon bez clipboard-a, panel, obe strane i providniji okvir (1.126)
+
+- Odluka (korisnik, 2026-12-30): na telefonu se tekst ne kopira sam, čuva se u aplikaciji. Zamenjuje clipboard kao rezervu iz 1.99, 1.101 i 1.109 na Androidu; pravilo da se tekst ne gubi ostaje, a mesto je istorija. Na Macu kopiranje bez polja ostaje.
+- Odluka (korisnik): potez i zadržavanje otvara poslednje diktate i dugme za podešavanja; traka je uvek na istom mestu, i uz tastaturu; može levo, desno ili obostrano, zajedno ili odvojeno; strana uz ivicu ekrana je ravna.
+- Odluka (korisnik): odustalo se od pokretanja iz Samsung tastature. Ona pod Voice input nudi samo Samsung i Google. Glasovna tastatura Diktata ostaje.
+- Odluka (korisnik): podloga okvira malo providnija na telefonu i Macu, i druga boja na Macu kad polje nije izabrano. Zamenjuje neprovidnu površinu iz 1.115. Bez stakla i zamućenja.
+- (agent) Podloga je 85 %. Stara prigušena boja (999999) preko bele pozadine nije prolazila 4,5:1, pa je posvetljena na C4C4C4 umesto da podloga bude manje providna. Bez Pristupačnosti Android 12+ sam svodi prozor na oko 80 %, pa se tu 85 % ne dodaje.
+- (agent) Na Androidu 12 i starijem polje koje već ima tekst ne dobija upis: SET_TEXT bi zamenio ceo sadržaj. Tekst je u istoriji.
+- (agent) Polja za lozinku i PIN se nikad ne popunjavaju, i na otključanom telefonu.
+- (agent) Posle razdvajanja strana izabrana kreće od zajedničkih vrednosti, a druga od svojih ranije sačuvanih, ako ih ima. Prvi put obe kreću od zajedničkih.
+- (agent) Dva okidanja bočnog tastera u 0,4 s su jedan pritisak.
+- (agent) Žuta na Macu znači dve stvari: samo ivica i oznaka su žuti kad polje nije izabrano, a i površina kad prepis kasni.
+- Poništavanje: vratiti commit 1.126.

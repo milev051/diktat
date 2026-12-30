@@ -13,7 +13,7 @@ import android.widget.TextView
 /**
  * Okvir preko ekrana dok diktat traje. Od 1.115 je kartica po uzoru na Agent
  * Desk ([Kartica], [Izgled]): ispod statusne trake, odvojena od ivica ekrana,
- * tamna i 100 % neprovidna, squircle uglovi. Zamenjuje crnu traku ravnih ivica
+ * tamna, squircle uglovi, podloga 85 % (1.126), a tekst i ivica neprovidni. Zamenjuje crnu traku ravnih ivica
  * iz 1.98 i 1.99. Raste red po red do 5 redova (1.104), tekst levo, novi red
  * ulazi dole, a stari izlaze gore (vidi [OkvirTekst]). Kad prepis kasni, ivica
  * je zuta i povrsina blago zuta. Bez dugmeta.
@@ -176,7 +176,7 @@ class Pilula(
         t.scrollTo(0, OkvirTekst.pomak(layout.height, vidljivo))
     }
 
-    /** Kratka poruka u istoj traci (npr. „Kopirano” kad nije bilo polja). */
+    /** Kratka poruka u istoj traci (npr. „Saved in history” kad nije bilo polja). */
     fun poruka(tekst: String) {
         val t = preview ?: return
         poslednjiTekst = tekst
@@ -196,8 +196,12 @@ class Pilula(
     }
 
     private fun povrsina(kasni: Boolean) =
-        if (kasni) kartica.postavi(Izgled.ZUTA_POVRSINA, Izgled.ZUTO, dp(2).toFloat())
-        else kartica.postavi(Izgled.POVRSINA, Izgled.IVICA, dp(1).toFloat())
+        if (kasni) kartica.postavi(podloga(Izgled.ZUTA_POVRSINA), Izgled.ZUTO, dp(2).toFloat())
+        else kartica.postavi(podloga(Izgled.POVRSINA), Izgled.IVICA, dp(1).toFloat())
+
+    /** Obican prozor preko aplikacija Android 12+ sam svede na 80 %, pa se tu ne sabira. */
+    private fun podloga(boja: Int) =
+        if (sistemProvidi(tipProzora, Build.VERSION.SDK_INT)) boja else Izgled.providna(boja)
 
     private fun oboji() {
         preview?.setTextColor(
@@ -252,7 +256,6 @@ class Pilula(
             visinaTeksta(t),
             tipProzora,
             zastavice(drzi),
-            // Kartica je neprovidna; providni su samo uglovi prozora izvan nje.
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -283,6 +286,9 @@ class Pilula(
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
 
     internal companion object {
+        fun sistemProvidi(tip: Int, sdk: Int) =
+            sdk >= 31 && tip == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+
         /** Traka nikad ne prima dodir: on ide aplikaciji ispod. */
         fun zastavice(drziEkran: Boolean): Int =
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or

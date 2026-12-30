@@ -44,15 +44,45 @@ object Pokretanje {
     /** Aktivan servis komandu uvek dobija: to moze da bude Stop. */
     fun trebaServis(servisAktivan: Boolean, sme: Boolean) = servisAktivan || sme
 
-    fun posalji(context: Context, akcija: String, bocniTaster: Boolean = false, ivicaPut: String? = null) {
+    /** Jedan pritisak ume da stigne i kao ASSIST i kao VOICE_COMMAND. */
+    const val DVOSTRUKO_MS = 400L
+    @Volatile internal var poslednjiAsistent = Long.MIN_VALUE / 2
+
+    fun dvostruko(prethodni: Long, sada: Long) = sada - prethodni in 0 until DVOSTRUKO_MS
+
+    /**
+     * Svako okidanje asistenta ostavlja red u dnevniku (1.126): ako posle
+     * pritiska za Stop reda nema, pritisak nije ni stigao do Diktata.
+     */
+    fun asistent(context: Context, ulaz: String, okidac: String?) {
+        val sada = SystemClock.elapsedRealtime()
+        val dupli = dvostruko(poslednjiAsistent, sada)
+        val aktivan = DictationService.isActive
+        val snima = DictationService.isRecording
+        val odluka = when {
+            dupli -> "duplikat"
+            posalji(context, DictationService.ACTION_TOGGLE, bocniTaster = true) -> "poslato"
+            else -> "odbijeno"
+        }
+        if (!dupli) poslednjiAsistent = sada
+        runCatching {
+            Potrosnja.pripremi(context)
+            Potrosnja.upisi("asistent okidac=${okidac?.substringAfterLast('.')} ulaz=$ulaz aktivan=$aktivan snima=$snima odluka=$odluka")
+        }
+    }
+
+    /** Vraca da li je komanda poslata servisu. */
+    fun posalji(context: Context, akcija: String, bocniTaster: Boolean = false, ivicaPut: String? = null): Boolean {
         val sme = sme(context) &&
             (!bocniTaster || !ekran.tekProbudjen(SystemClock.elapsedRealtime()))
-        if (!trebaServis(DictationService.isActive, sme)) return
+        if (!trebaServis(DictationService.isActive, sme)) return false
         context.startForegroundService(
             Intent(context, DictationService::class.java).setAction(akcija).apply {
                 if (ivicaPut != null) putExtra(IvicaStart.PUT, ivicaPut)
+                if (bocniTaster) putExtra(ASISTENT, true)
             }
         )
+        return true
     }
 
     /**
@@ -87,6 +117,7 @@ object Pokretanje {
         }
     }
 
+    const val ASISTENT = "asistent"
     const val POSLE_PALJENJA_MS = 1_500L
     const val POSLE_OTKLJUCAVANJA_MS = 700L
 
