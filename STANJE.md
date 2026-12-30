@@ -1,5 +1,6 @@
 # Stanje
 _2026-12-30_
+- Android prototip: pokretanje sa leve ili desne ivice u tri varijante. Preporuka A, povuci i pusti. HTML proba je prošla za obe strane mišem i simuliranim dodirom. Otvoreno: na Androidu 14+ proveriti pokretanje mikrofona iz preklopnog prozora, Samsung Edge panel, tastaturu i rotaciju. Nalazi u `docs/pokretanje-sa-ivice.md`.
 - 1.122 (telefon i Mac): prekinut prepis celog snimka više ne prolazi kao ceo: rezervni prepis, glasovna tastatura i sistemsko prepoznavanje, Soniox i Gemini. Posle prekida ide drugi servis; ako i on padne, prepoznat deo ostaje u istoriji i clipboard-u (rezerva: istorija). Python 504/504, Android 210/210. Na telefonu nije provereno.
 - 1.118 (Mac i telefon): red `zvuk …` u dnevniku na kraju svakog diktata: servis, format, sirov i kodiran zvuk, ukupno poslato (`docs/potrosnja-zvuka.md`). Python 491/491, Android 176/176. Na telefonu nije provereno.
 - 1.119 (telefon): rešeno ponovno slanje zvuka posle Stop-a. Stop je sam prekidao vezu, a petlja je to čitala kao pad mreže. Sada ista veza završi, zakasneli tekst ide samo u istoriju. Python 491/491, Android 187/187. Na telefonu nije provereno: posle običnog Stop-a u dnevniku treba da piše `veza=1`, bez reda `vrsta=rezerva`.

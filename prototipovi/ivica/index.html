@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="sr-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diktat sa ivice</title>
+<style>
+  :root {
+    color-scheme: dark;
+    font: 15px/1.5 system-ui, sans-serif;
+    --bg: #111111; --card: #171717; --raised: #222222; --line: #3a3a3a;
+    --text: #f2f2f2; --muted: #acacac; --accent: #cbefac; --accent-bg: #24331f;
+  }
+  * { box-sizing: border-box }
+  body { margin: 0; background: var(--bg); color: var(--text) }
+  button, input, output { font: inherit }
+  button { color: inherit; cursor: pointer }
+  button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px }
+  button:disabled, input:disabled { cursor: default }
+  [hidden] { display: none !important }
+  main {
+    max-width: 1216px; margin: auto; padding: 48px 30px;
+    display: grid; grid-template-columns: minmax(210px, 1fr) minmax(300px, 376px) minmax(242px, 1fr);
+    gap: clamp(18px, 3.4vw, 46px); align-items: start;
+  }
+  h1, h2, p { margin: 0 }
+  h1 { font-size: clamp(33px, 4vw, 51px); line-height: 1.04; letter-spacing: -.05em }
+  h2 { font-size: 18px; letter-spacing: -.02em }
+  .intro { margin-top: 15px; color: var(--muted); max-width: 29ch }
+  .variants { display: grid; gap: 8px; margin: 28px 0 18px }
+  .variant, .side button {
+    background: var(--card); border: 1px solid var(--line); border-radius: 13px;
+  }
+  .variant { display: flex; align-items: center; gap: 11px; min-height: 50px; padding: 8px 10px; text-align: left }
+  .variant span { display: grid; place-items: center; border-radius: 8px; width: 31px; height: 31px; background: #2b2b2b; flex: none }
+  button[aria-pressed="true"] { background: var(--accent-bg); border-color: #66845a; color: var(--accent) }
+  .variant[aria-pressed="true"] span { background: var(--accent); color: #182215 }
+  .instruction { color: var(--muted); font-size: 13px; max-width: 34ch }
+  .jump { display: none; color: var(--accent) }
+  .preview { margin: 0; min-width: 0 }
+  .phone {
+    height: 620px; position: relative; overflow: hidden; isolation: isolate;
+    background: #1d1d1d; border: 5px solid #3a3a3a; border-radius: 34px;
+    display: grid; grid-template-rows: 38px 56px 1fr auto 24px;
+    user-select: none; overscroll-behavior: contain; --edge-top: 50%; --edge-length: 84px; --edge-width: 22px;
+  }
+  .system, .app-title { display: flex; align-items: center; justify-content: space-between; padding: 0 18px; background: #171717 }
+  .system { font-size: 12px; font-weight: 650; padding: 0 22px }
+  .system svg { width: 39px; height: 14px }
+  .app-title { border-bottom: 1px solid #333; justify-content: flex-start; gap: 12px }
+  .app-title button { border: 0; background: #171717; width: 36px; height: 36px; padding: 8px; border-radius: 9px }
+  .app-title button svg, .composer button svg { width: 20px; height: 20px; display: block }
+  .avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #35402f; color: var(--accent); font-weight: 650 }
+  .thread { min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 9px; padding: 12px 25px 18px }
+  .message { max-width: 87%; padding: 10px 13px; border-radius: 15px; background: #2b2b2b; font-size: 13px }
+  .message.sent { align-self: flex-end; background: #303d29 }
+  .message-time { color: var(--muted); font-size: 11px; align-self: center }
+  .inbox { align-self: start; margin: 18px 24px }
+  .inbox button { display: block; width: 100%; text-align: left; padding: 13px; border: 1px solid var(--line); border-radius: 13px; background: #282828 }
+  .inbox small { display: block; color: var(--muted) }
+  .composer { display: flex; align-items: center; gap: 7px; padding: 6px 16px }
+  .composer input { min-width: 0; width: 100%; border: 1px solid #404040; border-radius: 20px; background: #262626; color: var(--text); padding: 9px 13px; font-size: 14px; user-select: auto }
+  .composer button { display: grid; place-items: center; flex: 0 0 41px; height: 41px; border: 0; border-radius: 50%; background: var(--accent); color: #182215 }
+  .home { grid-row: 5; align-self: center; justify-self: center; width: 99px; height: 4px; border-radius: 4px; background: #c9c9c9 }
+  .back-zone, .edge { position: absolute; touch-action: none; user-select: none }
+  .back-zone { top: 38px; bottom: 24px; width: 15px; z-index: 1 }
+  .back-zone.left, .phone[data-side="levo"] .edge { left: 0 }
+  .back-zone.right, .phone[data-side="desno"] .edge { right: 0 }
+  .edge { top: var(--edge-top); width: var(--edge-width); height: var(--edge-length); z-index: 3; cursor: grab }
+  .edge:active { cursor: grabbing }
+  .handle { position: absolute; inset-block: 0; width: 5px; background: #a3ab9b; pointer-events: none }
+  .phone[data-side="levo"] .handle { left: 0; border-radius: 0 6px 6px 0 }
+  .phone[data-side="desno"] .handle { right: 0; border-radius: 6px 0 0 6px }
+  .edge[data-recording] .handle { width: 8px; background: var(--accent) }
+  .pull {
+    position: absolute; z-index: 2; top: var(--pull-y, 50%); translate: 0 -50%;
+    pointer-events: none; display: grid; place-items: center; width: var(--pull-width, 32px); height: 52px;
+    background: #2a3225; border: 1px solid #53624b; color: var(--accent);
+  }
+  .pull svg { width: 19px; height: 19px }
+  .phone[data-side="levo"] .pull { left: 0; border-radius: 0 26px 26px 0 }
+  .phone[data-side="desno"] .pull { right: 0; border-radius: 26px 0 0 26px }
+  .pull[data-ready] { background: var(--accent); border-color: var(--accent); color: #182215 }
+  .pull-hint { position: absolute; top: 50%; translate: 0 -50%; width: max-content; border-radius: 9px; padding: 4px 8px; background: #171717; border: 1px solid #50574b; color: var(--text); font-size: 11px }
+  .phone[data-side="levo"] .pull-hint { left: calc(100% + 7px) }
+  .phone[data-side="desno"] .pull-hint { right: calc(100% + 7px) }
+  .live {
+    position: absolute; z-index: 2; inset: 43px 12px auto; border-radius: 24px; corner-shape: squircle;
+    padding: 11px 13px; background: #171717; border: 1px solid #3a3a3a; pointer-events: none;
+  }
+  .live-status { color: #b9c8aa; font-size: 11px; font-weight: 650; margin-bottom: 4px; display: flex; justify-content: space-between }
+  .live-text { font-size: 14px; color: #f2f2f2 }
+  figcaption { padding: 10px 2px 0; color: var(--muted); font-size: 12px; min-height: 48px }
+  .settings { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 17px }
+  .settings h2 { margin-bottom: 8px }
+  .settings fieldset { border: 0; min-inline-size: 0; margin: 0; padding: 0 }
+  .row, .range, .side { border-bottom: 1px solid #323232; padding: 11px 0 }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+  .settings fieldset .row:last-child { border-bottom: 0; padding-bottom: 3px }
+  .settings :disabled { color: #929292 }
+  .switch { width: 38px; height: 22px; flex: none; appearance: none; border-radius: 14px; margin: 0; border: 1px solid #656565; background: #323232; cursor: pointer; position: relative }
+  .switch::after { content: ""; width: 14px; height: 14px; border-radius: 50%; background: #b5b5b5; position: absolute; left: 3px; top: 3px }
+  .switch:checked { background: var(--accent); border-color: var(--accent) }
+  .switch:checked::after { left: 19px; background: #24331f }
+  .switch:disabled { filter: grayscale(1) }
+  .range label { display: flex; justify-content: space-between; gap: 8px }
+  .range output { color: var(--accent); font-variant-numeric: tabular-nums }
+  input[type="range"] { display: block; width: 100%; margin: 8px 0 0; accent-color: var(--accent) }
+  .side div { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 7px }
+  .side button { min-height: 38px; padding: 4px 8px }
+  .settings small { display: block; margin-top: 12px; color: var(--muted); font-size: 12px }
+  @media(max-width: 920px) {
+    main { grid-template-columns: minmax(280px, 370px) minmax(240px, 315px); justify-content: center; padding: 25px 17px; gap: 16px 22px }
+    .intro-panel { grid-column: 1 / -1 }
+    .intro { margin-top: 9px; max-width: none }
+    .variants { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 15px 0 8px }
+    .instruction { max-width: none }
+  }
+  @media(max-width: 575px) {
+    main { grid-template-columns: minmax(0, 390px); padding: 17px 14px }
+    .phone { height: clamp(400px, 62svh, 560px); border-width: 4px; border-radius: 26px }
+    .variant { flex-direction: column; align-items: flex-start; gap: 3px; padding: 6px 7px; font-size: 12px; line-height: 1.25; justify-content: start }
+    .variant span { width: 23px; height: 23px }
+    .intro { font-size: 13px }
+    .jump { display: inline-block; font-size: 13px; margin-top: 6px }
+  }
+</style>
+</head>
+<body>
+<main>
+  <section class="intro-panel" aria-labelledby="title">
+    <h1 id="title">Diktat<br>sa ivice</h1>
+    <p class="intro">Isprobaj gest na telefonu sa porukama. Snimanje i sistemski gest Nazad su simulirani.</p>
+    <div class="variants" role="group" aria-label="Način pokretanja">
+      <button type="button" class="variant" data-mode="a" aria-pressed="true"><span>A</span> Povuci i pusti</button>
+      <button type="button" class="variant" data-mode="b" aria-pressed="false"><span>B</span> Dodirni ili povuci</button>
+      <button type="button" class="variant" data-mode="c" aria-pressed="false"><span>C</span> Povuci i drži</button>
+    </div>
+    <p class="instruction" id="instruction"></p>
+    <a class="jump" href="#settings">Podešavanja ivice ↓</a>
+  </section>
+
+  <figure class="preview">
+    <div class="phone" id="phone" data-side="desno" aria-label="Proba telefona">
+      <div class="system">
+        <span>9:41</span>
+        <svg viewBox="0 0 42 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round">
+          <path d="M1 11V9m3 2V7m3 4V4m3 7V2m5 3a8 8 0 0 1 10 0m-8 2a5 5 0 0 1 6 0m-4 2a2 2 0 0 1 2 0"/>
+          <rect x="29" y="4" width="10" height="6" rx="1"/><path d="M41 6v2M31 7h6" stroke-width="2"/>
+        </svg>
+      </div>
+      <header class="app-title">
+        <button type="button" id="back-button" aria-label="Nazad na poruke">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 5-7 7 7 7m-7-7h14"/></svg>
+        </button>
+        <span class="avatar" id="avatar" aria-hidden="true">R</span>
+        <strong id="conversation-title">Radna grupa</strong>
+      </header>
+      <div class="thread" id="thread">
+        <span class="message-time">Danas u 9:38</span>
+        <div class="message">Da li ostaje dogovor za sutra?</div>
+        <div class="message sent">Da, od 10 mi odgovara.</div>
+        <div class="message">Važi. Javi kad kreneš.</div>
+      </div>
+      <div class="inbox" id="inbox" hidden><button id="open-thread" type="button">Radna grupa <small>Važi. Javi kad kreneš.</small></button></div>
+      <form class="composer" id="composer">
+        <input id="draft" aria-label="Poruka" placeholder="Napiši poruku" autocomplete="off">
+        <button type="submit" aria-label="Dodaj probnu poruku">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m21 3-7 18-3.5-7.5L3 10l18-7ZM21 3l-10.5 10.5"/></svg>
+        </button>
+      </form>
+      <div class="home" aria-hidden="true"></div>
+      <div class="back-zone left" data-back="levo" aria-hidden="true"></div>
+      <div class="back-zone right" data-back="desno" aria-hidden="true"></div>
+      <div class="edge" id="edge" aria-label="Zona diktata" aria-describedby="instruction">
+        <span class="handle" id="handle"></span>
+      </div>
+      <div class="pull" id="pull" hidden aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v3m-3 0h6"/></svg>
+        <span class="pull-hint" id="pull-hint"></span>
+      </div>
+      <div class="live" id="live" hidden>
+        <div class="live-status"><span>Snimanje uživo</span><time id="timer">00:00</time></div>
+        <p class="live-text" id="transcript"></p>
+      </div>
+    </div>
+    <figcaption id="status" role="status"></figcaption>
+  </figure>
+
+  <section class="settings" id="settings" aria-labelledby="settings-title">
+    <h2 id="settings-title">Podešavanja ivice</h2>
+    <label class="row">Pokretanje sa ivice <input class="switch" type="checkbox" id="enabled" checked></label>
+    <fieldset id="edge-settings" aria-label="Položaj i izgled trake">
+      <div class="side">
+        <span id="side-label">Strana ekrana</span>
+        <div role="group" aria-labelledby="side-label">
+          <button type="button" data-pick-side="levo" aria-pressed="false">Levo</button>
+          <button type="button" data-pick-side="desno" aria-pressed="true">Desno</button>
+        </div>
+      </div>
+      <div class="range">
+        <label for="height">Visina <output id="height-value" for="height"></output></label>
+        <input type="range" id="height" min="0" max="100" value="49">
+      </div>
+      <div class="range">
+        <label for="length">Dužina trake <output id="length-value" for="length"></output></label>
+        <input type="range" id="length" min="40" max="200" step="2" value="84">
+      </div>
+      <div class="range">
+        <label for="width">Širina zone <output id="width-value" for="width"></output></label>
+        <input type="range" id="width" min="12" max="48" step="2" value="22">
+      </div>
+      <label class="row">Vidljiva ručica <input class="switch" type="checkbox" id="visible" checked></label>
+      <label class="row">Vibracija <input class="switch" type="checkbox" id="vibrate" checked></label>
+    </fieldset>
+    <small>Povuci traku gore ili dole da je premestiš. Vibracija zavisi od podrške pregledača.</small>
+  </section>
+</main>
+<script>
+  const byId = id => document.getElementById(id);
+  const phone = byId('phone');
+  const edge = byId('edge');
+  const handle = byId('handle');
+  const pull = byId('pull');
+  const pullHint = byId('pull-hint');
+  const live = byId('live');
+  const draft = byId('draft');
+  const status = byId('status');
+  const enabled = byId('enabled');
+  const height = byId('height');
+  const length = byId('length');
+  const width = byId('width');
+  const visible = byId('visible');
+  const vibrate = byId('vibrate');
+  const modes = [...document.querySelectorAll('[data-mode]')];
+  const sides = [...document.querySelectorAll('[data-pick-side]')];
+  const sample = 'Krećem za deset minuta. Vidimo se kod ulaza.';
+  const instructions = {
+    a: 'Povuci sa trake ka sredini. Kad se mikrofon zaključa, pusti. Ponovi za kraj.',
+    b: 'Dodirni ručicu ili povuci od nje ka sredini i pusti. Isti gest završava snimanje.',
+    c: 'Povuci ka sredini i zadrži prst. Kad se mikrofon zaključa, snima sve dok držiš.'
+  };
+  const holdStatus = 'Povuci sa trake. Za Nazad povuci van nje.';
+  const threshold = 54;
+  let mode = 'a';
+  let side = 'desno';
+  let gesture = null;
+  let started = null;
+  let tick;
+  let threadOpen = true;
+
+  function phoneGeometry() {
+    const bounds = phone.getBoundingClientRect();
+    const innerTop = bounds.top + phone.clientTop;
+    const traceLength = Math.min(+length.value, phone.clientHeight - 62);
+    return { innerTop, traceLength, usable: phone.clientHeight - 62 - traceLength };
+  }
+
+  function layout() {
+    const { traceLength, usable } = phoneGeometry();
+    phone.dataset.side = side;
+    phone.style.setProperty('--edge-top', 38 + usable * +height.value / 100 + 'px');
+    phone.style.setProperty('--edge-length', traceLength + 'px');
+    phone.style.setProperty('--edge-width', width.value + 'px');
+    edge.hidden = !enabled.checked;
+    handle.hidden = !visible.checked && started === null;
+    edge.toggleAttribute('data-recording', started !== null);
+    byId('edge-settings').disabled = !enabled.checked;
+    byId('height-value').value = height.value + ' %';
+    byId('length-value').value = length.value + ' px';
+    byId('width-value').value = width.value + ' px';
+    for (const button of modes) button.setAttribute('aria-pressed', button.dataset.mode === mode);
+    for (const button of sides) button.setAttribute('aria-pressed', button.dataset.pickSide === side);
+    if (mode === 'b' && enabled.checked) {
+      edge.tabIndex = 0;
+      edge.setAttribute('role', 'button');
+      edge.setAttribute('aria-pressed', started !== null);
+    } else {
+      edge.removeAttribute('tabindex');
+      edge.removeAttribute('role');
+      edge.removeAttribute('aria-pressed');
+    }
+  }
+
+  function haptic() {
+    if (vibrate.checked) navigator.vibrate?.(18);
+  }
+
+  function showTranscript() {
+    const elapsed = performance.now() - started;
+    const secs = Math.floor(elapsed / 1000);
+    byId('timer').textContent = String(Math.floor(secs / 60)).padStart(2, '0') + ':' + String(secs % 60).padStart(2, '0');
+    byId('transcript').textContent = elapsed < 1600 ? 'Krećem za deset minuta…' : sample;
+  }
+
+  function start() {
+    started = performance.now();
+    showTranscript();
+    tick = setInterval(showTranscript, 200);
+    live.hidden = false;
+    layout();
+    status.textContent = mode === 'c' ? 'Snimanje je uključeno. Pusti da završiš.' : 'Snimanje je uključeno. Ponovi gest za kraj.';
+  }
+
+  function stop(message = 'Snimanje završeno. Probni tekst je u polju za poruku.') {
+    clearInterval(tick);
+    started = null;
+    live.hidden = true;
+    draft.value = [draft.value.trimEnd(), sample].filter(Boolean).join(' ');
+    layout();
+    status.textContent = threadOpen ? message : 'Snimanje završeno. Probni tekst te čeka u razgovoru.';
+  }
+
+  function toggle() {
+    if (started === null) start();
+    else stop();
+  }
+
+  function setThread(open) {
+    threadOpen = open;
+    byId('thread').hidden = !open;
+    byId('composer').hidden = !open;
+    byId('inbox').hidden = open;
+    byId('back-button').hidden = !open;
+    byId('avatar').hidden = !open;
+    byId('conversation-title').textContent = open ? 'Radna grupa' : 'Poruke';
+  }
+
+  function clearGesture() {
+    if (!gesture) return;
+    const held = gesture.held;
+    gesture = null;
+    pull.hidden = true;
+    if (held && started !== null) stop();
+  }
+
+  function inward(side, dx) {
+    return side === 'levo' ? dx : -dx;
+  }
+
+  function drawPull(event, distance) {
+    const { innerTop, traceLength, usable } = phoneGeometry();
+    const center = 38 + traceLength / 2 + usable * +height.value / 100;
+    const y = gesture.ready ? center : event.clientY - innerTop;
+    const bubble = gesture.ready ? 71 : Math.max(29, Math.min(68, distance + 14));
+    pull.style.setProperty('--pull-y', Math.max(66, Math.min(phone.clientHeight - 43, y)) + 'px');
+    pull.style.setProperty('--pull-width', bubble + 'px');
+    pull.toggleAttribute('data-ready', gesture.ready);
+    pullHint.textContent = !gesture.ready ? 'Povuci još' : mode === 'c' ? 'Pusti za kraj' : started === null ? 'Pusti za početak' : 'Pusti za kraj';
+    pull.hidden = false;
+  }
+
+  edge.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0 || gesture) return;
+    event.preventDefault();
+    if (started === null) status.textContent = holdStatus;
+    edge.setPointerCapture(event.pointerId);
+    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, direction: '', ready: false, held: false };
+  });
+
+  window.addEventListener('pointermove', event => {
+    if (gesture?.id !== event.pointerId || gesture.backSide) return;
+    const distance = inward(side, event.clientX - gesture.x);
+    const vertical = event.clientY - gesture.y;
+    if (!gesture.direction && Math.max(Math.abs(distance), Math.abs(vertical)) > 8) {
+      gesture.direction = Math.abs(vertical) > Math.abs(distance) ? 'position' : distance > 0 ? 'diktat' : 'outside';
+    }
+    if (gesture.direction === 'position') {
+      const { innerTop, traceLength, usable } = phoneGeometry();
+      const initialCenter = 38 + traceLength / 2 + usable * +height.value / 100;
+      gesture.grabOffset ??= gesture.y - innerTop - initialCenter;
+      const travel = event.clientY - innerTop - gesture.grabOffset - 38 - traceLength / 2;
+      height.value = Math.round(Math.max(0, Math.min(100, 100 * travel / usable)));
+      layout();
+      return;
+    }
+    if (gesture.direction !== 'diktat') return;
+    if (distance >= threshold && !gesture.ready) {
+      gesture.ready = true;
+      haptic();
+      if (mode === 'c') {
+        gesture.held = true;
+        start();
+      }
+    }
+    drawPull(event, distance);
+  });
+
+  window.addEventListener('pointerup', event => {
+    if (gesture?.id !== event.pointerId) return;
+    if (gesture.backSide) {
+      const distance = inward(gesture.backSide, event.clientX - gesture.x);
+      if (distance >= threshold && distance > Math.abs(event.clientY - gesture.y)) {
+        setThread(false);
+        status.textContent = 'Sistemski gest Nazad vratio je prikaz na listu poruka.';
+      }
+      clearGesture();
+      return;
+    }
+    const tap = mode === 'b' && !gesture.direction && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) <= 8;
+    const trigger = mode !== 'c' && (gesture.ready || tap);
+    const tooShort = gesture.direction === 'diktat' && !gesture.ready;
+    clearGesture();
+    if (tap) haptic();
+    if (trigger) toggle();
+    if (tooShort) status.textContent = 'Kratak potez. Povuci dalje, do zaključavanja mikrofona.';
+  });
+  for (const type of ['pointercancel', 'lostpointercapture']) {
+    window.addEventListener(type, event => {
+      if (gesture?.id === event.pointerId) clearGesture();
+    });
+  }
+  edge.addEventListener('keydown', event => {
+    if (mode !== 'b' || ![' ', 'Enter'].includes(event.key)) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    haptic();
+    toggle();
+  });
+
+  for (const zone of document.querySelectorAll('[data-back]')) {
+    zone.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0 || gesture) return;
+      zone.setPointerCapture(event.pointerId);
+      gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, backSide: zone.dataset.back };
+    });
+  }
+
+  for (const button of modes) button.addEventListener('click', () => {
+    clearGesture();
+    if (started !== null) stop();
+    mode = button.dataset.mode;
+    byId('instruction').textContent = instructions[mode];
+    status.textContent = enabled.checked ? holdStatus : 'Ivica je isključena. Ceo bok je dostupan za Nazad.';
+    layout();
+  });
+  for (const button of sides) button.addEventListener('click', () => {
+    clearGesture();
+    side = button.dataset.pickSide;
+    layout();
+  });
+  for (const control of [height, length, width, visible, vibrate]) control.addEventListener('input', layout);
+  enabled.addEventListener('input', () => {
+    clearGesture();
+    if (!enabled.checked && started !== null) stop();
+    status.textContent = enabled.checked ? holdStatus : 'Ivica je isključena. Ceo bok je dostupan za Nazad.';
+    layout();
+  });
+  byId('back-button').addEventListener('click', () => setThread(false));
+  byId('open-thread').addEventListener('click', () => setThread(true));
+  byId('composer').addEventListener('submit', event => {
+    event.preventDefault();
+    if (!draft.value.trim()) return;
+    const message = document.createElement('div');
+    message.className = 'message sent';
+    message.textContent = draft.value;
+    byId('thread').append(message);
+    draft.value = '';
+  });
+  window.addEventListener('blur', clearGesture);
+  window.addEventListener('pagehide', clearGesture);
+  new ResizeObserver(layout).observe(phone);
+  byId('instruction').textContent = instructions[mode];
+  status.textContent = holdStatus;
+  layout();
+</script>
+</body>
+</html>
