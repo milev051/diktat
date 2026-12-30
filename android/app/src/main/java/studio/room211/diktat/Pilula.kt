@@ -29,8 +29,7 @@ class Pilula(
 ) {
     // Bira se pri svakom prikazu (1.103): prozor servisa pristupacnosti kad je
     // ukljucen, inace obican prozor preko aplikacija. Android 12+ obican prozor
-    // koji propusta dodire crta sa najvise ~80 % neprozirnosti (zastita od
-    // „prozirnih” prozora preko tudjih dugmadi), pa je traka bila providna.
+    // koji propusta dodire deli dozvoljenu neprovidnost sa prikazom mikrofona.
     private var ctx: Context = context
     private var windows: WindowManager = context.getSystemService(WindowManager::class.java)
     private var tipProzora = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -259,7 +258,7 @@ class Pilula(
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            alpha = 1f
+            alpha = propusnaNeprovidnost(ctx, tipProzora)
             x = m.x
             y = m.y
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {

@@ -2,6 +2,8 @@ package studio.room211.diktat
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.InputMethod
+import android.accessibilityservice.GestureDescription
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
@@ -70,6 +72,29 @@ class InsertService : AccessibilityService() {
          * obican prozor preko aplikacija Android 12+ tada svede na ~80 %.
          */
         fun kontekstZaTraku(): android.content.Context? = instance
+
+        /** U testu se zamenjuje, jer tamo nema sistema koji daje mogućnosti. */
+        internal var mogucnosti: (InsertService) -> Int = { it.serviceInfo?.capabilities ?: 0 }
+
+        /** Netačno i kad je dozvola ostala od verzije koja gestove nije tražila. */
+        val primaGestove: Boolean get() = instance?.let {
+            mogucnosti(it) and AccessibilityServiceInfo.CAPABILITY_CAN_PERFORM_GESTURES != 0
+        } == true
+
+        /** Vraća razlog odbijanja ili null; [kraj] dobija true za potvrdu, false za otkaz. */
+        internal fun prosledi(dodir: SnimljenDodir, kraj: (Boolean) -> Unit): String? {
+            val servis = instance ?: return "nema_servisa"
+            if (!primaGestove) return "nema_dozvole_za_gest"
+            return runCatching {
+                val gest = GestureDescription.Builder()
+                    .addStroke(GestureDescription.StrokeDescription(dodir.put, 0, dodir.ms)).build()
+                val primljeno = servis.dispatchGesture(gest, object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) = kraj(true)
+                    override fun onCancelled(gestureDescription: GestureDescription?) = kraj(false)
+                }, null)
+                if (primljeno) null else "sistem"
+            }.getOrElse { it.javaClass.simpleName }
+        }
 
         /** Tekst mora vec da bude u istoriji: ovde se nigde drugde ne cuva. */
         fun insert(text: String, pokusaja: Int = TRIES): Ishod =

@@ -8,7 +8,6 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
-import android.os.SystemClock
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -37,12 +36,9 @@ import kotlin.concurrent.thread
  */
 internal object PanelIstorije {
     private const val POKUSAJA = 4
-    /** Dodir na traku i dodir van panela su isti dodir; redosled nije zadat. */
-    private const val ISTI_DODIR_MS = 150L
-
     private var pogled: View? = null
     private var windows: WindowManager? = null
-    private var zatvorenDodiromU = Long.MIN_VALUE / 2
+    private var zatvorenDodiromU = Long.MIN_VALUE
 
     val otvoren get() = pogled != null
 
@@ -75,13 +71,17 @@ internal object PanelIstorije {
     fun zatvori() {
         val view = pogled ?: return
         pogled = null
-        runCatching { windows?.removeViewImmediate(view) }
+        val wm = windows
         windows = null
+        runCatching { wm?.removeViewImmediate(view) }.onFailure {
+            view.visibility = View.GONE
+            runCatching { wm?.removeView(view) }
+        }
     }
 
     /** Za traku: vraća true ako ovaj dodir zatvara panel (ili ga je upravo zatvorio). */
-    fun zatvoriDodirom(): Boolean {
-        val upravo = SystemClock.elapsedRealtime() - zatvorenDodiromU < ISTI_DODIR_MS
+    fun zatvoriDodirom(vremeDodira: Long): Boolean {
+        val upravo = vremeDodira == zatvorenDodiromU
         val bio = otvoren
         zatvori()
         return bio || upravo
@@ -109,7 +109,7 @@ internal object PanelIstorije {
         val okvir = @SuppressLint("ViewConstructor") object : FrameLayout(ctx) {
             override fun dispatchTouchEvent(event: MotionEvent): Boolean {
                 if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
-                    zatvorenDodiromU = SystemClock.elapsedRealtime()
+                    zatvorenDodiromU = event.eventTime
                     zatvori()
                     return true
                 }

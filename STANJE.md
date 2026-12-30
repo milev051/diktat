@@ -1,5 +1,6 @@
 # Stanje
 _2026-12-30_
+- 1.127 (Android): običan dodir, držanje bez poteza i skrol sa trake ponavljaju se aplikaciji ispod uz Pristupačnost. Bez nje je zona 12 dp. Ishod svakog dodira je red `dodir …` u `dnevnik.log` (`docs/dodir-ispod-ivice.md`). Python 520/520, Android 267/267. Na telefonu otvoreni su isporuka dodira, kašnjenje i ponovno povezivanje servisa posle ažuriranja.
 - 1.126: telefon više ne dira clipboard (veza sa urednikom teksta na Androidu 13+), potez i zadržavanje otvara poslednje diktate, trake levo, desno ili obe, stalno mesto uz tastaturu, ravne ivice. Mac: žuta ivica okvira kad polje nije izabrano. Podloga okvira 85 %. Python 520/520, Android 251/251. Ništa od ovoga nije provereno na telefonu.
 - Otvoreno: zašto bočni taster ne zaustavlja diktat. Verovatno ga uz otvorenu Samsung tastaturu uzima ona (`android/README.md`); posle probe u dnevniku tražiti redove `asistent`. Ako za drugi pritisak reda nema, do Diktata nije stigao.
 - 1.125: traka do cele bezbedne visine ekrana (Back zaštićen na srednjih 200 dp), boje iz teme aplikacije, vidljiv tekst na engleskom. Na telefonu otvoreno: Back van srednjih 200 dp, rotacija, Samsung Edge panel.

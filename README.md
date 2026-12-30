@@ -11,6 +11,13 @@ Posle svake izmene u ovom projektu **uvek** uradi ceo ciklus objave:
    `gh release create vX.Y android/app/build/outputs/apk/release/app-release.apk -R milev051/diktat -t "Diktat X.Y" --target main`
 6. Lokalno instaliraj izmene na Mac: `./make_app.sh kod` (posle objave, da instalirana kopija dobije tačnu oznaku verzije bez zastavice `LOKALNA-POPRAVKA`).
 
+## 1.127: dodir ispod bočne trake (Android)
+
+- Uz uključenu Pristupačnost, dodir počinje na traci, a običan pritisak, dugo držanje i skrol se ponove aplikaciji ispod kad se prst pusti. Traka se nakratko učini nedodirljivom. Potez ka sredini i potez sa zadržavanjem ostaju komande Diktata. Uspravno pomeranje u podešavanjima i dalje namešta traku.
+- Bez Pristupačnosti zona je široka 12 dp i dodir u njoj ne može da se prosledi. U podešavanjima piše kako da se uključi prosleđivanje. Dva nedodirljiva obična prozora, okvir i mikrofon, dele dozvoljenu neprovidnost na Androidu 12+.
+- Ishod svakog prosleđenog dodira je red `dodir …` u `dnevnik.log` na telefonu, bez koordinata i teksta.
+- Obična nadogradnja na standardnom Androidu ponovo povezuje servis i učitava novu mogućnost. Ako telefon posle ažuriranja ne prosleđuje običan dodir, proveriti da li je Diktat i dalje uključen u Pristupačnosti i jednom ga isključiti pa uključiti. Detalji i merenje su u [belešci o dodirima](docs/dodir-ispod-ivice.md).
+
 ## 1.126: panel na zadržavanje, obe strane i upis bez clipboard-a
 
 - **Upis na telefonu:** Diktat više nikad sam ne piše u clipboard. Na Androidu 13+ tekst ide kroz vezu sa urednikom teksta koju servis Pristupačnosti dobija od sistema (`flagInputMethodEditor`), na kursor i preko selekcije. Na starijem Androidu, ili kad veze nema, upisuje se samo u prazno polje. Svaki diktat je pre upisa u istoriji; kad upis ne uspe, okvir kaže „Saved in history“. U polja za lozinku i PIN se ne upisuje. Clipboard se koristi samo na dodir „Copy“.

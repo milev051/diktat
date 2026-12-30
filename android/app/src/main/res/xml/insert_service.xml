@@ -9,6 +9,7 @@
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows|flagIncludeNotImportantViews|flagInputMethodEditor"
     android:canRetrieveWindowContent="true"
+    android:canPerformGestures="true"
     android:description="@string/insert_service_description"
     android:notificationTimeout="50"
     android:settingsActivity="studio.room211.diktat.MainActivity" />

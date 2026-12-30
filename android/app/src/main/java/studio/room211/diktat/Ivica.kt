@@ -14,6 +14,9 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -50,6 +53,19 @@ internal object Ivica {
     private val trake = mutableMapOf<Boolean, Traka>()
     /** Traka koja drzi prst. Potez poceo na drugoj strani se dotle ne racuna. */
     private var aktivna: Traka? = null
+    /** Upis u fajl van glavne niti, jednim redom, da dodir ne čeka disk. */
+    private val dnevnik = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "diktat-dodir").apply { isDaemon = true } }
+    private val dodiri = ProslediDodir(
+        posleKadrova = ::posleKadrova,
+        zakaziRok = { ms, posao ->
+            val handler = Handler(Looper.getMainLooper())
+            val poziv = Runnable(posao)
+            handler.postDelayed(poziv, ms)
+            ({ handler.removeCallbacks(poziv) })
+        },
+        sat = SystemClock::uptimeMillis,
+        zabelezi = { red -> dnevnik.execute { runCatching { Potrosnja.upisi(red) } } },
+    )
     private var bezbedno = Rect()
     private var osveziKlizace: (() -> Unit)? = null
     private var proveraDozvola: (() -> Unit)? = null
@@ -196,16 +212,16 @@ internal object Ivica {
     }
 
     /** Mesto trake zavisi samo od ekrana i podesavanja, nikad od tastature (1.126). */
-    internal fun mesto(context: Context, okvir: Rect, levo: Boolean): Rect {
+    internal fun mesto(context: Context, okvir: Rect, levo: Boolean, najviseDp: Int = 48): Rect {
         val duzinaPx = minOf(dp(context, vrednost("duzina", levo).coerceAtLeast(NAJKRACA_DP)), okvir.height())
-        val sirinaPx = dp(context, vrednost("sirina", levo).coerceIn(12, 48))
+        val sirinaPx = dp(context, vrednost("sirina", levo).coerceIn(12, najviseDp))
         val y = okvir.top + ((okvir.height() - duzinaPx) * vrednost("visina", levo).coerceIn(0, 100) / 100f).roundToInt()
         val x = if (levo) okvir.left else okvir.right - sirinaPx
         return Rect(x, y, x + sirinaPx, y + duzinaPx)
     }
 
     private fun postavi(context: Context, windows: WindowManager, tip: Int, levo: Boolean, okvir: Rect) {
-        val m = mesto(context, okvir, levo)
+        val m = mesto(context, okvir, levo, if (InsertService.primaGestove) 48 else 12)
         val stara = trake[levo]
         if (stara == null) {
             val view = Traka(context, levo)
@@ -260,9 +276,14 @@ internal object Ivica {
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
             if (Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
             if (!dodir && tip == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY && Build.VERSION.SDK_INT >= 31) {
-                alpha = 0.8f
+                alpha = propusnaNeprovidnost(app, tip)
             }
         }
+
+    /** Servis radi bez prava na gestove samo kad je dozvola ostala od stare verzije. */
+    internal fun pomocZaDodir(servisRadi: Boolean) =
+        if (servisRadi) "Taps on the strip can't reach the app below yet. In Accessibility, turn Diktat off, then on again."
+        else "Taps on the strip don't reach the app below. Turn on Diktat in Accessibility to fix this."
 
     internal fun dp(ctx: Context, vrednost: Int) =
         (vrednost * ctx.resources.displayMetrics.density).roundToInt()
@@ -274,7 +295,9 @@ internal object Ivica {
 
     private fun ukloni(levo: Boolean) {
         val view = trake.remove(levo) ?: return
+        dodiri.otkazi(view)
         view.prekiniPotez()
+        dodiri.prstDignut()           // uklonjena traka vise ne dobija kraj dodira
         runCatching { view.wm?.removeViewImmediate(view) }
         view.wm = null
     }
@@ -300,7 +323,8 @@ internal object Ivica {
         private var pocX = 0f
         private var pocY = 0f
         private var pocVisina = 0
-        private var smer = 0
+        private var smer = SmerIvice.CEKA
+        private var snimakDodira: DodirIvice? = null
         private var sidroX = 0f
         private var sidroY = 0f
         private var mikrofon: View? = null
@@ -345,16 +369,20 @@ internal object Ivica {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     potez = null
+                    snimakDodira = null
+                    if (!Pokretanje.sme(context)) return true
+                    if (dodiri.prst { abs(event.rawX - it.x) < 2 && abs(event.rawY - it.y) < 2 }) return true
                     // Dve trake: dok prst drzi jednu, potez na drugoj ne vazi, da
                     // istovremeni potezi ne bi okinuli start pa stop.
                     if (aktivna != null && aktivna !== this) return true
                     aktivna = this
                     // Otvoren panel: ovaj dodir ga samo zatvara.
-                    if (PanelIstorije.zatvoriDodirom()) return true
+                    if (PanelIstorije.zatvoriDodirom(event.eventTime)) return true
                     pocX = event.rawX
                     pocY = event.rawY
                     pocVisina = vrednost("visina", levo)
-                    smer = 0
+                    smer = SmerIvice.CEKA
+                    if (InsertService.primaGestove) snimakDodira = DodirIvice(pocX, pocY, event.eventTime)
                     potez = PotezIvice(levo, dp(context, 54).toFloat())
                     return true
                 }
@@ -362,13 +390,23 @@ internal object Ivica {
                     val p = potez ?: return true
                     val dx = event.rawX - pocX
                     val dy = event.rawY - pocY
-                    if (smer == 0 && maxOf(abs(dx), abs(dy)) > dp(context, 8)) {
-                        smer = if (abs(dy) > abs(dx)) 2 else 1
+                    if (smer == SmerIvice.CEKA) smer = smerIvice(dx, dy, levo, dp(context, 8).toFloat())
+                    if (smer == SmerIvice.KA_UNUTRA || (smer == SmerIvice.USPRAVNO && podesavanje)) {
+                        snimakDodira = null
+                    } else {
+                        snimakDodira?.let { snimak ->
+                            val offsetX = event.rawX - event.x
+                            val offsetY = event.rawY - event.y
+                            for (i in 0 until event.historySize) {
+                                snimak.dodaj(event.getHistoricalX(i) + offsetX, event.getHistoricalY(i) + offsetY)
+                            }
+                            snimak.dodaj(event.rawX, event.rawY)
+                        }
                     }
-                    if (smer == 2 && podesavanje) {
+                    if (smer == SmerIvice.USPRAVNO && podesavanje) {
                         val raspon = bezbedno.height() - height
                         if (raspon > 0) upisiVisinu(levo, (pocVisina + 100f * dy / raspon).roundToInt().coerceIn(0, 100))
-                    } else if (smer == 1) {
+                    } else if (smer == SmerIvice.KA_UNUTRA) {
                         val vec = p.spreman
                         val pomak = p.pomak(dx)
                         if (p.spreman && !vec && vibracija)
@@ -386,12 +424,23 @@ internal object Ivica {
                 MotionEvent.ACTION_UP -> {
                     val dx = event.rawX - pocX
                     val dy = event.rawY - pocY
-                    if (smer == 1 || (smer == 0 && abs(dx) > abs(dy))) potez?.pomak(dx)
+                    if (smer == SmerIvice.CEKA) smer = smerIvice(dx, dy, levo, dp(context, 8).toFloat())
+                    val nas = smer == SmerIvice.KA_UNUTRA || (smer == SmerIvice.USPRAVNO && podesavanje)
+                    if (smer == SmerIvice.KA_UNUTRA) potez?.pomak(dx)
                     val spreman = potez?.spreman == true
+                    val prosledi = snimakDodira?.takeUnless { nas }?.let {
+                        if (smer != SmerIvice.CEKA) it.dodaj(event.rawX, event.rawY)
+                        it.zavrsi(smer, event.eventTime)
+                    }
                     prekiniPotez()
                     if (spreman) IvicaStart.gest(context)
+                    else if (prosledi != null) prosledi(prosledi, event.eventTime)
+                    dodiri.prstDignut()
                 }
-                MotionEvent.ACTION_CANCEL -> prekiniPotez()
+                MotionEvent.ACTION_CANCEL -> {
+                    prekiniPotez()
+                    dodiri.prstDignut()
+                }
                 MotionEvent.ACTION_POINTER_DOWN -> {
                     // Prvi prst jos drzi traku, pa ona ostaje zauzeta do kraja.
                     prekiniPotez()
@@ -404,8 +453,37 @@ internal object Ivica {
         fun prekiniPotez() {
             removeCallbacks(drzanje)
             potez = null
+            snimakDodira = null
             skloniMikrofon()
             if (aktivna === this) aktivna = null
+        }
+
+        private fun prosledi(snimak: SnimljenDodir, pustenoU: Long) {
+            val windows = wm ?: return
+            val lp = layoutParams as WindowManager.LayoutParams
+            val nedodirljiv = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            dodiri.dodaj(Predaja(snimak, pustenoU, traka = this,
+                propusti = {
+                    lp.flags = lp.flags or nedodirljiv
+                    runCatching { windows.updateViewLayout(this, lp) }.isSuccess
+                },
+                vrati = {
+                    lp.flags = lp.flags and nedodirljiv.inv()
+                    if (trake[levo] === this && runCatching { windows.updateViewLayout(this, lp) }.isFailure) {
+                        ukloni(levo)
+                        osvezi()
+                    }
+                },
+                smeta = {
+                    when {
+                        trake[levo] !== this || !isAttachedToWindow -> "traka_uklonjena"
+                        PanelIstorije.otvoren -> "otvoren_panel"
+                        !Pokretanje.sme(context) -> "zakljucano"
+                        else -> null
+                    }
+                },
+                posalji = { kraj -> InsertService.prosledi(snimak, kraj) },
+            ))
         }
 
         /** Prst miruje posle poteza: panel, a snimanje se ne menja. */
@@ -645,8 +723,22 @@ internal object Ivica {
             })
         }
         kartica.addView(dozvole)
+        val pomocDodir = kolona().apply {
+            tag = "ivica-dodir"
+            setPadding(0, px(8), 0, px(4))
+        }
+        val pomocTekst = natpis("", priguseno)
+        pomocDodir.addView(pomocTekst)
+        pomocDodir.addView(Ui.button(ctx, "Open Accessibility") {
+            activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        })
+        kartica.addView(pomocDodir)
         proveraDozvola = {
-            dozvole.visibility = if (InsertService.isRunning || Settings.canDrawOverlays(activity)) View.GONE else View.VISIBLE
+            val nemaDozvola = !InsertService.isRunning && !Settings.canDrawOverlays(activity)
+            dozvole.visibility = if (nemaDozvola) View.VISIBLE else View.GONE
+            // Bez ijedne dozvole trake nema, pa je dovoljno prvo uputstvo.
+            pomocDodir.visibility = if (InsertService.primaGestove || nemaDozvola) View.GONE else View.VISIBLE
+            pomocTekst.text = pomocZaDodir(InsertService.isRunning)
         }
         primeniStanje(pref.getBoolean("ukljuceno", false))
         val scroll = android.widget.ScrollView(ctx).apply { addView(kartica) }

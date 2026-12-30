@@ -154,6 +154,34 @@ class SnimciEkranaTest {
         fajl.outputStream().use { slika.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** Dozvola ostala od verzije bez gestova: servis radi, a dodir ne moze da prosledi. */
+    @Test
+    @Okruzenje(sdk = [34], qualifiers = "w411dp-h780dp-night-xhdpi", application = android.app.Application::class)
+    fun uputstvoZaStaruDozvolu() {
+        val servis = Robolectric.buildService(InsertService::class.java).create()
+        val polje = InsertService::class.java.getDeclaredField("instance").apply { isAccessible = true }
+        val pref = context.getSharedPreferences("ivica", 0)
+        try {
+            polje.set(null, servis.get())
+            pref.edit().putBoolean("ukljuceno", true).commit()
+            val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+            Ivica.pripremi(activity)
+            Ivica.podesavanja(activity)
+            val dijalog = ShadowAlertDialog.getLatestAlertDialog()
+            val k = dijalog.findViewById<View>(android.R.id.content).findViewWithTag<View>("ivica-kartica")
+            org.junit.Assert.assertEquals(View.VISIBLE, k.findViewWithTag<View>("ivica-dodir").visibility)
+            (k.parent as ViewGroup).removeView(k)
+            System.getenv("DIKTAT_EKRANI")?.let { slika(k, File(it, "ivica-stara-dozvola.png"), 822) }
+            dijalog.dismiss()
+            org.robolectric.shadows.ShadowLooper.runUiThreadTasks()
+        } finally {
+            polje.set(null, null)
+            servis.destroy()
+            pref.edit().clear().commit()
+            Ivica.osvezi()
+        }
+    }
+
     private fun slika(view: View, fajl: File, sirina: Int = 822) {
         view.measure(View.MeasureSpec.makeMeasureSpec(sirina, View.MeasureSpec.EXACTLY),
             if (sirina == 822) View.MeasureSpec.makeMeasureSpec(1560, View.MeasureSpec.EXACTLY)

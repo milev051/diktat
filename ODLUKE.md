@@ -350,3 +350,9 @@
 - (agent) Dva okidanja bočnog tastera u 0,4 s su jedan pritisak.
 - (agent) Žuta na Macu znači dve stvari: samo ivica i oznaka su žuti kad polje nije izabrano, a i površina kad prepis kasni.
 - Poništavanje: vratiti commit 1.126.
+
+## 2026-12-30 · Dodir kroz bočnu traku (1.127)
+
+- Potez koji krene vodoravno ka sredini od početka pripada Diktatu. Završeni običan dodir, dugo držanje i ostali pokreti idu aplikaciji ispod jednom, nakon puštanja. Uspravan potez dok su otvorena podešavanja i dalje menja visinu.
+- Pre ponavljanja dodira izvorna traka postaje nedodirljiva. Čekaju se tri kadra za promenu prozora, a zastavice se vraćaju posle potvrde, otkaza, odbijanja ili roka. Predaja se odbacuje tek posle 300 ms, jer je zakasneo dodir bolji od izgubljenog. Jedan sledeći dodir čeka red. Ponavlja se samo gest koji je pao nazad na traku, i to jednom. Bez mogućnosti prosleđivanja efektivna širina je 12 dp uz sačuvanu korisničku vrednost.
+- Na Androidu 12+ okvir i prikaz mikrofona kao obični preklopni prozori dele dozvoljenu ukupnu neprovidnost. Pristupačni preklopni prozori su pouzdani po pravilima za dodire i zadržavaju svoju boju.

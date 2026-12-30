@@ -96,7 +96,8 @@ class IvicaStraneTest {
             ukljuci("levo" to levo, "visina" to 20, "duzina" to 150, "sirina" to 30)
             assertEquals(setOf(levo), trake.keys)
             assertEquals(if (levo) "left" else "right", Ivica.strana)
-            assertEquals(300 to 60, lp(levo).height to lp(levo).width)
+            // Bez servisa koji prosledjuje dodir traka je 12 dp, a izbor ostaje (1.127).
+            assertEquals(300 to 24, lp(levo).height to lp(levo).width)
             assertEquals(listOf(20, 150, 30), listOf("visina", "duzina", "sirina").map { Ivica.vrednost(it, levo) })
         }
         pref.edit().clear().putBoolean("ukljuceno", true).commit()
@@ -256,6 +257,49 @@ class IvicaStraneTest {
             assertTrue(PanelIstorije.otvoren)
             assertNull(shadowOf(context).nextStartedService)
         } finally { servis.destroy() }
+    }
+
+    /** Prava traka i servis: zastavica je na prozoru pre gesta, a druga traka se ne dira. */
+    @Test
+    fun obicanDodirIdeIspodKrozServis() {
+        val servis = Robolectric.buildService(InsertService::class.java).create()
+        val polje = InsertService::class.java.getDeclaredField("instance").apply { isAccessible = true }
+        val mogucnosti = InsertService.mogucnosti
+        val upisi = Potrosnja.upisi
+        val redovi = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val propusta = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        try {
+            polje.set(null, servis.get())
+            InsertService.mogucnosti = { android.accessibilityservice.AccessibilityServiceInfo.CAPABILITY_CAN_PERFORM_GESTURES }
+            Potrosnja.upisi = { redovi += it }
+            ukljuci("strana" to "both", "sirina" to 30)
+            assertEquals(60, lp(true).width)
+            val sistem = shadowOf(servis.get())
+            for ((i, levo) in listOf(true, false).withIndex()) {
+                val x = if (levo) 5f else 800f
+                val sada = android.os.SystemClock.uptimeMillis()
+                for (akcija in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP))
+                    MotionEvent.obtain(sada, sada, akcija, x, 800f, 0).let { trake.getValue(levo).dispatchTouchEvent(it); it.recycle() }
+                assertTrue(lp(levo).flags and propusta != 0)
+                assertTrue(lp(!levo).flags and propusta == 0)
+                assertEquals(i, sistem.gesturesDispatched.size)
+                cekaj(100)
+                assertEquals(i + 1, sistem.gesturesDispatched.size)
+                assertTrue("propusta dok gest traje", lp(levo).flags and propusta != 0)
+                val gest = sistem.gesturesDispatched[i]
+                gest.callback().onCompleted(gest.description())
+                assertTrue(lp(levo).flags and propusta == 0)
+            }
+            assertNull("dodir nije komanda", shadowOf(context).nextStartedService)
+            val rok = System.nanoTime() + 2_000_000_000
+            while (redovi.size < 2 && System.nanoTime() < rok) Thread.sleep(5)
+            assertEquals(2, redovi.count { it.startsWith("dodir ishod=potvrdjeno predato=1 ") })
+        } finally {
+            Potrosnja.upisi = upisi
+            InsertService.mogucnosti = mogucnosti
+            polje.set(null, null)
+            servis.destroy()
+        }
     }
 
     @Test
