@@ -15,6 +15,7 @@ class Polje:
 
     def __init__(self, pre="", prima=True, posle=None):
         self.vrednost, self.prima, self.posle = pre, prima, posle
+        self.promena = 0
         self.clipboard, self.lepljenja, self.tajmer = "korisnikovo", 0, None
 
     # pasteboard
@@ -24,13 +25,19 @@ class Polje:
         stavka.dataForType_.return_value = self.clipboard
         return [stavka]
 
+    def changeCount(self):
+        return self.promena
+
     def clearContents(self):
+        self.promena += 1
         self.clipboard = None
 
     def setString_forType_(self, tekst, _vrsta):
+        self.promena += 1
         self.clipboard = tekst
 
     def writeObjects_(self, stavke):
+        self.promena += 1
         self.clipboard = stavke[0].podatak
 
     # taster
@@ -91,6 +98,12 @@ class PotvrdaUpisa(unittest.TestCase):
             self.assertEqual(polje.lepljenja, 1)
             self.assertEqual(polje.clipboard, "korisnikovo")
             self.assertEqual(polje.vrednost, "")
+
+    def test_vracanje_ne_prepisuje_novu_korisnikovu_kopiju(self):
+        polje = Polje(posle=lambda p: p.setString_forType_("nova korisnikova kopija", "tekst"))
+        self._radi(polje)
+        self.assertEqual(polje.clipboard, "nova korisnikova kopija")
+        self.assertEqual(polje.lepljenja, 1)
 
     def test_dokucan_tekst_posle_lepljenja_nije_neuspeh(self):
         polje = Polje("a ")

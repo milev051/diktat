@@ -138,6 +138,7 @@ class Snimanje:
             self._live_text_dirty = True
             self._live_waiting = False
             self._live_last_update_at = time.monotonic()
+            self._kopirano_do = 0
             self._record_started_at = time.monotonic()
             recorder.pokrenuto = self._record_started_at
             self.tisina.pocni(self.cfg)
@@ -170,6 +171,7 @@ class Snimanje:
                 return
             recorder.zaustavljen = True
             recorder.stop_u = time.monotonic()
+            recorder.cilj_na_stop = insert.cilj_na_stop()
         dnevnik.zapisi("stop", sesija=getattr(recorder, "session", None))
         # Istorija mora prethoditi promeni faze i skrivanju okvira.
         self._unesi_vidljivi_prepis(recorder)
@@ -203,6 +205,9 @@ class Snimanje:
                  or getattr(self, "_live_text", "") or "").strip()
         # Ne čeka zaključavanje zatvaranja mikrofona, mrežu ili tiket prethodnog diktata.
         self._sacuvaj_prepis(recorder, tekst)
+        cilj = getattr(recorder, "cilj_na_stop", None)
+        if cilj == "bez_polja":
+            return
         with recorder._release_lock:
             if not tekst or getattr(recorder, "prikaz_u_polju", ""):
                 return
@@ -213,7 +218,10 @@ class Snimanje:
                 recorder.ticket = self.upis.novi_tiket(recorder.session)
             ticket = recorder.ticket
             sesija = recorder.session
-        self.upis.predaj_deo(ticket, tekst + " ", sesija)
+        if cilj == "nesigurno":
+            self.upis.predaj_deo(ticket, tekst + " ", sesija, cilj=cilj)
+        else:
+            self.upis.predaj_deo(ticket, tekst + " ", sesija)
 
     def _cuvar_zaustavljanja(self, recorder):
         """STOP mora da zaustavi sat, sta god da se zaglavilo iza njega.
@@ -439,6 +447,7 @@ class Snimanje:
         # inace red ubacivanja stane zauvek.
         ticket = recorder.ticket
         # Završetak stare sesije nikad ne čita niti briše prikaz nove sesije.
+        cilj = getattr(recorder, "cilj_na_stop", None)
         u_polju = getattr(recorder, "prikaz_u_polju", "") or ""
         prikaz = (getattr(recorder, "live_text", "") or "").strip()
         dobijen = (text or "").strip()
@@ -454,6 +463,8 @@ class Snimanje:
             delimicno = geministt.post_process(delimicno, self.cfg).strip()
             if len(delimicno) > len(najbolji):
                 self.upis.zapamti(delimicno, sesija=recorder.session)
+                if cilj == "bez_polja":
+                    najbolji = delimicno
 
         # Rezervni snimak ostaje samo kad prepis nije stigao; uspeo diktat ga
         # brise odmah, da glas ne stoji na disku bez razloga.
@@ -483,6 +494,9 @@ class Snimanje:
                 name="diktat-rezervni-prepis", daemon=True,
             ).start()
             error = f"{error[:120]} · prepisujem ostatak iz rezervnog snimka"
+            if cilj == "bez_polja":
+                # Rezervni prepis predaje isti tiket tek kada ima najpotpuniji tekst.
+                return
             sacuvan = False     # poruka o sačuvanom snimku stiže posle prepisa
         sacuvan = sacuvan and snimak.na_disku   # u Podešavanjima je samo WAV
 
@@ -497,6 +511,10 @@ class Snimanje:
         kasni_tekst = ""
         if dodatak and (u_polju or self._strim_uzivo()):
             kasni_tekst, dodatak = dodatak, ""
+
+        if cilj == "bez_polja" and not recorder.cancelled and najbolji:
+            self.upis.predaj(ticket, najbolji, recorder.session, cilj=cilj)
+            return
 
         if recorder.cancelled:
             self.upis.predaj(ticket, "", recorder.session)
@@ -540,7 +558,10 @@ class Snimanje:
                 debug_session = self._debug_sessions.pop(recorder.session, None)
                 if debug_session is not None:
                     debug_session.final(dodatak)
-            self.upis.predaj(ticket, dodatak, recorder.session)
+            if cilj == "nesigurno":
+                self.upis.predaj(ticket, dodatak, recorder.session, cilj=cilj)
+            else:
+                self.upis.predaj(ticket, dodatak, recorder.session)
             return
 
         self.last_transcription_status = "Transcription completed." if u_polju else "No speech recognized."
@@ -557,6 +578,7 @@ class Snimanje:
         u istoriju (ceo diktat) i u clipboard (samo dopuna), uz poruku.
         """
         sesija = getattr(recorder, "session", None)
+        samo_kopiraj = getattr(recorder, "cilj_na_stop", None) == "bez_polja"
         try:
             pcm = snimak.procitaj()
             ceo = self._prepisi_drugim_putem(pcm, sesija)
@@ -566,6 +588,9 @@ class Snimanje:
             deo = geministt.post_process(getattr(exc, "delimicno", "") or "", self.cfg).strip()
             if len(deo) > len(vec):
                 self.upis.zapamti(deo, sesija=sesija)
+            if samo_kopiraj:
+                self.upis.predaj(recorder.ticket, deo if len(deo) > len(vec) else vec,
+                                 sesija, cilj="bez_polja")
             kraj = ("snimak je sačuvan u Podešavanjima" if snimak.na_disku else
                     "prepoznat tekst je u istoriji")
             if not snimak.na_disku:
@@ -576,6 +601,13 @@ class Snimanje:
         ceo = geministt.post_process(ceo, self.cfg)
         dopuna = nastavak.ostatak(vec, ceo)
         dnevnik.zapisi("rezervni_prepis", sesija=sesija, znakova=len(ceo), dopuna=len(dopuna))
+        if samo_kopiraj:
+            rezultat = nastavak.spoji(vec, dopuna) if dopuna else vec
+            self.upis.zapamti(rezultat, sesija=sesija)
+            self.upis.predaj(recorder.ticket, rezultat, sesija, cilj="bez_polja")
+            snimak.obrisi()
+            self._sacuvani_dirty = True
+            return
         if not dopuna:
             snimak.obrisi()
             self._sacuvani_dirty = True
@@ -591,6 +623,23 @@ class Snimanje:
         poruka = (f"Dopuna iz rezervnog snimka ({len(dopuna.split())} reči) je u "
                   "clipboard-u (⌘V) i u istoriji.")
         self._javi_posle(poruka)
+
+    def _upisi_na_stop(self, tekst, cilj, uzivo):
+        if not tekst.strip():
+            return
+        if cilj == "bez_polja":
+            if insert.kopiraj_bez_polja(tekst):
+                self._kopirano_do = time.monotonic() + 2
+            return
+        if uzivo:
+            insert.insert_live(tekst, restore_clipboard=False)
+        else:
+            try:
+                insert.insert(tekst, method=self.cfg.get("insert_method", "auto"),
+                              restore_clipboard=False)
+            except Exception:
+                self._lepljenje_nije_uspelo(tekst)
+                raise
 
     def _lepljenje_nije_uspelo(self, tekst):
         """Polje nije primilo tekst: clipboard + istorija + jasna poruka."""

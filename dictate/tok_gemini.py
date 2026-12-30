@@ -154,6 +154,14 @@ class GeminiTok:
 
     def _tick_live_panel(self):
         """Okvir sa prepisom uživo; sve se crta sa glavne niti."""
+        if self._recorder is None and not self._starting and time.monotonic() < getattr(self, "_kopirano_do", 0):
+            self.live_panel.set_delayed(False)
+            self.live_panel.set_error(False)
+            if not self.live_panel.visible:
+                self.live_panel.show("Kopirano")
+            else:
+                self.live_panel.set_text("Kopirano")
+            return
         # Zaustavljeno snimanje gasi okvir odmah, u sledecem otkucaju (50ms).
         # Reader jos radi i sme da posalje jos koju celinu — one idu u polje,
         # ali se vise ne crtaju.

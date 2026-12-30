@@ -136,7 +136,11 @@ if [ "${1:-}" = "kod" ]; then
   prepisi_kod
   # Ako Diktat radi, pokretac na ovo pokrene kod iznova i ugasi staru
   # instancu; ako ne radi, samo ga pokrene.
-  open "$CILJ"
+  if [ "${2:-}" = "--bez-fokusa" ]; then
+    open -g -n --env DIKTAT_BEZ_FOKUSA=1 "$CILJ"
+  else
+    open "$CILJ"
+  fi
   echo "Kod zamenjen, Diktat pokrenut: $DOM/app"
   echo "Bundle nije diran, pa dozvole ostaju."
   exit 0

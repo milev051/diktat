@@ -25,6 +25,7 @@ Niti:
 AppKit se dira iskljucivo iz glavne niti; radne niti samo upisuju u `State`.
 """
 
+import os
 import threading
 import time
 
@@ -158,6 +159,7 @@ class DictateApp(
             za_obradu=self._za_obradu,
             posle=self._posle_upisa,
             neuspeh=self._lepljenje_nije_uspelo,
+            upisi_stop=self._upisi_na_stop,
         )
         self._session_seq = 0
         # Delovi diktata koji cekaju AI obradu, po sesiji (obrada.py).
@@ -186,7 +188,7 @@ class DictateApp(
         # gradnja prozora jos ~0.3s; oba su padala na prvi klik na ikonicu.
         # Zato se AVFoundation ucita u pozadini, a prozor napravi unapred.
         self._prozor_moze = False
-        self._show_settings_on_launch = True
+        self._show_settings_on_launch = not os.environ.get("DIKTAT_BEZ_FOKUSA")
         self._sacuvani_dirty = True
         # Snimanje dugmeta misa: natpis u prozoru i znak da ga treba osveziti
         # (dugme stize iz tap niti, a prozor sme da se dira samo iz `_tick`).

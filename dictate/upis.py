@@ -34,7 +34,8 @@ class RedUpisa:
 
     def __init__(self, upisi, upisi_deo, ceka_celinu, za_obradu, posle,
                  upisi_preview=None, kraj_live=None, on_wait=None, arhiva=None, clipboard=None, cuvaj_clipboard=None,
-                 neuspeh=None):
+                 neuspeh=None, upisi_stop=None):
+        self._upisi_stop = upisi_stop
         self._upisi = upisi
         self._upisi_deo = upisi_deo
         self._upisi_preview = upisi_preview
@@ -76,19 +77,19 @@ class RedUpisa:
             self._po_sesiji[sesija] = self._po_sesiji.get(sesija, 0) + 1
             return self._tiket
 
-    def predaj(self, tiket: int, tekst: str, sesija: int):
+    def predaj(self, tiket: int, tekst: str, sesija: int, cilj=None):
         """Gotov tekst za tiket; prazan tekst samo pomera red."""
-        self._red.put((tiket, tekst, sesija, "end", time.monotonic()))
+        self._red.put((tiket, tekst, sesija, "end", time.monotonic(), cilj))
 
-    def predaj_deo(self, tiket: int, tekst: str, sesija: int):
+    def predaj_deo(self, tiket: int, tekst: str, sesija: int, cilj=None):
         """Potvrdjena celina dok diktat traje; tiket ostaje otvoren."""
         if tekst.strip():
-            self._red.put((tiket, tekst, sesija, "part", time.monotonic()))
+            self._red.put((tiket, tekst, sesija, "part", time.monotonic(), cilj))
 
     def predaj_preview(self, tiket: int, tekst: str, sesija: int):
         """Zameni samo privremeni rep istog tiketa; ne pomera red."""
         if self._upisi_preview is not None:
-            self._red.put((tiket, tekst, sesija, "preview", time.monotonic()))
+            self._red.put((tiket, tekst, sesija, "preview", time.monotonic(), None))
 
     def na_cekanju(self) -> int:
         """Koliko delova se jos prepoznaje."""
@@ -162,13 +163,13 @@ class RedUpisa:
         zadrzano: dict[int, deque] = {}
         sledeci = 1
         while True:
-            tiket, tekst, sesija, vrsta, queued_at = self._red.get()
-            zadrzano.setdefault(tiket, deque()).append((tekst, sesija, vrsta, queued_at))
+            tiket, tekst, sesija, vrsta, queued_at, cilj = self._red.get()
+            zadrzano.setdefault(tiket, deque()).append((tekst, sesija, vrsta, queued_at, cilj))
             while sledeci in zadrzano:
                 dogadjaji = zadrzano[sledeci]
                 if not dogadjaji:
                     break
-                gotov, cija, vrsta, queued_at = dogadjaji.popleft()
+                gotov, cija, vrsta, queued_at, cilj = dogadjaji.popleft()
                 if self._on_wait is not None and vrsta in ("preview", "part"):
                     wait = time.monotonic() - queued_at
                     if wait >= 0.15:
@@ -177,7 +178,10 @@ class RedUpisa:
                     self._bezbedno(self._upisi_preview, gotov)
                     continue
                 if vrsta == "part":
-                    self._upisi_sa_rezervom(self._upisi_deo, gotov)
+                    if cilj and self._upisi_stop is not None:
+                        self._bezbedno(self._upisi_stop, gotov, cilj, True)
+                    else:
+                        self._upisi_sa_rezervom(self._upisi_deo, gotov)
                     continue
                 if self._kraj_live is not None:
                     self._bezbedno(self._kraj_live)
@@ -188,7 +192,7 @@ class RedUpisa:
                         self._na_cekanju -= 1
                     if self._po_sesiji.get(cija, 0) > 0:
                         self._po_sesiji[cija] -= 1
-                if gotov and self._ceka_celinu():
+                if gotov and cilj != "bez_polja" and self._ceka_celinu():
                     # AI obrada treba da vidi ceo diktat.
                     self._za_obradu(cija, gotov.strip())
                 elif gotov:
@@ -196,7 +200,10 @@ class RedUpisa:
                         sacuvan = cija in self._sacuvani_tekst
                     if not sacuvan:
                         self.zapamti(gotov)
-                    self._upisi_sa_rezervom(self._upisi, gotov)
+                    if cilj and self._upisi_stop is not None:
+                        self._bezbedno(self._upisi_stop, gotov, cilj, False)
+                    else:
+                        self._upisi_sa_rezervom(self._upisi, gotov)
             self._bezbedno(self._posle)
 
     @staticmethod

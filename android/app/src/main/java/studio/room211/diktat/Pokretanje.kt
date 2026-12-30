@@ -44,12 +44,14 @@ object Pokretanje {
     /** Aktivan servis komandu uvek dobija: to moze da bude Stop. */
     fun trebaServis(servisAktivan: Boolean, sme: Boolean) = servisAktivan || sme
 
-    fun posalji(context: Context, akcija: String, bocniTaster: Boolean = false) {
+    fun posalji(context: Context, akcija: String, bocniTaster: Boolean = false, ivicaPut: String? = null) {
         val sme = sme(context) &&
             (!bocniTaster || !ekran.tekProbudjen(SystemClock.elapsedRealtime()))
         if (!trebaServis(DictationService.isActive, sme)) return
         context.startForegroundService(
-            Intent(context, DictationService::class.java).setAction(akcija)
+            Intent(context, DictationService::class.java).setAction(akcija).apply {
+                if (ivicaPut != null) putExtra(IvicaStart.PUT, ivicaPut)
+            }
         )
     }
 

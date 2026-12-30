@@ -92,6 +92,7 @@ class MainActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         cfg = Config(this)
+        Ivica.pripremi(this)
         askForPermissions()
 
         val root = LinearLayout(this).apply {
@@ -101,6 +102,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         root.addView(dugmeAzuriranja())
+        root.addView(button(this, "Pokretanje sa ivice") { Ivica.podesavanja(this) })
         // Siguran izlaz (1.100): kad traka ostane i diktat nece da stane.
         root.addView(button(this, "Zaustavi i restartuj Diktat") { zaustaviIRestartuj() })
         root.addView(switch(this, "Lowercase", cfg.lowercase) { cfg.lowercase = it })
@@ -158,6 +160,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        Ivica.osvezi()
         showPermissions()
         showHistory()
         dictationHandler.post(dictationTick)

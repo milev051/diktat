@@ -149,6 +149,32 @@ def _input_snapshot():
         return None
 
 
+def cilj_na_stop():
+    """Samo izričite AX uloge potvrđuju da unos nema smisla."""
+    snapshot = _input_snapshot()
+    if snapshot is _SECURE_INPUT:
+        return "bez_polja"
+    if snapshot is not None and snapshot[1] is not None:
+        return "polje"
+    if _uloga in {"AXDesktop", "AXMenu", "AXMenuItem", "AXMenuBar", "AXMenuBarItem", "AXDockItem"}:
+        return "bez_polja"
+    if _uloga in {"AXWindow", "AXOutline", "AXTable", "AXList", "AXScrollArea", "AXCell"}:
+        app = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+        if app is not None and app.bundleIdentifier() == "com.apple.finder":
+            return "bez_polja"
+    return "nesigurno"
+
+
+def kopiraj_bez_polja(text):
+    text = webstt.glasovne_komande(text).strip()
+    if not text:
+        return False
+    pocetak = time.monotonic()
+    set_clipboard(text)
+    _zapisi_upis("kopirano_bez_polja", "clipboard", text, pocetak)
+    return True
+
+
 def _remaining(snapshot, text):
     element, before = snapshot
     if before is None:
@@ -251,7 +277,7 @@ def nalepi_clipboard() -> None:
     _send_cmd_v()
 
 
-def insert_live(text: str) -> bool:
+def insert_live(text: str, restore_clipboard=True) -> bool:
     """Dodaj potvrđenu celinu na kraj aktivnog polja dok korisnik diktira.
 
     Korisnik može da klikne raniju reč i ispravi je. Pre sledeće celine kursor
@@ -260,6 +286,8 @@ def insert_live(text: str) -> bool:
     text = webstt.glasovne_komande(text)
     if not text:
         return True
+    if not restore_clipboard:
+        set_clipboard(text.strip())
     global _live_field, _live_preview_blocked
     if _live_field is not None:
         element, preview = _live_field
@@ -282,16 +310,17 @@ def insert_live(text: str) -> bool:
             if original is not None:
                 _ax_set(element, original)
     _live_preview_blocked = False
+    paste = _paste if restore_clipboard else lambda t: _paste(t, restore_clipboard=False)
     if _agent_desk_active():
         # Unicode CGEvent i AXValue nisu pouzdan DOM input u WKWebView-u.
         # Ne šalji Cmd+Down: unos ostaje na korisnikovom mestu kursora.
-        return _deliver(text, lambda: _paste(text), "lepljenje") is not False
+        return _deliver(text, lambda: paste(text), "lepljenje") is not False
     if "\n" in text:
         # Kucan prelom stize kao Enter i u caskanju salje poruku, pa ide
         # lepljenjem, na kraj polja kao i ostatak.
         def paste_at_end():
             _type_unicode("", move_to_end=True)
-            _paste(text)
+            paste(text)
         return _deliver(text, paste_at_end, "lepljenje") is not False
     # Nepotvrđen upis vraća False: red upisa tada tekst stavlja u clipboard.
     return _deliver(text, lambda: _type_unicode(text, move_to_end=True)) is not False
@@ -432,13 +461,15 @@ def _paste(text: str, restore_clipboard=True) -> None:
                 if data is not None:
                     clone.setData_forType_(data, kind)
             saved.append(clone)
+    nasa_promena = None
     try:
         set_clipboard(text)
+        nasa_promena = pb.changeCount() if restore_clipboard else None
         time.sleep(PASTE_SETTLE)
         _send_cmd_v()
         time.sleep(0.45)
     finally:
-        if restore_clipboard:
+        if restore_clipboard and nasa_promena is not None and pb.changeCount() == nasa_promena:
             pb.clearContents()
             if saved:
                 pb.writeObjects_(saved)

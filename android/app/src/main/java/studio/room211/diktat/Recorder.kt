@@ -35,7 +35,10 @@ class Recorder(
     var captured = 0L
         private set
 
-    fun start() {
+    @Volatile var imaSignal = false
+        private set
+
+    fun start(odbijenoCitanje: ((Int) -> Unit)? = null) {
         val rec = otvoriMikrofon(sampleRate)
         record = rec
         running = true
@@ -49,7 +52,14 @@ class Recorder(
                 val read = rec.citaj(chunk)
                 if (read > 0) {
                     captured += read
+                    if (!imaSignal) imaSignal = (0 until read - 1 step 2).any { i ->
+                        val sample = (chunk[i].toInt() and 255) or (chunk[i + 1].toInt() shl 8)
+                        sample < -32 || sample > 32
+                    }
                     queue.put(if (read == size) chunk else chunk.copyOf(read))
+                } else if (read < 0 && running && odbijenoCitanje != null) {
+                    running = false
+                    odbijenoCitanje(read)
                 }
             }
             // Mikrofon gasi nit koja ga cita, cim se zatrazi kraj: potrosac
@@ -148,7 +158,11 @@ internal fun sistemskiMikrofon(sampleRate: Int): Mikrofon {
     check(rec.state == AudioRecord.STATE_INITIALIZED) { "Mikrofon nije dostupan" }
     return object : Mikrofon {
         override val komad = minOf(4096, maxOf(minBuf, 2048))
-        override fun pokreni() = rec.startRecording()
+        override fun pokreni() {
+            rec.startRecording()
+            if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING)
+                throw SecurityException("Mikrofon nije pokrenut")
+        }
         override fun zaustavi() = rec.stop()
         override fun citaj(bafer: ByteArray) = rec.read(bafer, 0, bafer.size)
         override fun pusti() = rec.release()

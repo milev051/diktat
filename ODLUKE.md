@@ -315,3 +315,9 @@
 - (agent) Tastatura posle prekida šalje ceo zvuk drugom servisu ako za njega postoji ključ, kao i diktat uživo (1.109). U polje ide samo ceo prepis, jednom.
 - (agent) Ako padnu oba, prepoznat deo ide u istoriju i clipboard, uz poruku na tastaturi; sistemsko prepoznavanje vraća grešku. Zvuk se ne čuva na disku, pa se tada ne može ponovo prepisati.
 - Poništavanje: vratiti commit 1.122.
+
+## 2026-12-30 · Bočna traka i odredište pri Stop-u (1.123)
+
+- Android koristi povlačenje preko praga i puštanje kao isti gest za Start i Stop. Prvo stanje je isključeno. Vidljivost ručice je nezavisna od dodirne zone. Prevlačenje po visini podešava položaj samo dok je panel otvoren.
+- Ako platforma odbije pokretanje ili čitanje mikrofona, pokušaj se ponavlja najviše jednom kroz vidljivu aktivnost. Dnevnik beleži put, razlog odbijanja i signal. Tišina sama po sebi nije dokaz sistemske zabrane.
+- Mac proverava AX pri Stop-u. Poznata neunosna uloga kopira ceo raspoloživi prepis. Nepoznata uloga zadržava postojeći pokušaj upisa i clipboard. Automatsko vraćanje clipboard-a važi dok prepis u njemu pripada Diktatu.

@@ -86,7 +86,8 @@ class TrajnaIstorija(unittest.TestCase):
             self.assertEqual(self.red().istorija(), [rec.live_text])
 
         rec.stop = stop
-        with patch("dictate.snimanje.threading.Timer"):
+        with patch("dictate.snimanje.threading.Timer"), \
+             patch("dictate.snimanje.insert.cilj_na_stop", return_value="polje"):
             app._on_stop()
         self.assertTrue(app._live_off)
         self.assertEqual(red.na_cekanju(), 2)

@@ -11,6 +11,12 @@ Posle svake izmene u ovom projektu **uvek** uradi ceo ciklus objave:
    `gh release create vX.Y android/app/build/outputs/apk/release/app-release.apk -R milev051/diktat -t "Diktat X.Y" --target main`
 6. Lokalno instaliraj izmene na Mac: `./make_app.sh kod` (posle objave, da instalirana kopija dobije tačnu oznaku verzije bez zastavice `LOKALNA-POPRAVKA`).
 
+## 1.123: diktat sa ivice i kopiranje bez polja
+
+- **Android:** u Diktatu otvori **Pokretanje sa ivice** i uključi opciju. Početna traka je desno, sa vidljivom ručicom. Povuci ka sredini dok se mikrofon ne označi, pa pusti. Ponovi da zaustaviš. Kratko povlačenje nema efekta. Podešavaju se strana, visina, dužina do 200 dp, širina zone, vidljivost i vibracija. Dok su podešavanja otvorena, prevuci traku gore ili dole. Skrivena ručica zadržava zonu za gest, a mikrofon se vidi tokom povlačenja.
+- **Mac:** Diktat bira način upisa pri Stop-u. Kad AX potvrdi da nema polja, ceo raspoloživi prepis ide u clipboard i prikazuje se „Kopirano“. Kod nejasnog fokusa postojeći pokušaj upisa se zadržava, a tekst ostaje i u clipboard-u. Prepoznato polje koristi postojeći način upisa. Ako korisnik kopira nešto drugo dok traje lepljenje, Diktat neće vratiti sadržaj iz vremena pre diktata.
+- **Provera na telefonu:** Android 10+ može zadržati gest Nazad van trake. Na Androidu 8 i 9 radi dodirni prozor bez sistemskog izuzeća. Kad sistem odbije start mikrofona iz preklopnog prozora, Diktat proba jednom kroz kratku vidljivu aktivnost. Rezultat i prisustvo zvučnog signala beleže se u dnevniku. Prioritet Samsung Edge panela i pristup mikrofonu na stvarnom telefonu treba proveriti.
+
 ## Android: zaključan telefon ne pokreće snimanje (1.113)
 
 Novo snimanje kreće samo uz upaljen ekran i otključan telefon. Pravilo je u `Pokretanje.kt`: bočni taster, pločica i dugme Record ga proveravaju pre nego što servis nastane (bez obaveštenja i trake), a servis, glasovna tastatura i sistemsko prepoznavanje neposredno pre otvaranja mikrofona. Stop i otkaz se ne odbijaju. Bočni taster ne važi ni 1,5 s posle paljenja ekrana i 0,7 s posle otključavanja, jer držanje samo pali ekran; za to treba uključena Pristupačnost. `AssistActivity` ima `showWhenLocked` da ne bi čekala otključavanje pa tada pokrenula snimanje.

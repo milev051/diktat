@@ -91,6 +91,11 @@ def aplikacija():
 
 
 class _Osnova(unittest.TestCase):
+    def setUp(self):
+        fokus = patch.object(snimanje.insert, "cilj_na_stop", return_value="polje")
+        fokus.start()
+        self.addCleanup(fokus.stop)
+
     def nacini(self, *nacini):
         """Zadaj kvar redom po pomocnom procesu; poslednji se ponavlja."""
         red = list(nacini)

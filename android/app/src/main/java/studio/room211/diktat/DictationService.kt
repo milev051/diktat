@@ -106,6 +106,9 @@ class DictationService : Service() {
     @Volatile private var otkazana = java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile private var prijemZaustavljen = false
     private var poslednjeCuvanje = 0L
+    private var ivicaPut: String? = null
+    private var ivicaSnimac: Recorder? = null
+    private var promovisan = false
     private val salvageRunnable = Runnable { prisilnoZavrsi() }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -124,17 +127,28 @@ class DictationService : Service() {
         pilula.proveraKasnjenja = {
             kasnjenje.kasni(android.os.SystemClock.elapsedRealtime())
         }
-        startForeground(NOTIFICATION_ID, buildNotification())
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val put = intent?.getStringExtra(IvicaStart.PUT)
+        try {
+            if (!promovisan) {
+                startForeground(NOTIFICATION_ID, buildNotification())
+                promovisan = true
+            }
+        } catch (e: RuntimeException) {
+            if (put == null) throw e
+            stopSelf()
+            IvicaStart.odbijen(this, put, e)
+            return START_NOT_STICKY
+        }
         // 1.100: dok se prethodni diktat jos zavrsava (Soniox/Gemini cekaju
         // kraj, upis trazi polje, „Kopirano”), drugi pritisak je ranije
         // pokretao NOVO snimanje preko starog. Traka je ostajala sa starim
         // tekstom, a svaki sledeci pritisak je opet palio i gasio, pa se
         // diktat „nije gasio”. Sada drugi pritisak zavrsava odmah.
         when (Pokretanje.radnja(intent?.action, isRecording, zavrsavaSe(), Pokretanje.sme(this))) {
-            Pokretanje.Radnja.POKRENI -> startRecording()
+            Pokretanje.Radnja.POKRENI -> startRecording(put)
             Pokretanje.Radnja.ZAUSTAVI -> stopRecording()
             Pokretanje.Radnja.ZAVRSI_ODMAH -> zavrsiOdmah()
             Pokretanje.Radnja.UGASI -> ugasiSve()
@@ -148,7 +162,8 @@ class DictationService : Service() {
 
     // ------------------------------------------------------------------
 
-    private fun startRecording() {
+    private fun startRecording(put: String?) {
+        ivicaPut = put
         cfg = Config(this)
         if (cfg.transcriptionProvider == "openai" && cfg.openAiApiKey.isBlank()) {
             toast("OpenAI API ključ nije podešen — unesi ga u aplikaciji")
@@ -181,13 +196,33 @@ class DictationService : Service() {
             expected = nextTicket
         }
         try {
-            recorder = Recorder(cfg.sampleRate, Tisina.za(this, cfg)).also { it.start() }
-        } catch (exc: Exception) {
-            toast("Mikrofon: ${exc.message}")
+            val novi = Recorder(cfg.sampleRate, Tisina.za(this, cfg))
+            recorder = novi
+            val odbijeno = put?.let { izvor ->
+                { kod: Int -> handler.post {
+                    if (recorder === novi && isRecording) {
+                        isRecording = false
+                        prijemZaustavljen = true
+                        Ivica.osvezi()
+                        IvicaStart.zapis(this, "citanje_odbijeno", kod.toString())
+                        stopSelf()
+                        IvicaStart.odbijen(this, izvor, IllegalStateException())
+                    }
+                }; Unit }
+            }
+            novi.start(odbijeno)
+            ivicaSnimac = if (put != null) novi else null
+        } catch (exc: RuntimeException) {
+            recorder?.pustiMikrofon()
+            recorder = null
             stopSelf()
+            if (put != null) IvicaStart.odbijen(this, put, exc)
+            else toast("Mikrofon: ${exc.message}")
             return
         }
         isRecording = true
+        Ivica.osvezi()
+        if (put != null) IvicaStart.zapis(this, "mikrofon_pokrenut", put)
         session = ++sessionSeq
         val b = Potrosnja.Brojac(session, Potrosnja.servis(cfg), rate = cfg.sampleRate)
         brojac = b
@@ -235,6 +270,7 @@ class DictationService : Service() {
         // ponovo da zakaze brojanje.
         prijemZaustavljen = true
         isRecording = false
+        Ivica.osvezi()
         zakljucavanje.pusti()
         // Skida se SAMO tajmer. Ranije je ovde stajalo removeCallbacksAndMessages(null),
         // sto je brisalo i `deliver` poruke koje su radne niti vec postavile u red:
@@ -1000,8 +1036,14 @@ class DictationService : Service() {
         zakljucavanje.pusti()
         recorder?.stop()
         pilula.sakrij()
+        ivicaPut?.let {
+            ivicaSnimac?.let { rec ->
+                IvicaStart.zapis(this, "zvuk_$it", if (rec.imaSignal) "1" else "0")
+            }
+        }
         isRecording = false
         isActive = false
+        Ivica.osvezi()
         super.onDestroy()
     }
 

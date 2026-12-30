@@ -67,18 +67,25 @@ class InsertService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        Ivica.pripremi(this)
         if (odjavaEkrana == null) odjavaEkrana = Pokretanje.pratiEkran(this)
     }
 
     override fun onDestroy() {
         instance = null
+        Ivica.tastatura(null)
+        Ivica.osvezi()
         odjavaEkrana?.invoke()
         odjavaEkrana = null
         super.onDestroy()
     }
 
-    /** Dogadjaji se ne koriste: dodir ne menja snimanje (1.114). */
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED || !Ivica.pratiProzore()) return
+        val vrh = windows.firstOrNull { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+            ?.let { prozor -> android.graphics.Rect().apply { prozor.getBoundsInScreen(this) }.top }
+        Ivica.tastatura(vrh)
+    }
     override fun onInterrupt() {}
 
     private var liveNode: AccessibilityNodeInfo? = null

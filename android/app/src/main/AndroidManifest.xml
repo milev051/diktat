@@ -76,6 +76,16 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".IvicaActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            tools:targetApi="27" />
+
         <!-- Snimanje, tajmer preko ekrana i ubacivanje teksta. -->
         <service
             android:name=".DictationService"
