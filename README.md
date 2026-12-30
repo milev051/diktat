@@ -11,6 +11,11 @@ Posle svake izmene u ovom projektu **uvek** uradi ceo ciklus objave:
    `gh release create vX.Y android/app/build/outputs/apk/release/app-release.apk -R milev051/diktat -t "Diktat X.Y" --target main`
 6. Lokalno instaliraj izmene na Mac: `./make_app.sh kod` (posle objave, da instalirana kopija dobije tačnu oznaku verzije bez zastavice `LOKALNA-POPRAVKA`).
 
+## 1.124: podešavanja ivice i potvrda kopiranja
+
+- **Android:** podešavanja ivice imaju prekidače, direktan izbor **Levo** ili **Desno** i klizače sa vrednostima uz nazive. Kad je glavni prekidač isključen, njegove opcije su zatamnjene. Ako bočni prozor nema potrebnu dozvolu, ekran vodi do Pristupačnosti ili prikaza preko aplikacija. Postojeće vrednosti ostaju u istim podešavanjima.
+- **Mac:** kod nejasnog fokusa, ako aplikacija ne može da potvrdi upis, okvir kratko prikaže „Kopirano“. Uz potvrđeni upis nema te poruke.
+
 ## 1.123: diktat sa ivice i kopiranje bez polja
 
 - **Android:** u Diktatu otvori **Pokretanje sa ivice** i uključi opciju. Početna traka je desno, sa vidljivom ručicom. Povuci ka sredini dok se mikrofon ne označi, pa pusti. Ponovi da zaustaviš. Kratko povlačenje nema efekta. Podešavaju se strana, visina, dužina do 200 dp, širina zone, vidljivost i vibracija. Dok su podešavanja otvorena, prevuci traku gore ili dole. Skrivena ručica zadržava zonu za gest, a mikrofon se vidi tokom povlačenja.

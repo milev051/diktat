@@ -101,14 +101,59 @@ class IvicaTest {
                 prikazIvice(vidljiva, null, "diktat-android-vidljiva", cilj)
                 prikazIvice(nevidljiva, null, "diktat-android-nevidljiva", cilj)
                 prikazIvice(vidljiva, mikrofon, "diktat-android-povlacenje", cilj)
-                pref.edit().putBoolean("ukljuceno", true).putBoolean("rucica", true).commit()
-                Ivica.podesavanja(activity)
-                val dialog = ShadowAlertDialog.getLatestAlertDialog()
-                val prozor = requireNotNull(dialog.window).decorView
-                sacuvaj(bitmap(prozor, 760, 1050), File(cilj, "diktat-android-podesavanja.png"))
-                dialog.dismiss()
+
             }
         } finally {
+            pref.edit().clear().commit()
+            Ivica.osvezi()
+        }
+    }
+
+    @Test
+    fun glavniPrekidacIDefaultiUSacuvanimPodesavanjima() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val pref = context.getSharedPreferences("ivica", 0)
+        pref.edit().clear().commit()
+        Ivica.podesavanja(activity)
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        val kartica = dialog.findViewById<View>(android.R.id.content)
+            .findViewWithTag<View>("ivica-kartica")
+        fun prekidac(tag: String) = kartica.findViewWithTag<android.widget.Switch>(tag)
+        val glavni = prekidac("ukljuceno")
+        val rucica = prekidac("rucica")
+        val vibracija = prekidac("vibracija")
+        val levo = kartica.findViewWithTag<View>("Levo")
+        val desno = kartica.findViewWithTag<View>("Desno")
+        fun snimi(naziv: String) {
+            val putanja = System.getenv("DIKTAT_PODESAVANJA_SNIMCI") ?: return
+            kartica.measure(View.MeasureSpec.makeMeasureSpec(680, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1500, View.MeasureSpec.AT_MOST))
+            sacuvaj(bitmap(kartica, 680, kartica.measuredHeight), File(putanja, naziv))
+        }
+        try {
+            assertFalse(glavni.isChecked)
+            assertTrue(desno.isSelected)
+            assertFalse(rucica.isEnabled)
+            assertTrue(rucica.isChecked)
+            assertTrue(vibracija.isChecked)
+            snimi("diktat-1.124-ivica-iskljuceno.png")
+            glavni.performClick()
+            assertTrue(pref.getBoolean("ukljuceno", false))
+            assertTrue(desno.isSelected)
+            assertTrue(rucica.isEnabled && rucica.isChecked && vibracija.isChecked)
+            snimi("diktat-1.124-ivica-ukljuceno.png")
+            levo.performClick()
+            rucica.performClick()
+            vibracija.performClick()
+            glavni.performClick()
+            glavni.performClick()
+            assertTrue(levo.isSelected)
+            assertTrue(pref.getBoolean("levo", false))
+            assertFalse(rucica.isChecked)
+            assertFalse(vibracija.isChecked)
+        } finally {
+            dialog.dismiss()
+            org.robolectric.shadows.ShadowLooper.runUiThreadTasks()
             pref.edit().clear().commit()
             Ivica.osvezi()
         }

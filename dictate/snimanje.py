@@ -631,15 +631,24 @@ class Snimanje:
             if insert.kopiraj_bez_polja(tekst):
                 self._kopirano_do = time.monotonic() + 2
             return
+        nepotvrdjeno = False
+
+        def zabelezi_nepotvrdjen_upis():
+            nonlocal nepotvrdjeno
+            nepotvrdjeno = True
+
         if uzivo:
-            insert.insert_live(tekst, restore_clipboard=False)
+            insert.insert_live(tekst, restore_clipboard=False,
+                               bez_potvrde=zabelezi_nepotvrdjen_upis)
         else:
             try:
                 insert.insert(tekst, method=self.cfg.get("insert_method", "auto"),
-                              restore_clipboard=False)
+                              restore_clipboard=False, bez_potvrde=zabelezi_nepotvrdjen_upis)
             except Exception:
                 self._lepljenje_nije_uspelo(tekst)
                 raise
+        if nepotvrdjeno:
+            self._kopirano_do = time.monotonic() + 2
 
     def _lepljenje_nije_uspelo(self, tekst):
         """Polje nije primilo tekst: clipboard + istorija + jasna poruka."""

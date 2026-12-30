@@ -321,3 +321,8 @@
 - Android koristi povlačenje preko praga i puštanje kao isti gest za Start i Stop. Prvo stanje je isključeno. Vidljivost ručice je nezavisna od dodirne zone. Prevlačenje po visini podešava položaj samo dok je panel otvoren.
 - Ako platforma odbije pokretanje ili čitanje mikrofona, pokušaj se ponavlja najviše jednom kroz vidljivu aktivnost. Dnevnik beleži put, razlog odbijanja i signal. Tišina sama po sebi nije dokaz sistemske zabrane.
 - Mac proverava AX pri Stop-u. Poznata neunosna uloga kopira ceo raspoloživi prepis. Nepoznata uloga zadržava postojeći pokušaj upisa i clipboard. Automatsko vraćanje clipboard-a važi dok prepis u njemu pripada Diktatu.
+
+## 2026-12-30 · Podešavanja ivice i ishod upisa (1.124)
+
+- Postojeći ključevi podešavanja ostaju, pa novi izgled preuzima sačuvane vrednosti. Početne vrednosti su desno, vidljiva ručica i uključena vibracija. Kad obe dozvole nedostaju, panel nudi oba sistemska puta.
+- Mac koristi ishod već obavljene AX provere za „Kopirano“ samo u nesigurnom režimu bez potvrde. Pokušaj upisa i prikaz poruke ne prelaze u drugi prozor i nemaju dodatno čekanje.

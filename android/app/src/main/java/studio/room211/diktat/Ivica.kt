@@ -21,7 +21,12 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
-import android.widget.CheckBox
+import android.widget.Switch
+import android.widget.Button
+import android.content.res.ColorStateList
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
@@ -51,6 +56,7 @@ internal object Ivica {
     private var imeGore: Int? = null
     private var bezbedno = Rect()
     private var klizacVisine: SeekBar? = null
+    private var proveraDozvola: (() -> Unit)? = null
 
     private val levo get() = pref.getBoolean("levo", false)
     private val rucica get() = pref.getBoolean("rucica", true)
@@ -72,7 +78,7 @@ internal object Ivica {
     }
 
     fun pripremi(context: Context) {
-        if (!::app.isInitialized) app = context.applicationContext
+        app = context.applicationContext
         osvezi()
     }
 
@@ -86,6 +92,7 @@ internal object Ivica {
 
     fun osvezi() {
         if (!::app.isInitialized) return
+        proveraDozvola?.invoke()
         val ukljuceno = pref.getBoolean("ukljuceno", false)
         if (ukljuceno && !pokrenuto) {
             app.registerReceiver(ekran, IntentFilter().apply {
@@ -324,36 +331,140 @@ internal object Ivica {
 
     fun podesavanja(activity: Activity) {
         pripremi(activity)
-        val root = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            val padding = dp(activity, 22)
-            setPadding(padding, dp(activity, 8), padding, dp(activity, 12))
+        val ctx = activity
+        val naglasak = 0xffcbefac.toInt()
+        val priguseno = 0xffacacac.toInt()
+        fun px(n: Int) = dp(ctx, n)
+        fun okvir(boja: Int, ivica: Int) = GradientDrawable().apply {
+            setColor(boja)
+            cornerRadius = px(12).toFloat()
+            setStroke(px(1), ivica)
         }
-        fun prekidac(label: String, key: String, podrazumevano: Boolean) {
-            root.addView(CheckBox(activity).apply {
-                text = label
-                isChecked = pref.getBoolean(key, podrazumevano)
+        fun kolona() = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        fun red() = LinearLayout(ctx).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = px(46)
+        }
+        fun natpis(sadrzaj: String, boja: Int = Izgled.TEKST, velicina: Float = 15f) =
+            TextView(ctx).apply {
+                text = sadrzaj
+                textSize = velicina
+                setTextColor(boja)
+            }
+        fun crta() = View(ctx).apply { setBackgroundColor(Izgled.IVICA) }
+        val kartica = kolona().apply {
+            tag = "ivica-kartica"
+            background = Kartica(px(22).toFloat())
+            setPadding(px(17), px(15), px(17), px(12))
+        }
+        val naslov = natpis("Pokretanje sa ivice", velicina = 19f).apply {
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(0, 0, 0, px(6))
+        }
+        kartica.addView(naslov)
+        val kontrole = kolona().apply { tag = "ivica-kontrole" }
+        fun primeniStanje(ukljuceno: Boolean) {
+            kontrole.alpha = if (ukljuceno) 1f else 0.45f
+            fun dostupno(v: View) {
+                v.isEnabled = ukljuceno
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) dostupno(v.getChildAt(i))
+            }
+            dostupno(kontrole)
+        }
+        fun prekidac(gde: LinearLayout, tekst: String, key: String, pocetno: Boolean, opis: String? = null) {
+            val row = red()
+            val reci = kolona()
+            reci.addView(natpis(tekst))
+            if (opis != null) reci.addView(natpis(opis, priguseno, 12f))
+            row.addView(reci, LinearLayout.LayoutParams(0, -2, 1f))
+            val switch = object : Switch(ctx) {
+                private val cetka = Paint(Paint.ANTI_ALIAS_FLAG)
+                override fun onDraw(canvas: Canvas) {
+                    val x = (width - px(40)).toFloat()
+                    val y = (height - px(22)) / 2f
+                    cetka.color = if (isChecked) naglasak else 0xff393939.toInt()
+                    canvas.drawRoundRect(x, y, x + px(40), y + px(22), px(11).toFloat(), px(11).toFloat(), cetka)
+                    cetka.color = if (isChecked) 0xff24331f.toInt() else priguseno
+                    canvas.drawCircle(x + px(if (isChecked) 29 else 11), y + px(11), px(7).toFloat(), cetka)
+                }
+            }.apply {
+                tag = key
+                contentDescription = tekst
+                background = null
+                buttonDrawable = null
+                isChecked = pref.getBoolean(key, pocetno)
                 setOnCheckedChangeListener { _, checked ->
                     pref.edit().putBoolean(key, checked).apply()
+                    if (key == "ukljuceno") primeniStanje(checked)
                     osvezi()
                 }
+            }
+            row.addView(switch, LinearLayout.LayoutParams(px(48), px(46)))
+            reci.setOnClickListener { if (switch.isEnabled) switch.toggle() }
+            gde.addView(row)
+            gde.addView(crta(), LinearLayout.LayoutParams(-1, px(1)))
+        }
+
+        prekidac(kartica, "Pokretanje sa ivice", "ukljuceno", false)
+        kartica.addView(kontrole)
+        kontrole.addView(natpis("Strana ekrana").apply { setPadding(0, px(10), 0, 0) })
+        val strane = red()
+        fun dugme(tekst: String, klik: () -> Unit) = Button(ctx).apply {
+            text = tekst
+            setTextColor(Izgled.TEKST)
+            isAllCaps = false
+            background = okvir(0xff222222.toInt(), Izgled.IVICA)
+            minimumHeight = 0
+            minHeight = 0
+            setOnClickListener { klik() }
+        }
+        fun oznaciStranu() {
+            for (i in 0..1) {
+                val b = strane.getChildAt(i) as Button
+                val izabrano = (i == 0) == levo
+                b.isSelected = izabrano
+                b.setTextColor(if (izabrano) naglasak else Izgled.TEKST)
+                b.background = if (izabrano) okvir(0xff24331f.toInt(), 0xff66845a.toInt())
+                    else okvir(0xff222222.toInt(), Izgled.IVICA)
+            }
+        }
+        listOf("Levo", "Desno").forEachIndexed { i, tekst ->
+            val b = dugme(tekst) {
+                pref.edit().putBoolean("levo", i == 0).apply()
+                oznaciStranu()
+                osvezi()
+            }
+            b.tag = tekst
+            strane.addView(b, LinearLayout.LayoutParams(0, px(38), 1f).apply {
+                if (i == 0) marginEnd = px(6)
             })
         }
-        fun klizac(label: String, key: String, min: Int, max: Int, vrednost: Int, jedinica: String) {
-            val naslov = TextView(activity)
-            val bar = SeekBar(activity)
-            bar.max = max - min
-            bar.progress = pref.getInt(key, vrednost).coerceIn(min, max) - min
-            bar.contentDescription = label
-            naslov.text = "$label · ${bar.progress + min} $jedinica"
-            root.addView(naslov)
-            root.addView(bar)
+        kontrole.addView(strane)
+        oznaciStranu()
+        kontrole.addView(crta(), LinearLayout.LayoutParams(-1, px(1)))
+        fun klizac(tekst: String, key: String, min: Int, max: Int, pocetno: Int, jedinica: String) {
+            val gornji = red().apply { minimumHeight = px(34) }
+            gornji.addView(natpis(tekst), LinearLayout.LayoutParams(0, -2, 1f))
+            val vrednost = natpis("", naglasak)
+            gornji.addView(vrednost)
+            kontrole.addView(gornji)
+            val bar = SeekBar(ctx).apply {
+                this.max = max - min
+                progress = pref.getInt(key, pocetno).coerceIn(min, max) - min
+                contentDescription = tekst
+                progressTintList = ColorStateList.valueOf(naglasak)
+                thumbTintList = ColorStateList.valueOf(naglasak)
+                setPadding(px(10), 0, px(10), 0)
+            }
+            vrednost.text = "${bar.progress + min} $jedinica"
+            kontrole.addView(bar, LinearLayout.LayoutParams(-1, px(34)))
+            kontrole.addView(crta(), LinearLayout.LayoutParams(-1, px(1)))
             if (key == "visina") klizacVisine = bar
             bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onStartTrackingTouch(seekBar: SeekBar) = Unit
                 override fun onStopTrackingTouch(seekBar: SeekBar) = Unit
                 override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
-                    naslov.text = "$label · ${progress + min} $jedinica"
+                    vrednost.text = "${progress + min} $jedinica"
                     if (fromUser) {
                         pref.edit().putInt(key, progress + min).apply()
                         osvezi()
@@ -361,23 +472,42 @@ internal object Ivica {
                 }
             })
         }
-        prekidac("Pokretanje sa ivice", "ukljuceno", false)
-        prekidac("Leva strana (isključeno za desnu)", "levo", false)
         klizac("Visina", "visina", 0, 100, 49, "%")
         klizac("Dužina trake", "duzina", 40, 200, 84, "dp")
         klizac("Širina zone", "sirina", 12, 48, 22, "dp")
-        prekidac("Vidljiva ručica", "rucica", true)
-        prekidac("Vibracija", "vibracija", true)
-        val scroll = android.widget.ScrollView(activity).apply { addView(root) }
+        prekidac(kontrole, "Vidljiva ručica", "rucica", true, "Kad je isključena, potez i dalje radi.")
+        prekidac(kontrole, "Vibracija", "vibracija", true)
+        val dozvole = kolona().apply {
+            setPadding(0, px(8), 0, px(4))
+            addView(natpis("Za traku uključi Diktat u Pristupačnosti ili dozvoli prikaz preko aplikacija.", priguseno, 13f))
+            addView(red().apply {
+                addView(dugme("Pristupačnost") {
+                    activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }, LinearLayout.LayoutParams(0, px(42), 1f).apply { marginEnd = px(6) })
+                addView(dugme("Prikaz preko aplikacija") {
+                    activity.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:${activity.packageName}")))
+                }, LinearLayout.LayoutParams(0, px(42), 1f))
+            })
+        }
+        kartica.addView(dozvole)
+        proveraDozvola = {
+            dozvole.visibility = if (InsertService.isRunning || Settings.canDrawOverlays(ctx)) View.GONE else View.VISIBLE
+        }
+        primeniStanje(pref.getBoolean("ukljuceno", false))
+        val scroll = android.widget.ScrollView(ctx).apply { addView(kartica) }
+        val dijalog = AlertDialog.Builder(activity).setView(scroll).create()
+        kartica.addView(dugme("Gotovo") { dijalog.dismiss() },
+            LinearLayout.LayoutParams(-1, px(40)).apply { topMargin = px(8) })
         podesavanje = true
-        AlertDialog.Builder(activity).setTitle("Pokretanje sa ivice").setView(scroll)
-            .setPositiveButton("Gotovo", null).create().apply {
-                setOnDismissListener {
-                    podesavanje = false
-                    klizacVisine = null
-                    osvezi()
-                }
-            }.show()
+        dijalog.setOnDismissListener {
+            podesavanje = false
+            klizacVisine = null
+            proveraDozvola = null
+            osvezi()
+        }
+        dijalog.show()
+        dijalog.window?.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
         osvezi()
     }
 }

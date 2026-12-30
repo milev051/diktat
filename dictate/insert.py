@@ -1,6 +1,7 @@
 """Ubacivanje prepoznatog teksta u aplikaciju koja je trenutno u fokusu."""
 
 import contextlib
+from functools import partial
 import threading
 import time
 
@@ -220,7 +221,7 @@ def _zapisi_upis(ishod, nacin, text, pocetak, snapshot=None):
         pass
 
 
-def _deliver(text, action, nacin="kucanje"):
+def _deliver(text, action, nacin="kucanje", bez_potvrde=None):
     snapshot = _input_snapshot()
     pocetak = time.monotonic()
     if snapshot is _SECURE_INPUT:
@@ -231,6 +232,8 @@ def _deliver(text, action, nacin="kucanje"):
         # Nečitljiv cilj nije razlog da preskočimo sam unos.
         action()
         _zapisi_upis("bez_potvrde", nacin, text, pocetak)
+        if bez_potvrde is not None:
+            bez_potvrde()
         return True  # Nema potvrde kroz AX; ne ponavljaj naslepo i ne dupliraj.
     # Polje se prati OD POČETKA unosa. Lepljenje posle Cmd+V čeka još oko 0,6 s
     # zbog clipboard-a; ko za to vreme pritisne Enter isprazni polje, pa je
@@ -254,7 +257,8 @@ def _deliver(text, action, nacin="kucanje"):
     return uspeo
 
 
-def insert(text: str, method="auto", restore_clipboard=True) -> bool:
+def insert(text: str, method="auto", restore_clipboard=True, bez_potvrde=None) -> bool:
+    deliver = _deliver if bez_potvrde is None else partial(_deliver, bez_potvrde=bez_potvrde)
     text = webstt.glasovne_komande(text)
     if not text:
         return True
@@ -262,13 +266,13 @@ def insert(text: str, method="auto", restore_clipboard=True) -> bool:
         set_clipboard(text)
         return True
     if method == "auto" and _agent_desk_active():
-        return _deliver(text, lambda: _paste(text, restore_clipboard=restore_clipboard), "lepljenje")
+        return deliver(text, lambda: _paste(text, restore_clipboard=restore_clipboard), "lepljenje")
     if kuca_se(text, method):
-        delivered = _deliver(text, lambda: _type_unicode(text))
+        delivered = deliver(text, lambda: _type_unicode(text))
         if not restore_clipboard:
             set_clipboard(text)
         return delivered
-    return _deliver(text, lambda: _paste(text, restore_clipboard=restore_clipboard), "lepljenje")
+    return deliver(text, lambda: _paste(text, restore_clipboard=restore_clipboard), "lepljenje")
 
 
 def nalepi_clipboard() -> None:
@@ -277,12 +281,13 @@ def nalepi_clipboard() -> None:
     _send_cmd_v()
 
 
-def insert_live(text: str, restore_clipboard=True) -> bool:
+def insert_live(text: str, restore_clipboard=True, bez_potvrde=None) -> bool:
     """Dodaj potvrđenu celinu na kraj aktivnog polja dok korisnik diktira.
 
     Korisnik može da klikne raniju reč i ispravi je. Pre sledeće celine kursor
     vraćamo na kraj, da nova rečenica ne upadne usred te ispravke.
     """
+    deliver = _deliver if bez_potvrde is None else partial(_deliver, bez_potvrde=bez_potvrde)
     text = webstt.glasovne_komande(text)
     if not text:
         return True
@@ -314,16 +319,16 @@ def insert_live(text: str, restore_clipboard=True) -> bool:
     if _agent_desk_active():
         # Unicode CGEvent i AXValue nisu pouzdan DOM input u WKWebView-u.
         # Ne šalji Cmd+Down: unos ostaje na korisnikovom mestu kursora.
-        return _deliver(text, lambda: paste(text), "lepljenje") is not False
+        return deliver(text, lambda: paste(text), "lepljenje") is not False
     if "\n" in text:
         # Kucan prelom stize kao Enter i u caskanju salje poruku, pa ide
         # lepljenjem, na kraj polja kao i ostatak.
         def paste_at_end():
             _type_unicode("", move_to_end=True)
             paste(text)
-        return _deliver(text, paste_at_end, "lepljenje") is not False
+        return deliver(text, paste_at_end, "lepljenje") is not False
     # Nepotvrđen upis vraća False: red upisa tada tekst stavlja u clipboard.
-    return _deliver(text, lambda: _type_unicode(text, move_to_end=True)) is not False
+    return deliver(text, lambda: _type_unicode(text, move_to_end=True)) is not False
 
 
 def _replace_live_suffix(current: str, old: str, new: str) -> str | None:

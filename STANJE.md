@@ -1,5 +1,6 @@
 # Stanje
 _2026-12-30_
+- 1.124: Android panel ivice prati odobreni izgled i usmerava na dozvole. Mac pokazuje „Kopirano“ i kad cilj pri Stop-u nije siguran, a upis nema potvrdu. Na fizičkom telefonu i u živom Mac toku nije provereno.
 - 1.123 (Android): varijanta A, podesiva bočna zona, ručica može biti skrivena, sistemsko izuzeće na API 29+. Direktni start i jedan rezervni pokušaj kroz aktivnost. Na fizičkom telefonu otvoreno: mikrofon preko druge aplikacije, Samsung Edge panel, IME, rotacija, ceo ekran.
 - 1.123 (Mac): Stop bez prepoznatog polja kopira ceo raspoloživi tekst i pokazuje „Kopirano“. Nepouzdan AX fokus zadržava pokušaj upisa i tekst u clipboard-u. Provereno lažnim clipboard-om i snimkom van ekrana.
 - 1.122 (telefon i Mac): prekinut prepis celog snimka više ne prolazi kao ceo: rezervni prepis, glasovna tastatura i sistemsko prepoznavanje, Soniox i Gemini. Posle prekida ide drugi servis; ako i on padne, prepoznat deo ostaje u istoriji i clipboard-u (rezerva: istorija). Python 504/504, Android 210/210. Na telefonu nije provereno.
