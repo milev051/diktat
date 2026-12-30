@@ -115,7 +115,7 @@ object FlacEncoder {
         // Ispravan FLAC uvek pocinje sa "fLaC".
         val magic = byteArrayOf(0x66, 0x4C, 0x61, 0x43)
         if (result.size < 64 || !result.copyOfRange(0, 4).contentEquals(magic)) {
-            throw IllegalStateException("FLAC tok nije ispravan")
+            throw IllegalStateException("Invalid FLAC stream")
         }
         return result
     }

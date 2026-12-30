@@ -125,11 +125,11 @@ def _request(pcm, language, sample_rate, key, timeout, profanity_filter,
         ) from exc
     except urllib.error.URLError as exc:
         raise WebSttError(
-            f"Nema veze sa internetom ({exc.reason}).", retryable=True
+            f"No internet connection ({exc.reason}).", retryable=True
         ) from exc
     except TimeoutError as exc:
         potrosnja.http(oblik, len(telo), len(telo))
-        raise WebSttError("Isteklo vreme cekanja.", retryable=True) from exc
+        raise WebSttError("The request timed out.", retryable=True) from exc
 
     return _parse(raw.decode("utf-8", "replace"))
 
@@ -157,12 +157,12 @@ def _parse(body: str):
 
 def _explain_http(code: int) -> str:
     if code == 403:
-        return "Google je odbio kljuc (403) — endpoint je verovatno stegnut."
+        return "Google rejected the key (403). The endpoint is probably restricted."
     if code == 400:
-        return "Neispravan zahtev (400) — proveri jezik i sample_rate."
+        return "Invalid request (400). Check the language and sample_rate."
     if code == 429:
-        return "Previse zahteva (429). Sacekaj malo."
-    return f"Google je vratio HTTP {code}."
+        return "Too many requests (429). Wait a moment."
+    return f"Google returned HTTP {code}."
 
 
 # Tacka, zarez i dvotacka se brisu samo kad NISU izmedju cifara: endpoint ih

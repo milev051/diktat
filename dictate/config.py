@@ -137,7 +137,7 @@ def load() -> dict:
             saved = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
             cfg.update(saved)
         except (json.JSONDecodeError, OSError) as exc:
-            raise RuntimeError(f"Ne mogu da procitam {CONFIG_PATH}: {exc}") from exc
+            raise RuntimeError(f"Can't read {CONFIG_PATH}: {exc}") from exc
     return desktop_policy(_migrate(cfg, saved))
 
 

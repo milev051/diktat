@@ -128,9 +128,9 @@ def recognize(pcm: bytes, cfg, timeout=180) -> str:
         return ""
     key = (cfg.get("openai_api_key") or "").strip()
     if not key:
-        raise OpenAIError("OpenAI API ključ nije podešen.")
+        raise OpenAIError("OpenAI API key is missing.")
     if len(pcm) < MIN_AUDIO_BYTES:
-        raise OpenAIError("Snimak je prekratak za OpenAI.")
+        raise OpenAIError("The recording is too short for OpenAI.")
 
     rate = int(cfg.get("sample_rate", 16000))
     if cfg.get("compress_audio", True):
@@ -143,7 +143,7 @@ def recognize(pcm: bytes, cfg, timeout=180) -> str:
         data, filename, content_type = wav_bytes(pcm, rate), "diktat.wav", "audio/wav"
     oblik = "flac" if audio else "wav"
     if len(data) > MAX_FILE_BYTES:
-        raise OpenAIError("Audio fajl je prevelik za OpenAI (najviše 25 MB).")
+        raise OpenAIError("The audio file is too large for OpenAI (25 MB max).")
 
     fields = {
         "model": MODEL,
@@ -175,7 +175,7 @@ def recognize(pcm: bytes, cfg, timeout=180) -> str:
             potrosnja.http(oblik, len(data), len(body))
             text = str(payload.get("text") or "").strip()
             if not text:
-                raise OpenAIError("OpenAI nije vratio tekst.", retryable=True)
+                raise OpenAIError("OpenAI returned no text.", retryable=True)
             return text
         except OpenAIError as exc:
             if not exc.retryable or attempt == MAX_RETRIES:
@@ -184,7 +184,7 @@ def recognize(pcm: bytes, cfg, timeout=180) -> str:
             time.sleep(RETRY_WAIT * min(attempt + 1, 5))
             if attempt < MAX_RETRIES:
                 continue
-    raise OpenAIError("OpenAI nije vratio tekst.")
+    raise OpenAIError("OpenAI returned no text.")
 
 
 def _request_json(request, timeout: float):
@@ -198,28 +198,28 @@ def _request_json(request, timeout: float):
         ) from exc
     except urllib.error.URLError as exc:
         raise OpenAIError(
-            f"Nema veze sa OpenAI-jem ({exc.reason}).", retryable=True
+            f"Can't reach OpenAI ({exc.reason}).", retryable=True
         ) from exc
     except (TimeoutError, socket.timeout) as exc:
-        raise OpenAIError("OpenAI nije odgovorio na vreme.", retryable=True) from exc
+        raise OpenAIError("OpenAI didn't respond in time.", retryable=True) from exc
     try:
         payload = json.loads(raw.decode("utf-8", "replace"))
     except json.JSONDecodeError as exc:
-        raise OpenAIError("OpenAI je vratio neispravan odgovor.") from exc
+        raise OpenAIError("OpenAI returned an invalid response.") from exc
     if not isinstance(payload, dict):
-        raise OpenAIError("OpenAI je vratio neočekivan odgovor.")
+        raise OpenAIError("OpenAI returned an unexpected response.")
     return payload
 
 
 def _http_message(code: int, detail: str = "") -> str:
     if code in (401, 403):
-        return f"OpenAI je odbio API ključ (HTTP {code})."
+        return f"OpenAI rejected the API key (HTTP {code})."
     if code == 400:
-        return "OpenAI je odbio audio ili parametre (HTTP 400)." + (
+        return "OpenAI rejected the audio or parameters (HTTP 400)." + (
             f" {detail}" if detail else ""
         )
     if code == 413:
-        return "OpenAI je odbio prevelik audio fajl (HTTP 413)."
+        return "The audio file is too large for OpenAI (HTTP 413)."
     if code == 429:
-        return "OpenAI je ograničio broj zahteva (HTTP 429)."
-    return f"OpenAI je vratio HTTP {code}." + (f" {detail}" if detail else "")
+        return "OpenAI rate limit reached (HTTP 429)."
+    return f"OpenAI returned HTTP {code}." + (f" {detail}" if detail else "")

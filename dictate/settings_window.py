@@ -771,9 +771,9 @@ class SettingsWindow:
         if label is not None:
             status = self.app.last_transcription_status
             if self.app._recorder is not None and getattr(self.app, "_live_waiting", False):
-                status = "Prepis uživo kasni; mikrofon nastavlja da snima."
+                status = "Live transcript is delayed; the microphone keeps recording."
             label.setStringValue_(status)
-            detail = self.app.last_transcription_detail or "Nema zabeleženih grešaka."
+            detail = self.app.last_transcription_detail or "No errors recorded."
             if self.transcription_detail_label.stringValue() != detail:
                 self.transcription_detail_label.setStringValue_(detail)
                 self.transcription_detail_row.height = self._text_height(

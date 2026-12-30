@@ -6,6 +6,7 @@ import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.util.TypedValue
+import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -15,6 +16,7 @@ import android.widget.TextView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.color.DynamicColors
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
@@ -45,7 +47,7 @@ object Ui {
         val card = MaterialCardView(context).apply {
             radius = context.dp(20).toFloat()
             cardElevation = 0f
-            setCardBackgroundColor(themeColor(context, com.google.android.material.R.attr.colorSurfaceContainer))
+            setCardBackgroundColor(boja(context, com.google.android.material.R.attr.colorSurfaceContainer))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = context.dp(12) }
@@ -205,7 +207,14 @@ object Ui {
         return layout to edit
     }
 
-    private fun themeColor(context: Context, attr: Int): Int {
+    /**
+     * Tema aplikacije za prozore van nje (servis, traka preko drugih
+     * aplikacija): iste boje kao MainActivity, sa Material You kad postoji.
+     */
+    fun tema(context: Context): Context =
+        DynamicColors.wrapContextIfAvailable(ContextThemeWrapper(context, R.style.Theme_Diktat))
+
+    fun boja(context: Context, attr: Int): Int {
         val value = TypedValue()
         context.theme.resolveAttribute(attr, value, true)
         return value.data

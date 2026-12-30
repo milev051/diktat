@@ -138,21 +138,21 @@ def _zakucaj_raspored():
 def naziv_dugmeta(broj) -> str:
     """Quartz broji od nule: 2 je srednje dugme, 3 i 4 su uobicajena bocna."""
     if broj is None:
-        return "isključeno"
+        return "off"
     if broj == 2:
-        return "srednje dugme miša"
-    return f"dugme miša {broj + 1}"
+        return "middle mouse button"
+    return f"mouse button {broj + 1}"
 
 
 def naziv_tastera(vk) -> str:
-    return f"taster {NAZIVI_TASTERA.get(vk, f'(kod {vk})')}"
+    return f"key {NAZIVI_TASTERA.get(vk, f'(code {vk})')}"
 
 
 def naziv_prekidaca(cfg) -> str:
     """Sta je snimljeno u Podesavanjima: taster iz softvera misa ili dugme."""
     swipe = cfg.get("mouse_swipe")
     if swipe in SWIPE_SMEROVI:
-        return f"bočno dugme {swipe.capitalize()}"
+        return f"side button {swipe.capitalize()}"
     vk = cfg.get("mouse_key_vk")
     if isinstance(vk, int):
         return naziv_tastera(vk)
@@ -195,7 +195,7 @@ class HotkeyListener:
         key_name = cfg.get("hotkey", "cmd_r")
         if key_name not in KEY_MAP:
             raise RuntimeError(
-                f"Nepoznat hotkey '{key_name}'. Dozvoljeni: {', '.join(KEY_MAP)}"
+                f"Unknown hotkey '{key_name}'. Allowed: {', '.join(KEY_MAP)}"
             )
         self.cfg = cfg
         self.target = KEY_MAP[key_name]

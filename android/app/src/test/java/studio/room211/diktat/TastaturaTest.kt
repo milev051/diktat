@@ -94,7 +94,7 @@ class TastaturaTest {
         t.onStartInputView(EditorInfo(), false)
         cekaj("snima") { mikrofon.dao > 15 * 3200 }
         panel.performClick()
-        assertTrue(natpisi(panel).toString(), "Obrađujem…" in natpisi(panel))
+        assertTrue(natpisi(panel).toString(), "Processing…" in natpisi(panel))
         panel.performClick()                       // nestrpljiv dodir ne sme da udvoji nista
         val obradjuje = GlasovnaTastatura::class.java.getDeclaredField("obradjuje").apply { isAccessible = true }
         cekaj("kraj obrade") { !obradjuje.getBoolean(t) }
@@ -123,7 +123,7 @@ class TastaturaTest {
         assertEquals(emptyList<String>(), polje.toList())
         assertEquals(listOf("jedan dva"), clipboard.toList())
         assertEquals(listOf("jedan dva"), cfg.history())
-        assertTrue(natpis, "Prepis je prekinut" in natpis)
+        assertTrue(natpis, "Transcription was interrupted" in natpis)
     }
 
     /** Sistemsko prepoznavanje: tacno jedan zavrsetak, `results` ili `error`. */

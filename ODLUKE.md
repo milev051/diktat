@@ -326,3 +326,13 @@
 
 - Postojeći ključevi podešavanja ostaju, pa novi izgled preuzima sačuvane vrednosti. Početne vrednosti su desno, vidljiva ručica i uključena vibracija. Kad obe dozvole nedostaju, panel nudi oba sistemska puta.
 - Mac koristi ishod već obavljene AX provere za „Kopirano“ samo u nesigurnom režimu bez potvrde. Pokušaj upisa i prikaz poruke ne prelaze u drugi prozor i nemaju dodatno čekanje.
+
+## 2026-12-30 · Duža traka, boje aplikacije i engleski (1.125)
+
+- Odluka (korisnik, 2026-12-30T15:48Z): duža traka, širina ostaje, boje kao u aplikaciji umesto zelenih, sve na engleskom.
+- (agent) Izuzeće za Back je 200 dp oko sredine duže trake, umesto da sistem bira deo. Na sredini je potez najčešći.
+- (agent) Boja je `colorPrimary` iz teme, ne upisana plava: tako prati aplikaciju i kad telefon promeni paletu. Na telefonima bez Material You (Android 11 i stariji) i aplikacija i ivica imaju podrazumevanu Material boju.
+- (agent) Ručica je ista plava, prigušena u mirovanju, a puna dok se snima.
+- (agent) `Diktat-live.log` je na engleskom jer iste redove prikazuje okvir uživo. `dnevnik.log` i `Diktat.log` ostaju na srpskom.
+- (agent) Opisi dozvola u `Info.plist` (Mac) ostaju na srpskom: izmena paketa traži punu instalaciju i ponovno odobravanje mikrofona i Pristupačnosti. Prevesti ih uz prvu izmenu koja to ionako traži.
+- Poništavanje: vratiti commit 1.125.

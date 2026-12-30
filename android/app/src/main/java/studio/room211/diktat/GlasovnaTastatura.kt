@@ -66,14 +66,14 @@ class GlasovnaTastatura : InputMethodService() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             setTextColor(Color.parseColor("#CCFFFFFF"))
             gravity = Gravity.CENTER
-            text = "Slušam… dodirni za kraj"
+            text = "Listening… tap to finish"
         }
         val otkazi = TextView(this).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(Color.parseColor("#99FFFFFF"))
             gravity = Gravity.CENTER
             setPadding(dp(16), dp(12), dp(16), dp(12))
-            text = "Otkaži"
+            text = "Cancel"
             setOnClickListener { otkazi() }
         }
         natpis = natpisView
@@ -103,14 +103,14 @@ class GlasovnaTastatura : InputMethodService() {
         super.onStartInputView(info, restarting)
         cfg = Config(this)
         if (zaustavljenZakljucavanjem) {
-            if (!obradjuje) natpis?.text = "Snimanje zaustavljeno. Dodirni za povratak."
+            if (!obradjuje) natpis?.text = "Recording stopped. Tap to go back."
             return
         }
         if (recorder != null || obradjuje) return
         if (!Pokretanje.sme(this)) {
             // Ni posle otkljucavanja ne krece samo (1.113).
             zaustavljenZakljucavanjem = true
-            natpis?.text = "Telefon je zaključan. Dodirni za povratak."
+            natpis?.text = "Phone is locked. Tap to go back."
             return
         }
         pocni()
@@ -134,14 +134,14 @@ class GlasovnaTastatura : InputMethodService() {
         try {
             recorder = Recorder(cfg.sampleRate, Tisina.za(this, cfg)).also { it.start() }
         } catch (exc: Exception) {
-            natpis?.text = "Mikrofon nije dostupan"
+            natpis?.text = "Microphone unavailable"
             return
         }
         pocetak = System.currentTimeMillis()
         poljeNaPocetku = polje()
         panel?.keepScreenOn = true
         zakljucavanje.prati { zaustaviZbogZakljucavanja() }
-        natpis?.text = "Slušam… dodirni za kraj"
+        natpis?.text = "Listening… tap to finish"
         boja("#1C8F3D")
         handler.post(tik)
     }
@@ -183,7 +183,7 @@ class GlasovnaTastatura : InputMethodService() {
         val pcm = snimac.stop()
         cfg.addRecordedSeconds(pcm.size / 2.0 / cfg.sampleRate)
         obradjuje = true
-        natpis?.text = "Obrađujem…"
+        natpis?.text = "Processing…"
         boja("#E08A00")
         thread {
             val tekst = runCatching { Prepoznaj.tekst(pcm, cfg) }
@@ -203,9 +203,9 @@ class GlasovnaTastatura : InputMethodService() {
                         // Deo se ne upisuje kao ceo diktat, ali se ni ne gubi (1.122).
                         cfg.addHistory(greska.deo)
                         kopiraj(greska.deo)
-                        natpis?.text = "Prepis je prekinut. Prepoznat deo je u clipboard-u i istoriji."
+                        natpis?.text = "Transcription was interrupted. The recognized part is in the clipboard and history."
                     } else {
-                        natpis?.text = "Nije uspelo: ${greska.message ?: "greška"}"
+                        natpis?.text = "Failed: ${greska.message ?: "unknown error"}"
                     }
                     boja("#C62828")
                 }

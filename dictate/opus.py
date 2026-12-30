@@ -57,7 +57,7 @@ class Ogg:
         for p in paketi:
             duzine += b"\xff" * (len(p) // 255) + bytes([len(p) % 255])
         if len(duzine) > 255:
-            raise OpusGreska("Previse paketa za jednu Ogg stranu")
+            raise OpusGreska("Too many packets for one Ogg page")
         glava = struct.pack("<4sBBqIII", b"OggS", 0, vrsta, granule,
                             self._serija, self._broj, 0)
         strana = glava + bytes([len(duzine)]) + bytes(duzine) + b"".join(paketi)
@@ -171,7 +171,7 @@ class _Sistemski:
 
     def koduj(self, pcm: bytes) -> list:
         if self._conv is None:
-            raise OpusGreska("Koder je zatvoren")
+            raise OpusGreska("The encoder is closed")
         self._pcm += pcm
         paketi = []
         while len(self._pcm) >= OKVIR * 2:
@@ -201,7 +201,7 @@ class Tok:
 
     def __init__(self, rate=RATE, koder=None):
         if rate != RATE:
-            raise OpusGreska(f"Opus se koristi samo na {RATE} Hz")
+            raise OpusGreska(f"Opus is used only at {RATE} Hz")
         self._koder = (koder or _Sistemski)(rate)
         self._ogg = Ogg(rate=rate)
         self._zaglavlje = self._ogg.zaglavlje()
@@ -214,7 +214,7 @@ class Tok:
         self._izlaz += len(paketi) * OKVIR
         # Koder sme da drzi najvise pola sekunde; vise znaci da je stao.
         if self._ulaz - self._izlaz > RATE // 2:
-            raise OpusGreska("Opus koder ne vraca zvuk")
+            raise OpusGreska("The Opus encoder returns no audio")
         glava, self._zaglavlje = self._zaglavlje, b""
         delovi = [glava]
         # Strana prima najvise 255 segmenata; 25 paketa je daleko ispod toga.

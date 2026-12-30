@@ -52,9 +52,9 @@ class MainActivity : AppCompatActivity() {
 
         /** Izbor „Interpunkcija": kljuc -> natpis na dugmetu. Isto kao na Mac-u. */
         val INTERPUNKCIJA = listOf(
-            "sva" to "Sva",
-            "zarezi" to "Zarezi i ?",
-            "bez" to "Bez",
+            "sva" to "All",
+            "zarezi" to "Commas and ?",
+            "bez" to "None",
         )
     }
 
@@ -102,9 +102,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         root.addView(dugmeAzuriranja())
-        root.addView(button(this, "Pokretanje sa ivice") { Ivica.podesavanja(this) })
+        root.addView(button(this, "Start from edge") { Ivica.podesavanja(this) })
         // Siguran izlaz (1.100): kad traka ostane i diktat nece da stane.
-        root.addView(button(this, "Zaustavi i restartuj Diktat") { zaustaviIRestartuj() })
+        root.addView(button(this, "Stop and restart Diktat") { zaustaviIRestartuj() })
         root.addView(switch(this, "Lowercase", cfg.lowercase) { cfg.lowercase = it })
         root.addView(switch(this, "Remove diacritics", cfg.asciiDiacritics) { cfg.asciiDiacritics = it })
         root.addView(switch(this, "Abbreviations", cfg.abbreviations) { cfg.abbreviations = it })
@@ -207,7 +207,7 @@ class MainActivity : AppCompatActivity() {
                 ClipData.newPlainText("diktat", tekst)
             )
             cfg.nedovrseniPrepis = ""
-            cfg.porukaPosleRestarta = "Prekinut prepis je u clipboard-u. Nalepi ga u polje."
+            cfg.porukaPosleRestarta = "The interrupted transcript is in the clipboard. Paste it into a field."
         }
         val restart = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
@@ -234,7 +234,7 @@ class MainActivity : AppCompatActivity() {
         cfg.nedovrseniPrepis = ""
         Toast.makeText(
             this,
-            "Prekinut prepis je u clipboard-u. Nalepi ga u polje.",
+            "The interrupted transcript is in the clipboard. Paste it into a field.",
             Toast.LENGTH_LONG,
         ).show()
     }
@@ -274,13 +274,13 @@ class MainActivity : AppCompatActivity() {
         val spisak = mutableListOf(
             Provera(
                 "Microphone",
-                "bez njega nema snimanja",
+                "needed for recording",
                 { checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED },
                 { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1) },
             ),
             Provera(
                 "Digital assistant",
-                "bočni taster pokreće diktat",
+                "the side button starts dictation",
                 { jeNas(secure("assistant")) || jeNas(secure("voice_interaction_service")) },
                 {
                     openAny(
@@ -291,7 +291,7 @@ class MainActivity : AppCompatActivity() {
             ),
             Provera(
                 "Display over other apps",
-                "tajmer dok snimaš",
+                "timer while recording",
                 { Settings.canDrawOverlays(this) },
                 {
                     runCatching {
@@ -306,13 +306,13 @@ class MainActivity : AppCompatActivity() {
             ),
             Provera(
                 "Text input (Accessibility)",
-                "bez toga tekst ostaje u clipboard-u",
+                "without it, text stays in the clipboard",
                 { InsertService.isRunning },
                 { openAny(Settings.ACTION_ACCESSIBILITY_SETTINGS) },
             ),
             Provera(
                 "Install updates",
-                "nova verzija se instalira iz aplikacije",
+                "installs new versions from the app",
                 { Azuriranje.smeDaInstalira(this) },
                 { Azuriranje.otvoriDozvolu(this) },
             ),
@@ -320,7 +320,7 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             spisak += Provera(
                 "Notifications",
-                "stanje diktata u statusnoj traci",
+                "dictation status in the status bar",
                 {
                     checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
                         PackageManager.PERMISSION_GRANTED
@@ -332,9 +332,9 @@ class MainActivity : AppCompatActivity() {
         // (`com.google.android…`), pa Diktat tamo ne moze; Gboard pita sistem
         // koja je glasovna tastatura izabrana i poštuje izbor (22.09.2026).
         spisak += Provera(
-            "Mikrofon na Gboard tastaturi",
-            "uključi „Diktat glasovni unos“ u listi tastatura; mikrofon na " +
-                "Gboard-u tada koristi Diktat. Samsung tastatura to ne dozvoljava.",
+            "Gboard microphone",
+            "turn on “Diktat voice input” in the keyboard list; the Gboard " +
+                "microphone then uses Diktat. Samsung Keyboard does not allow this.",
             { jeNas(secure("enabled_input_methods")) },
             { openAny(Settings.ACTION_INPUT_METHOD_SETTINGS) },
             obavezna = false,
@@ -688,12 +688,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun dozvole(): ViewGroup {
-        val (card, box) = card(this, "Dozvole")
+        val (card, box) = card(this, "Permissions")
         box.addView(
             body(
                 this,
-                "Kvačica znači da je stavka odobrena. Dugme i dalje radi, za slučaj da " +
-                    "nešto hoćeš da promeniš.",
+                "A check mark means the item is allowed. The button still works " +
+                    "if you want to change something.",
             )
         )
         dozvoleRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -701,31 +701,31 @@ class MainActivity : AppCompatActivity() {
         box.addView(
             body(
                 this,
-                "Bez Pristupačnosti diktat i dalje radi, ali tekst završi u clipboard-u " +
-                    "pa ga lepiš ručno. Umesto bočnog tastera možeš izabrati Diktat kao " +
-                    "Voice input; tada mikrofon na tastaturi radi isto.",
+                "Without Accessibility, dictation still works, but the text goes to the clipboard " +
+                    "and you paste it yourself. Instead of the side button, you can choose Diktat as " +
+                    "Voice input; the keyboard microphone then works the same way.",
             )
         )
         return card
     }
 
     private fun glasovniUnos(): ViewGroup {
-        val (card, box) = card(this, "Glasovni unos")
+        val (card, box) = card(this, "Voice input")
         box.addView(
-            body(this, "Izaberi servis koji pretvara govor u tekst. Podešavanja " +
-                "za snimanje prikazuju se prema izabranom servisu.")
+            body(this, "Choose the service that turns speech into text. Recording " +
+                "settings depend on the selected service.")
         )
 
         val googleRecording = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(switch(this@MainActivity, "Google neprekidno snimanje", cfg.continuous) {
+            addView(switch(this@MainActivity, "Google continuous recording", cfg.continuous) {
                 cfg.continuous = it
             })
             addView(
                 body(
                     this@MainActivity,
-                    "Seče na pauzama i šalje delove dok govoriš. Isključeno: " +
-                        "jedan snimak do 30 sekundi.",
+                    "Splits at pauses and sends parts while you speak. Off: " +
+                        "one recording up to 30 seconds.",
                 )
             )
         }
@@ -734,15 +734,15 @@ class MainActivity : AppCompatActivity() {
             addView(
                 switch(
                     this@MainActivity,
-                    "OpenAI dugi diktat (do 60 min)",
+                    "OpenAI long dictation (up to 60 min)",
                     cfg.openAiLongRecording,
                 ) { cfg.openAiLongRecording = it },
             )
             addView(
                 body(
                     this@MainActivity,
-                    "Šalje završen snimak posle Stop-a. Isključeno: jedan snimak " +
-                        "do 30 sekundi.",
+                    "Sends the finished recording after Stop. Off: one recording " +
+                        "up to 30 seconds.",
                 )
             )
             addView(body(this@MainActivity, "OpenAI output script"))
@@ -751,8 +751,8 @@ class MainActivity : AppCompatActivity() {
                     this@MainActivity,
                     listOf(
                         "auto" to "Auto",
-                        "cyrillic" to "Ćirilica",
-                        "latin" to "Latinica",
+                        "cyrillic" to "Cyrillic",
+                        "latin" to "Latin",
                     ),
                     cfg.openAiOutputScript,
                 ) { cfg.openAiOutputScript = it },
@@ -762,7 +762,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             addView(switch(
                 this@MainActivity,
-                "Prikazuj prepis uživo tokom snimanja",
+                "Show live transcript while recording",
                 cfg.geminiLivePreview,
             ) { cfg.geminiLivePreview = it })
         }
@@ -774,7 +774,7 @@ class MainActivity : AppCompatActivity() {
             geminiRecording.visibility = if (isGemini) View.VISIBLE else View.GONE
         }
 
-        box.addView(body(this, "Provider transkripcije"))
+        box.addView(body(this, "Transcription service"))
         box.addView(
             choice(
                 this,
@@ -792,12 +792,12 @@ class MainActivity : AppCompatActivity() {
         box.addView(
             body(
                 this,
-                "Google koristi postojeći Web Speech tok. OpenAI šalje završen " +
-                    "snimak na Audio Transcriptions API i koristi model gpt-transcribe; " +
-                    "ne koristi realtime transkripciju. Gemini Transcribe Live " +
-                    "šalje zvuk DOK pričaš, pa posle Stop-a nema čekanja — traži " +
-                    "stalnu vezu i troši oko 2,5 MB po minutu. Koristi isti " +
-                    "Gemini ključ kao AI obrada.",
+                "Google uses the existing Web Speech stream. OpenAI sends the finished " +
+                    "recording to the Audio Transcriptions API and uses gpt-transcribe; " +
+                    "it does not transcribe in real time. Gemini Transcribe Live " +
+                    "sends audio WHILE you speak, so there is no wait after Stop. It needs " +
+                    "a steady connection and uses about 2.5 MB per minute. It uses the same " +
+                    "Gemini key as AI cleanup.",
             )
         )
         box.addView(googleRecording)
@@ -805,30 +805,30 @@ class MainActivity : AppCompatActivity() {
         box.addView(openAiRecording)
         showProviderOptions(cfg.transcriptionProvider)
 
-        box.addView(switch(this, "Utišaj zvuk dok snimam", cfg.utisajZvuk) {
+        box.addView(switch(this, "Mute sound while recording", cfg.utisajZvuk) {
             cfg.utisajZvuk = it
         })
-        box.addView(switch(this, "Pauziraj muziku i video dok snimam", cfg.pauzirajPlejer) {
+        box.addView(switch(this, "Pause music and video while recording", cfg.pauzirajPlejer) {
             cfg.pauzirajPlejer = it
         })
         box.addView(
-            body(this, "Posle snimanja se zvuk vraća, a muzika nastavlja odakle je stala.")
+            body(this, "After recording, sound returns and music resumes where it stopped.")
         )
 
         return card
     }
 
     private fun ispravkaTeksta(): ViewGroup {
-        val (card, box) = card(this, "Ispravka teksta pomoću AI")
+        val (card, box) = card(this, "AI text cleanup")
         box.addView(
             body(
                 this,
-                "Izaberi model koji sređuje već dobijeni tekst. Ovo je odvojeno " +
-                    "od servisa koji transkribuje govor.",
+                "Choose the model that cleans up the transcript. This is separate " +
+                    "from the service that transcribes speech.",
             )
         )
 
-        box.addView(body(this, "Model za manipulaciju teksta"))
+        box.addView(body(this, "Text cleanup model"))
         box.addView(
             choice(
                 this,
@@ -842,27 +842,27 @@ class MainActivity : AppCompatActivity() {
         box.addView(
             body(
                 this,
-                "Ovaj izbor važi za zareze, podelu na pasuse, tačke, sređivanje " +
-                    "i ponavljanja. Ne menja model transkripcije.",
+                "This applies to commas, paragraphs, bullets, cleanup " +
+                    "and repetitions. It does not change the transcription model.",
             )
         )
-        box.addView(switch(this, "Sredi tekst (tačke i velika slova)", cfg.polishTidy) {
+        box.addView(switch(this, "Clean up text (periods and capitals)", cfg.polishTidy) {
             cfg.textStyle = if (it) "written" else "spoken"
         })
 
-        box.addView(switch(this, "Dodaj samo zareze", cfg.polishCommas) {
+        box.addView(switch(this, "Add commas only", cfg.polishCommas) {
             cfg.polishCommas = it
         })
 
-        box.addView(switch(this, "Sažmi u tačke", cfg.polishBullets) {
+        box.addView(switch(this, "Summarize as bullets", cfg.polishBullets) {
             cfg.polishBullets = it
         })
 
-        box.addView(switch(this, "Podeli na pasuse", cfg.polishParagraphs) {
+        box.addView(switch(this, "Split into paragraphs", cfg.polishParagraphs) {
             cfg.polishParagraphs = it
         })
 
-        box.addView(switch(this, "Izbaci ponavljanja", cfg.polishDedupe) {
+        box.addView(switch(this, "Remove repetitions", cfg.polishDedupe) {
             cfg.polishDedupe = it
         })
 
@@ -872,32 +872,32 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun apiKeys(): ViewGroup {
-        val (card, box) = card(this, "API ključevi")
+        val (card, box) = card(this, "API keys")
         box.addView(
             body(
                 this,
-                "Svaki servis ima svoje posebno polje. Ključevi se čuvaju локално " +
-                    "у апликацији и користе се само када је одговарајућа опција укључена.",
+                "Each service has its own field. Keys are stored locally " +
+                    "in the app and used only when the matching option is on.",
             )
         )
-        val (gemini, _) = field(this, "Gemini API ključ", cfg.polishApiKey) {
+        val (gemini, _) = field(this, "Gemini API key", cfg.polishApiKey) {
             cfg.polishApiKey = it
         }
         box.addView(gemini)
-        box.addView(body(this, "Gemini obrada teksta."))
+        box.addView(body(this, "Gemini text cleanup."))
 
-        val (groq, _) = field(this, "Groq API ključ", cfg.groqApiKey) {
+        val (groq, _) = field(this, "Groq API key", cfg.groqApiKey) {
             cfg.groqApiKey = it
         }
         box.addView(groq)
-        box.addView(body(this, "Groq GPT-OSS obrada teksta."))
-        val (openAi, _) = field(this, "OpenAI API ključ", cfg.openAiApiKey) {
+        box.addView(body(this, "Groq GPT-OSS text cleanup."))
+        val (openAi, _) = field(this, "OpenAI API key", cfg.openAiApiKey) {
             cfg.openAiApiKey = it
         }
         box.addView(openAi)
-        box.addView(body(this, "OpenAI GPT Transcribe; користи се само када је OpenAI изабран."))
-        box.addView(button(this, "Proveri sve API ključeve") {
-            Toast.makeText(this, "Provera ključeva je pokrenuta.", Toast.LENGTH_SHORT).show()
+        box.addView(body(this, "OpenAI GPT Transcribe; used only when OpenAI is selected."))
+        box.addView(button(this, "Check all API keys") {
+            Toast.makeText(this, "Checking keys.", Toast.LENGTH_SHORT).show()
             Thread {
                 val check = Config(this)
                 val results = listOf(
@@ -907,14 +907,14 @@ class MainActivity : AppCompatActivity() {
                 ).joinToString("\n") { (name, result) ->
                     result.fold(
                         onSuccess = { "✓ $it" },
-                        onFailure = { "✗ $name: ${it.message ?: "provera nije uspela"}" },
+                        onFailure = { "✗ $name: ${it.message ?: "check failed"}" },
                     )
                 }
                 runOnUiThread {
                     AlertDialog.Builder(this)
-                        .setTitle("Provera API ključeva")
-                        .setMessage(results + "\n\nProvera ne šalje audio i ne troši minute transkripcije.")
-                        .setPositiveButton("U redu", null)
+                        .setTitle("API key check")
+                        .setMessage(results + "\n\nThe check sends no audio and uses no transcription minutes.")
+                        .setPositiveButton("OK", null)
                         .show()
                 }
             }.start()
@@ -932,7 +932,7 @@ class MainActivity : AppCompatActivity() {
     private fun tekst(): ViewGroup {
         // Ovo radi nas kod, bez modela i bez kljuca — zato je odvojeno od AI
         // kartice i radi i kad je AI iskljucen.
-        val (card, box) = card(this, "Tekst")
+        val (card, box) = card(this, "Text")
 
         // `isChecked` iz koda okida istog slusaoca kao i prst, pa bi bez ove
         // zastavice sinhronizacija prepisivala podesavanja koja upravo cita.
@@ -959,7 +959,7 @@ class MainActivity : AppCompatActivity() {
         // Nad-prekidac iznad cetiri. Nije peto podesavanje nego precica: cetiri
         // klika za prelazak izmedju „kako sam izgovorio" i „pravopisno" su
         // cetiri prilike da se jedan zaboravi, pa tekst izadje na pola puta.
-        swPravilno = switch(this, "Pravilno (gasi sve ispod)", cfg.pravilno) {
+        swPravilno = switch(this, "Standard spelling (turns off everything below)", cfg.pravilno) {
             if (!sinhronizujem) {
                 cfg.pravilno = it
                 osvezi()
@@ -969,16 +969,16 @@ class MainActivity : AppCompatActivity() {
         box.addView(
             body(
                 this,
-                "Isto što radi dugme pored brojača dok snimaš. Isključivanje vraća " +
-                    "ono što je bilo uključeno pre, ne podrazumevano.",
+                "Same as the button next to the timer while recording. Turning it off restores " +
+                    "what was on before, not the defaults.",
             )
         )
 
-        swMala = switch(this, "Sva slova mala", cfg.lowercase) {
+        swMala = switch(this, "Lowercase", cfg.lowercase) {
             if (!sinhronizujem) { cfg.lowercase = it; osvezi() }
         }
         box.addView(swMala)
-        box.addView(body(this, "Interpunkcija"))
+        box.addView(body(this, "Punctuation"))
         izborInterpunkcije = choice(this, INTERPUNKCIJA, interpunkcija()) { izbor ->
             if (!sinhronizujem) {
                 cfg.stripPunctuation = izbor == "bez"
@@ -990,27 +990,26 @@ class MainActivity : AppCompatActivity() {
         box.addView(
             body(
                 this,
-                "Zarezi i ?: tačke postaju zarezi, ostaju samo zarezi i upitnici. " +
-                    "Bez: brojevi kao 3,5 i 10:30 ostaju celi.",
+                "Commas and ?: periods become commas; only commas and question marks stay. " +
+                    "None: numbers like 3,5 and 10:30 stay intact.",
             )
         )
-        swKvacice = switch(this, "Bez kvačica (č ć ž š đ → c c z s dj)", cfg.asciiDiacritics) {
+        swKvacice = switch(this, "Remove diacritics", cfg.asciiDiacritics) {
             if (!sinhronizujem) { cfg.asciiDiacritics = it; osvezi() }
         }
         box.addView(swKvacice)
-        swSkracenice = switch(this, "Skraćuj česte fraze", cfg.abbreviations) {
+        swSkracenice = switch(this, "Abbreviate common phrases", cfg.abbreviations) {
             if (!sinhronizujem) { cfg.abbreviations = it; osvezi() }
         }
         box.addView(swSkracenice)
         box.addView(
             body(
                 this,
-                "Brojevi napisani rečima ostaju kao u transkripciji; na primer " +
-                    "\u201Epet minuta\u201C \u2192 \u201Epet min\u201C, dok \u201E5 minuta\u201C postaje \u201E5min\u201C. " +
-                    "Česte fraze su ugrađene u ovaj build i na telefonu služe samo za čitanje.",
+                "Numbers written as words stay as transcribed. " +
+                    "Common phrases are built in and read-only on the phone.",
             )
         )
-        box.addView(body(this, "Ugrađene česte fraze:"))
+        box.addView(body(this, "Built-in common phrases:"))
         val pravila = body(this, cfg.abbreviationRules).apply {
             setTextIsSelectable(true)
             setTypeface(android.graphics.Typeface.MONOSPACE)
@@ -1020,13 +1019,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun potrosnja(): ViewGroup {
-        val (card, box) = card(this, "Potrošnja podataka")
+        val (card, box) = card(this, "Data usage")
         trafficLine = body(this, "")
         box.addView(trafficLine)
         box.addView(
-            body(this, "Ako sažimanje ne uspe, šalje se kao pre. Traži Android 10 ili noviji.")
+            body(this, "If compression fails, audio is sent uncompressed. Needs Android 10 or newer.")
         )
-        box.addView(button(this, "Poništi brojač") {
+        box.addView(button(this, "Reset counter") {
             cfg.resetTraffic()
             })
         return card
@@ -1053,14 +1052,14 @@ class MainActivity : AppCompatActivity() {
         val received = cfg.bytesReceived
         val count = cfg.dictationCount
         trafficLine.text = if (count == 0 && cfg.recordedSeconds == 0L) {
-            "Još nije poslat nijedan diktat."
+            "No dictation sent yet."
         } else {
             val prosek = if (count > 0) human((sent + received) / count) else "—"
             // Zagrade nisu ukras: bez njih `.format` hvata samo POSLEDNJI niz u
             // sabiranju, pa je prvi red ostajao sa sirovim „%d" na ekranu, a
             // drugi je punio pogrešnim vrednostima.
-            ("%s diktata\nukupno snimljeno: %s   (u uploadima: %s)\n" +
-                "↑ %s poslato   ↓ %s primljeno\nprosečno %s po diktatu").format(
+            ("%s dictations\ntotal recorded: %s   (uploaded: %s)\n" +
+                "↑ %s sent   ↓ %s received\naverage %s per dictation").format(
                     count, trajanje(cfg.recordedSeconds), trajanje(cfg.secondsSpoken),
                     human(sent), human(received),
                     prosek,
@@ -1116,7 +1115,7 @@ class MainActivity : AppCompatActivity() {
         for (action in actions) {
             runCatching { startActivity(Intent(action)); return }
         }
-        Toast.makeText(this, "Ne mogu da otvorim taj ekran — potraži ručno.", Toast.LENGTH_LONG)
+        Toast.makeText(this, "Can't open that screen. Find it in system settings.", Toast.LENGTH_LONG)
             .show()
     }
 }

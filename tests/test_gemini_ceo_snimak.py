@@ -74,7 +74,7 @@ class CeoSnimak(unittest.TestCase):
             app._rezervni_prepis(Mock(session=3), snimak, "jedan")
         app.upis.zapamti.assert_called_once_with("jedan dva", sesija=3)
         clip.assert_not_called()
-        self.assertIn("nije uspeo", app._javi_posle.call_args.args[0])
+        self.assertIn("failed", app._javi_posle.call_args.args[0])
 
 
 if __name__ == "__main__":

@@ -23,6 +23,7 @@ object Polish {
 
     // Izmereno: flash-lite doteruje za ~1s i ne dira reci; gemini-3.5-flash
     // radi isto ali za ~12s, a gemma prepisuje uputstvo umesto da ga izvrsi.
+    // uputstvo modelu: početak (ostaje na srpskom)
     private const val UVOD =
         "Dobijaš sirov transkript govora na srpskom, dobijen prepoznavanjem glasa."
 
@@ -76,13 +77,14 @@ object Polish {
     private const val NE_PASUSI =
         "ne prelamaj tekst — vrati ga kao jedan pasus, bez praznih redova"
     private const val KRAJ = "Vrati samo obrađen tekst, bez ikakvog uvoda i bez navodnika."
+    // uputstvo modelu: kraj
 
     class PolishException(message: String) : Exception(message)
 
     /** Provera Gemini ključa bez slanja teksta ili audio-snimka. */
     fun testKey(cfg: Config): String {
         val key = cfg.polishApiKey.trim()
-        if (key.isBlank()) throw PolishException("Gemini API ključ nije podešen.")
+        if (key.isBlank()) throw PolishException("Gemini API key is missing.")
         val conn = (URL("$ENDPOINT?key=${URLEncoder.encode(key, "UTF-8")}")
             .openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
@@ -96,7 +98,7 @@ object Polish {
             if (code !in 200..299) throw PolishException(explain(code))
             val count = runCatching { JSONObject(reply).optJSONArray("models")?.length() ?: 0 }
                 .getOrDefault(0)
-            "Gemini ključ radi ($count modela dostupno)"
+            "Gemini key works ($count models available)"
         } finally {
             conn.disconnect()
         }
@@ -140,6 +142,7 @@ object Polish {
      * se izricito zabranjuje da dira interpunkciju — inace je dodaje svejedno,
      * jer mu je to najocekivanija radnja nad sirovim transkriptom.
      */
+    // uputstvo modelu: početak (ostaje na srpskom)
     fun instruction(cfg: Config): String {
         val zadaci = mutableListOf<String>()
         val granice = mutableListOf(
@@ -176,13 +179,14 @@ object Polish {
         val ograde = "Granice:\n" + granice.joinToString("\n") { "- $it" }
         return listOf(UVOD, posao, ograde, KRAJ).joinToString("\n\n")
     }
+    // uputstvo modelu: kraj
 
     fun polish(text: String, cfg: Config): String {
         if (text.isBlank()) return text
         if (toolCount(cfg) == 0) return text   // nema alata — nema ni poziva
         if (cfg.textModel == "groq") {
             if (cfg.groqApiKey.isBlank()) {
-                throw PolishException("Nema Groq API ključa za obradu teksta.")
+                throw PolishException("Groq API key is missing.")
             }
             return proveri(
                 text,
@@ -191,7 +195,7 @@ object Polish {
             )
         }
         val key = cfg.polishApiKey
-        if (key.isBlank()) throw PolishException("Nema API ključa za doterivanje.")
+        if (key.isBlank()) throw PolishException("API key for text cleanup is missing.")
 
         val model = cfg.polishModel.ifBlank { DEFAULT_MODEL }
         return try {
@@ -199,7 +203,7 @@ object Polish {
         } catch (exc: PolishException) {
             // Ako podeseni model nestane ili se preimenuje, probaj podrazumevani
             // — inace bi jedna Google-ova izmena ugasila ceo formalni rezim.
-            if (exc.message?.contains("ne postoji") == true && model != DEFAULT_MODEL) {
+            if (exc.message?.contains("does not exist") == true && model != DEFAULT_MODEL) {
                 proveri(text, call(DEFAULT_MODEL, text, cfg, key), cfg)
             } else throw exc
         }
@@ -247,7 +251,7 @@ object Polish {
                 // izmereno na recenici "deca su otisao u skolu". Diktat zbog
                 // toga ne sme da propadne.
                 throw PolishException(
-                    "Model nije vratio tekst (${kandidat.optString("finishReason", "?")})"
+                    "The model returned no text (${kandidat.optString("finishReason", "?")})"
                 )
             }
             val out = buildString {
@@ -261,9 +265,9 @@ object Polish {
     }
 
     private fun explain(code: Int) = when (code) {
-        400, 403 -> "Model je odbio zahtev ($code) — proveri API ključ."
-        404 -> "Traženi model ne postoji na ovom ključu."
-        429 -> "Previše zahteva ka modelu (429)."
-        else -> "Model je vratio HTTP $code."
+        400, 403 -> "The model rejected the request ($code). Check the API key."
+        404 -> "The requested model does not exist for this key."
+        429 -> "Too many requests to the model (429)."
+        else -> "The model returned HTTP $code."
     }
 }

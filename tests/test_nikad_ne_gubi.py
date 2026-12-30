@@ -254,7 +254,7 @@ class RezervniPrepis(unittest.TestCase):
         with patch("dictate.snimanje.traceback.print_exc"):
             app._rezervni_prepis(SimpleNamespace(session=4), snimak, "tekst")
         self.assertTrue(snimak.putanja.exists())
-        self.assertIn("sačuvan", app.state.set.call_args.kwargs["message"])
+        self.assertIn("recording saved", app.state.set.call_args.kwargs["message"])
 
 
 if __name__ == "__main__":

@@ -37,7 +37,7 @@ object Azuriranje {
             veza.setRequestProperty("Accept", "application/vnd.github+json")
             veza.setRequestProperty("User-Agent", "Diktat-Android")
             val kod = veza.responseCode
-            if (kod !in 200..299) error("GitHub je vratio HTTP $kod")
+            if (kod !in 200..299) error("GitHub returned HTTP $kod")
             veza.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
             veza.disconnect()
@@ -48,7 +48,7 @@ object Azuriranje {
     internal fun izOdgovora(json: String): Izdanje {
         val koren = JSONObject(json)
         val oznaka = koren.optString("tag_name").trim()
-        require(oznaka.isNotBlank()) { "Izdanje nema oznaku verzije" }
+        require(oznaka.isNotBlank()) { "The release has no version tag" }
         val prilozi = koren.optJSONArray("assets")
         var adresa = ""
         if (prilozi != null) {
@@ -60,7 +60,7 @@ object Azuriranje {
                 }
             }
         }
-        require(adresa.isNotBlank()) { "Izdanje $oznaka nema APK" }
+        require(adresa.isNotBlank()) { "Release $oznaka has no APK" }
         return Izdanje(
             oznaka = oznaka,
             naslov = koren.optString("name").ifBlank { oznaka },
@@ -94,7 +94,7 @@ object Azuriranje {
             veza.instanceFollowRedirects = true
             veza.setRequestProperty("User-Agent", "Diktat-Android")
             val kod = veza.responseCode
-            if (kod !in 200..299) error("Preuzimanje je vratilo HTTP $kod")
+            if (kod !in 200..299) error("Download returned HTTP $kod")
             val ukupno = veza.contentLength.toLong()
             val fajl = File(context.cacheDir, IME_FAJLA)
             veza.inputStream.use { ulaz ->

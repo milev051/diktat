@@ -73,7 +73,7 @@ object WebStt {
             }
             Thread.sleep(RETRY_WAIT_MS * (attempt + 1L).coerceAtMost(5L))
         }
-        throw last ?: java.io.IOException("Google transkripcija nije uspela.")
+        throw last ?: java.io.IOException("Google transcription failed.")
     }
 
     private fun send(body: ByteArray, contentType: String, cfg: Config, pcmSize: Int): String {
@@ -144,9 +144,9 @@ object WebStt {
     }
 
     private fun explain(code: Int) = when (code) {
-        403 -> "Google je odbio ključ (403) — endpoint je verovatno stegnut."
-        400 -> "Neispravan zahtev (400) — proveri jezik i sample rate."
-        429 -> "Previše zahteva (429). Sačekaj malo."
-        else -> "Google je vratio HTTP $code."
+        403 -> "Google rejected the key (403). The endpoint is probably restricted."
+        400 -> "Invalid request (400). Check the language and sample rate."
+        429 -> "Too many requests (429). Wait a moment."
+        else -> "Google returned HTTP $code."
     }
 }

@@ -35,23 +35,23 @@ def _get(url: str, headers: dict[str, str] | None = None) -> dict:
         detail = exc.read().decode("utf-8", "replace")[:180]
         raise RuntimeError(f"HTTP {exc.code}" + (f": {detail}" if detail else "")) from exc
     except (urllib.error.URLError, TimeoutError) as exc:
-        raise RuntimeError(f"mrežna greška: {exc}") from exc
+        raise RuntimeError(f"network error: {exc}") from exc
     try:
         result = json.loads(raw.decode("utf-8", "replace"))
     except json.JSONDecodeError as exc:
-        raise RuntimeError("neispravan odgovor") from exc
+        raise RuntimeError("invalid response") from exc
     if not isinstance(result, dict):
-        raise RuntimeError("neočekivan odgovor")
+        raise RuntimeError("unexpected response")
     return result
 
 
 def _one(name: str, key: str, url: str, headers: dict[str, str] | None, field: str) -> str:
     if not str(key or "").strip():
-        return f"✗ {name}: ključ nije podešen"
+        return f"✗ {name}: key is missing"
     try:
         result = _get(url, headers)
         count = len(result.get(field) or [])
-        return f"✓ {name}: ključ radi ({count} modela dostupno)"
+        return f"✓ {name}: key works ({count} models available)"
     except Exception as exc:  # noqa: BLE001
         return f"✗ {name}: {exc}"
 

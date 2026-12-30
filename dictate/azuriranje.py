@@ -94,10 +94,10 @@ def iz_odgovora(telo: str) -> Izdanje:
     koren = json.loads(telo)
     oznaka = str(koren.get("tag_name") or "").strip()
     if not oznaka:
-        raise ValueError("Izdanje nema oznaku verzije")
+        raise ValueError("The release has no version tag")
     arhiva = str(koren.get("tarball_url") or "").strip()
     if not arhiva:
-        raise ValueError(f"Izdanje {oznaka} nema arhivu koda")
+        raise ValueError(f"Release {oznaka} has no source archive")
     return Izdanje(oznaka, str(koren.get("name") or oznaka), arhiva)
 
 
@@ -149,13 +149,13 @@ def poruka_provere(trenutna: str, oznaka: str) -> str:
     if novije(trenutna, oznaka):
         if lokalna_popravka():
             return (
-                f"Dostupna je nova verzija {oznaka}. "
-                "Preuzimanje zadržava lokalne izmene."
+                f"Version {oznaka} is available. "
+                "The update keeps local changes."
             )
-        return f"Dostupna je nova verzija {oznaka}."
+        return f"Version {oznaka} is available."
     if lokalna_popravka():
-        return f"Imaš najnoviju verziju ({trenutna}). Lokalne izmene ostaju."
-    return f"Imaš najnoviju verziju ({trenutna})."
+        return f"You have the latest version ({trenutna}). Local changes stay."
+    return f"You have the latest version ({trenutna})."
 
 
 def _raspakuj(sadrzaj: bytes, cilj: Path) -> Path:
@@ -168,11 +168,11 @@ def _raspakuj(sadrzaj: bytes, cilj: Path) -> Path:
             arhiva.extractall(cilj)
     folderi = [p for p in cilj.iterdir() if p.is_dir()]
     if len(folderi) != 1:
-        raise ValueError("Arhiva izdanja nema ocekivan oblik")
+        raise ValueError("The release archive has an unexpected layout")
     izvor = folderi[0]
     for ime in ("run.py", "dictate"):
         if not (izvor / ime).exists():
-            raise ValueError(f"U izdanju nema {ime}")
+            raise ValueError(f"The release is missing {ime}")
     return izvor
 
 
@@ -184,13 +184,13 @@ def instaliraj(izdanje: Izdanje, javi=lambda _poruka: None) -> None:
     """Preuzmi kod izdanja i zameni instaliranu kopiju. Ne restartuje."""
     if not instalirana_kopija():
         raise RuntimeError(
-            "Ovo je razvojna kopija iz foldera projekta. Azuriraj je sa git pull, "
-            "pa pokreni ./make_app.sh install."
+            "This is a development copy. Update it with git pull, "
+            "then run ./make_app.sh install."
         )
     # Izdanje se preuzima i kad postoji lokalna popravka. Mac kod te popravke
     # vraća se preko arhive, jer GitHub izdanje ne zna za nesačuvane izmene.
     zadrzi_lokalno = lokalna_popravka()
-    javi(f"Preuzimam {izdanje.oznaka}…")
+    javi(f"Downloading {izdanje.oznaka}…")
     with _zahtev(izdanje.arhiva, 60) as odgovor:
         sadrzaj = odgovor.read()
 
@@ -213,7 +213,7 @@ def instaliraj(izdanje: Izdanje, javi=lambda _poruka: None) -> None:
             not stari_zahtevi.exists()
             or stari_zahtevi.read_bytes() != novi_zahtevi.read_bytes()
         ):
-            javi("Instaliram nove biblioteke…")
+            javi("Installing new libraries…")
             rezultat = subprocess.run(
                 [sys.executable, "-m", "pip", "install", "-q", "-r", str(novi_zahtevi)],
                 capture_output=True, text=True, timeout=600,
@@ -221,7 +221,7 @@ def instaliraj(izdanje: Izdanje, javi=lambda _poruka: None) -> None:
             if rezultat.returncode != 0:
                 poslednja = (rezultat.stderr or rezultat.stdout).strip().splitlines()
                 raise RuntimeError(
-                    "pip nije uspeo: " + (poslednja[-1] if poslednja else "nepoznata greska")
+                    "pip failed: " + (poslednja[-1] if poslednja else "unknown error")
                 )
             nove_biblioteke = True
             # Oznaka za make_app.sh: okruzenje odgovara ovom requirements.txt,
@@ -233,7 +233,7 @@ def instaliraj(izdanje: Izdanje, javi=lambda _poruka: None) -> None:
         if podesavanja.exists():
             shutil.copy2(podesavanja, novo / "config.json")
         if zadrzi_lokalno:
-            javi("Zadržavam lokalne izmene…")
+            javi("Keeping local changes…")
             lokalno = INSTALIRANO / "dictate"
             if lokalno.is_dir():
                 shutil.rmtree(novo / "dictate")
@@ -247,7 +247,7 @@ def instaliraj(izdanje: Izdanje, javi=lambda _poruka: None) -> None:
         # isto ili novije; starije izdanje ga ne sme pregaziti.
         zatecena = trenutna_verzija()
         if zatecena and not novije(zatecena, izdanje.oznaka):
-            raise RuntimeError(f"u međuvremenu je instalirana {zatecena}")
+            raise RuntimeError(f"{zatecena} was installed in the meantime")
 
         # Zamena je dva preimenovanja u istom folderu, pa nema trenutka u kom
         # instalirana kopija postoji samo napola.
@@ -307,7 +307,7 @@ def azuriraj_izvor(javi=lambda _poruka: None, nove_biblioteke=False,
         izmene = _git(folder, "status", "--porcelain", "--untracked-files=no").stdout
         if izmene.strip():
             return f"{folder} ima neuvedene izmene, ne diram ga"
-        javi("Osvežavam i folder projekta…")
+        javi("Updating the project folder…")
         stari_zahtevi = (folder / "requirements.txt").read_bytes()
         povuceno = _git(folder, "pull", "--ff-only", "--quiet", "origin", "main")
         if povuceno.returncode != 0:

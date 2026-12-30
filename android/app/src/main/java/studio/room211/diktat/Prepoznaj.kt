@@ -40,7 +40,7 @@ object Prepoznaj {
             }
         }
         deo = TextPolish.glasovneKomande(GeminiStt.postProcess(deo, cfg)).trim()
-        throw if (deo.isBlank()) greska else Nepotpuno(greska.message ?: "Veza je prekinuta", deo)
+        throw if (deo.isBlank()) greska else Nepotpuno(greska.message ?: "The connection was lost", deo)
     }
 
     fun delimicno(e: Throwable): String = when (e) {

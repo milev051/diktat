@@ -187,7 +187,7 @@ def _key(cfg) -> str:
     key = (cfg.get("polish_api_key") or "").strip()
     if not key:
         raise GeminiSttError(
-            "Gemini API ključ nije podešen (AI → API ključevi).", retryable=False
+            "Gemini API key is missing. Add it in Settings.", retryable=False
         )
     return key
 
@@ -284,8 +284,8 @@ def _zatvoreno(ws) -> str:
     if ws.close_reason:
         return f"Gemini Transcribe Live: {ws.close_reason}"
     if ws.close_code:
-        return f"Gemini Transcribe Live: veza zatvorena ({ws.close_code})"
-    return "Gemini Transcribe Live: veza zatvorena bez odgovora"
+        return f"Gemini Transcribe Live: connection closed ({ws.close_code})"
+    return "Gemini Transcribe Live: connection closed without a response"
 
 
 def _prolazno(ws) -> bool:
@@ -339,7 +339,7 @@ def recognize_stream(komadi, cfg, timeout=180, on_update=None,
                 raise GeminiSttError(_zatvoreno(ws), _prolazno(ws))
             if "setupComplete" not in odgovor and "setup_complete" not in odgovor:
                 raise GeminiSttError(
-                    f"Live API nije prihvatio podešavanje: {str(odgovor)[:200]}",
+                    f"Live API rejected the setup: {str(odgovor)[:200]}",
                     retryable=False,
                 )
             diagnose("connected")
@@ -510,7 +510,7 @@ def _stream_with_preview(ws, komadi, posalji, korak, rate, on_update,
                                 time.monotonic() - zadnja_poruka >= LIVE_ZASTOJ):
                             pozovi_dijagnostiku("stall", glas)
                             raise GeminiSttError(
-                                f"Gemini Transcribe Live je zastao ({LIVE_ZASTOJ:.0f} s bez odgovora)",
+                                f"Gemini Transcribe Live stalled (no response for {LIVE_ZASTOJ:.0f} s)",
                                 True)
                         continue
                     if not delovi and not stanje["interim"]:
@@ -522,7 +522,7 @@ def _stream_with_preview(ws, komadi, posalji, korak, rate, on_update,
                     if time.monotonic() - zadnja_poruka >= rok:
                         if delovi or stanje["interim"]:
                             break
-                        raise GeminiSttError("Gemini Transcribe Live nije vratio prepis.", True)
+                        raise GeminiSttError("Gemini Transcribe Live returned no transcript.", True)
                     continue
                 if poruka is None:
                     if (not poslato.is_set()
@@ -628,7 +628,7 @@ def _salji_i_cekaj(ws, komadi, posalji, posalji_rep, korak, rate, delovi,
     ws.send_json({"realtimeInput": {"audioStreamEnd": True}})
     poslato.set()
     if not procitano.wait(LIVE_FIRST_SECONDS + LIVE_IDLE_SECONDS + 2):
-        raise GeminiSttError("Gemini Transcribe Live nije završio odgovor.", True)
+        raise GeminiSttError("Gemini Transcribe Live did not finish its response.", True)
     if stanje["error"] is not None:
         raise stanje["error"]
     if stanje["interim"]:
@@ -649,7 +649,7 @@ def recognize(pcm: bytes, cfg, timeout=180) -> str:
     if not pcm:
         return ""
     if len(pcm) < MIN_AUDIO_BYTES:
-        raise GeminiSttError("Snimak je prekratak za Gemini Transcribe.", False)
+        raise GeminiSttError("The recording is too short for Gemini Transcribe.", False)
     return _sa_ponavljanjem(lambda: recognize_live(pcm, cfg, timeout=timeout))
 
 

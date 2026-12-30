@@ -26,9 +26,9 @@ class PrepisSacuvanog:
             return
         sacuvan = sacuvani[index]
         self._prepis_radi = True
-        self.prepis_status = "Prepisujem…"
+        self.prepis_status = "Transcribing…"
         self._sacuvani_dirty = True
-        self.state.set(phase="thinking", message="Prepisujem sačuvan snimak…")
+        self.state.set(phase="thinking", message="Transcribing saved recording…")
 
         def worker():
             try:
@@ -37,17 +37,17 @@ class PrepisSacuvanog:
                     None, potrosnja.servis(self.cfg), "sacuvan", pcm, _rate,
                     lambda: self._prepisi_pcm(pcm)).strip()
                 if not tekst:
-                    self.prepis_status = "U snimku nije prepoznat govor."
+                    self.prepis_status = "No speech recognized in the recording."
                     self.state.set(phase="idle", message="")
                     return
                 insert.set_clipboard(tekst)
                 self.upis.zapamti(tekst)
                 sacuvan.obrisi()
                 self.state.set(phase="idle", message="")
-                self.prepis_status = "Prepis je u clipboard-u i u istoriji. Nalepi ga sa ⌘V."
+                self.prepis_status = "The transcript is in the clipboard and history. Paste with ⌘V."
             except Exception as exc:  # noqa: BLE001
                 traceback.print_exc()
-                self.prepis_status = f"Prepis nije uspeo: {_short_error(exc)}"
+                self.prepis_status = f"Transcription failed: {_short_error(exc)}"
                 self.state.set(phase="idle", message="")
             finally:
                 self._prepis_radi = False

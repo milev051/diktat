@@ -171,7 +171,7 @@ Bez trećeg tekst i dalje radi, ali završi u clipboard-u pa ga lepiš ručno.
 Ekran aplikacije jasno kaže da li je Pristupačnost uključena.
 
 **Za mikrofon na tastaturi (Gboard):** Podešavanja → Opšte upravljanje →
-Lista tastatura → uključi **„Diktat glasovni unos"**. Diktat je glasovna
+Lista tastatura → uključi **„Diktat voice input"**. Diktat je glasovna
 tastatura, prijavljena isto kao Google Voice Typing (podtip
 `imeSubtypeMode="voice"`, `isAuxiliary`). Na Gboard mikrofonu se otvori tamni
 panel Diktata: sluša, na dodir upiše tekst u polje (bez Pristupačnosti) i

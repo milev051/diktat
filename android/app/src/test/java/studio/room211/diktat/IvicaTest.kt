@@ -5,7 +5,12 @@ import android.app.KeyguardManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Rect
+import android.view.MotionEvent
 import android.view.View
+import android.widget.SeekBar
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,8 +45,94 @@ class IvicaTest {
             potez.pomak(0f)
             assertTrue(potez.spreman)
         }
-        assertEquals(200, Ivica.duzina(650))
-        assertEquals(40, Ivica.duzina(1))
+        assertEquals(650, Ivica.duzina(650, 700))
+        assertEquals(700, Ivica.duzina(900, 700))
+        assertEquals(40, Ivica.duzina(1, 700))
+    }
+
+    @Test
+    fun izuzeceJeCelaKratkaTrakaIliSredina() {
+        assertEquals(Rect(0, 0, 44, 400), Ivica.zasticeno(44, 400, 2f))
+        assertEquals(Rect(0, 500, 44, 900), Ivica.zasticeno(44, 1400, 2f))
+        // Nikad preko 200 dp, i kad gustina nije ceo broj.
+        assertEquals(525, Ivica.zasticeno(44, 1400, 2.625f).height())
+        assertEquals(562, Ivica.zasticeno(44, 1400, 2.8125f).height())
+    }
+
+    /** Back preuzme potez: ACTION_CANCEL ne sme ni da pokrene ni da zaustavi diktat. */
+    @Test
+    fun prekinutDodirNePokreceINeZaustavlja() {
+        val app = shadowOf(context)
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true)
+        val pref = context.getSharedPreferences("ivica", 0)
+        pref.edit().putBoolean("ukljuceno", true).commit()
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        Ivica.pripremi(activity)
+        val traka = Ivica.Traka(activity)
+        bitmap(traka, 44, 1400)
+        fun dodir(akcija: Int, x: Float) = MotionEvent.obtain(0L, 0L, akcija, x, 100f, 0).let {
+            traka.dispatchTouchEvent(it); it.recycle()
+        }
+        fun potez(kraj: Int) {
+            dodir(MotionEvent.ACTION_DOWN, 800f)
+            dodir(MotionEvent.ACTION_MOVE, 700f)
+            dodir(MotionEvent.ACTION_MOVE, 600f)
+            dodir(kraj, 600f)
+        }
+        potez(MotionEvent.ACTION_CANCEL)
+        dodir(MotionEvent.ACTION_MOVE, 500f)
+        dodir(MotionEvent.ACTION_UP, 500f)
+        assertNull(app.nextStartedService)
+        potez(MotionEvent.ACTION_UP)
+        assertEquals(DictationService.ACTION_START, app.nextStartedService.action)
+        val service = Robolectric.buildService(DictationService::class.java).create()
+        try {
+            potez(MotionEvent.ACTION_CANCEL)
+            dodir(MotionEvent.ACTION_UP, 500f)
+            assertNull(app.nextStartedService)
+            potez(MotionEvent.ACTION_UP)
+            assertEquals(DictationService.ACTION_TOGGLE, app.nextStartedService.action)
+        } finally {
+            service.destroy()
+            pref.edit().clear().commit()
+            Ivica.osvezi()
+            org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false)
+        }
+    }
+
+    @Test
+    fun bojeIviceSuBojeAplikacijeICitljiveTamno() = proveriBoje()
+
+    @Test
+    @Okruzenje(sdk = [34], qualifiers = "w411dp-h780dp-notnight-xhdpi", application = android.app.Application::class)
+    fun bojeIviceSuBojeAplikacijeICitljiveSvetlo() = proveriBoje()
+
+    @Test
+    @Okruzenje(sdk = [30], qualifiers = "w411dp-h780dp-notnight-xhdpi", application = android.app.Application::class)
+    fun bojeBezMaterialYouSuCitljive() = proveriBoje()
+
+    private fun proveriBoje() {
+        // Kao MainActivity, bez njene provere nove verzije na mreži.
+        val aplikacija = Robolectric.buildActivity(Activity::class.java).get()
+        aplikacija.setTheme(R.style.Theme_Diktat)
+        com.google.android.material.color.DynamicColors.applyToActivityIfAvailable(aplikacija)
+        val prozor = Ui.tema(context)       // kontekst bez teme, kao kod servisa
+        val m = com.google.android.material.R.attr.colorPrimaryContainer
+        val primary = androidx.appcompat.R.attr.colorPrimary
+        val onPrimary = com.google.android.material.R.attr.colorOnPrimary
+        val povrsina = com.google.android.material.R.attr.colorSurfaceContainer
+        val prigusen = com.google.android.material.R.attr.colorOnSurfaceVariant
+        for (a in listOf(m, primary, onPrimary, povrsina, prigusen))
+            assertEquals(Ui.boja(aplikacija, a), Ui.boja(prozor, a))
+        fun kontrast(a: Int, b: Int) = androidx.core.graphics.ColorUtils.calculateContrast(Ui.boja(prozor, a), Ui.boja(prozor, b))
+        assertTrue(kontrast(primary, povrsina) >= 4.5)
+        assertTrue(kontrast(onPrimary, primary) >= 4.5)
+        assertTrue(kontrast(prigusen, povrsina) >= 4.5)
+        // Mikrofon stvarno crta tim bojama.
+        val spreman = bitmap(Ivica.MikrofonGesta(context).apply { spreman = true }, 142, 104)
+        assertEquals(Ui.boja(prozor, primary), spreman.getPixel(110, 52))
+        val rano = bitmap(Ivica.MikrofonGesta(context), 142, 104)
+        assertEquals(Ui.boja(prozor, povrsina), rano.getPixel(110, 52))
     }
 
     @Test
@@ -118,12 +209,15 @@ class IvicaTest {
         val dialog = ShadowAlertDialog.getLatestAlertDialog()
         val kartica = dialog.findViewById<View>(android.R.id.content)
             .findViewWithTag<View>("ivica-kartica")
-        fun prekidac(tag: String) = kartica.findViewWithTag<android.widget.Switch>(tag)
+        fun prekidac(tag: String) = kartica.findViewWithTag<android.widget.CompoundButton>(tag)
         val glavni = prekidac("ukljuceno")
         val rucica = prekidac("rucica")
         val vibracija = prekidac("vibracija")
-        val levo = kartica.findViewWithTag<View>("Levo")
-        val desno = kartica.findViewWithTag<View>("Desno")
+        val strana = kartica.findViewWithTag<MaterialButtonToggleGroup>("strana")
+        val levo = strana.getChildAt(0) as MaterialButton
+        val desno = strana.getChildAt(1) as MaterialButton
+        val duzina = kartica.findViewWithTag<SeekBar>("duzina")
+        val napomena = kartica.findViewWithTag<View>("napomena-back")
         fun snimi(naziv: String) {
             val putanja = System.getenv("DIKTAT_PODESAVANJA_SNIMCI") ?: return
             kartica.measure(View.MeasureSpec.makeMeasureSpec(680, View.MeasureSpec.EXACTLY),
@@ -132,22 +226,30 @@ class IvicaTest {
         }
         try {
             assertFalse(glavni.isChecked)
-            assertTrue(desno.isSelected)
+            assertTrue(desno.isChecked)
             assertFalse(rucica.isEnabled)
             assertTrue(rucica.isChecked)
             assertTrue(vibracija.isChecked)
-            snimi("diktat-1.124-ivica-iskljuceno.png")
+            snimi("diktat-ivica-iskljuceno.png")
             glavni.performClick()
             assertTrue(pref.getBoolean("ukljuceno", false))
-            assertTrue(desno.isSelected)
+            assertTrue(desno.isChecked)
             assertTrue(rucica.isEnabled && rucica.isChecked && vibracija.isChecked)
-            snimi("diktat-1.124-ivica-ukljuceno.png")
+            snimi("diktat-ivica-ukljuceno.png")
+            // Najveća dužina je cela bezbedna visina, ne više 200 dp.
+            assertEquals(Ivica.najvecaDuzina(activity), duzina.max + 40)
+            assertTrue(duzina.max + 40 in 201..780)
+            assertEquals(View.GONE, napomena.visibility)
+            duzina.progress = 160
+            assertEquals(View.GONE, napomena.visibility)
+            duzina.progress = 161
+            assertEquals(View.VISIBLE, napomena.visibility)
             levo.performClick()
             rucica.performClick()
             vibracija.performClick()
             glavni.performClick()
             glavni.performClick()
-            assertTrue(levo.isSelected)
+            assertTrue(levo.isChecked)
             assertTrue(pref.getBoolean("levo", false))
             assertFalse(rucica.isChecked)
             assertFalse(vibracija.isChecked)
@@ -173,9 +275,9 @@ class IvicaTest {
         val cetka = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         cetka.color = Color.WHITE
         cetka.textSize = 33f
-        canvas.drawText("Poruke", 40f, 85f, cetka)
+        canvas.drawText("Messages", 40f, 85f, cetka)
         cetka.textSize = 24f
-        canvas.drawText("Probni prikaz trake preko druge aplikacije", 40f, 1125f, cetka)
+        canvas.drawText("Test preview over another app", 40f, 1125f, cetka)
         canvas.drawBitmap(traka, 778f, 493f, null)
         mikrofon?.let { canvas.drawBitmap(it, 822f - it.width, 525f, null) }
         sacuvaj(slika, File(dir, "$naziv.png"))

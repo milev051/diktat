@@ -183,7 +183,7 @@ class RazlogZatvaranja(unittest.TestCase):
         self.assertIn("1011", geministt._zatvoreno(LazniWs(1011, "")))
 
     def test_bez_ijednog_traga(self):
-        self.assertIn("bez odgovora", geministt._zatvoreno(LazniWs()))
+        self.assertIn("without a response", geministt._zatvoreno(LazniWs()))
 
     def test_mrtav_kljuc_se_ne_ponavlja(self):
         self.assertFalse(geministt._prolazno(LazniWs(1007, "API key not valid.")))

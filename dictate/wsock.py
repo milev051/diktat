@@ -81,7 +81,7 @@ class WebSocket:
     def connect(self):
         parts = urlsplit(self._url)
         if parts.scheme not in ("ws", "wss"):
-            raise WebSocketError(f"Nepodržana šema: {parts.scheme}", retryable=False)
+            raise WebSocketError(f"Unsupported scheme: {parts.scheme}", retryable=False)
         secure = parts.scheme == "wss"
         if self._brojac is not None:
             self._brojac.nova_veza()
@@ -100,7 +100,7 @@ class WebSocket:
                 self._mark("tls_ready")
             raw.settimeout(self._timeout)
         except OSError as exc:
-            raise WebSocketError(f"Ne mogu da se povežem: {exc}") from exc
+            raise WebSocketError(f"Can't connect: {exc}") from exc
         self._sock = raw
 
         kljuc = base64.b64encode(os.urandom(16)).decode("ascii")
@@ -136,7 +136,7 @@ class WebSocket:
             # od prolazne smetnje.
             kod = prva.split(" ")[1] if len(prva.split(" ")) > 1 else "?"
             raise WebSocketError(
-                f"Rukovanje odbijeno: {prva.strip()}",
+                f"Handshake rejected: {prva.strip()}",
                 retryable=kod not in ("400", "401", "403", "404"),
             )
         ocekivano = base64.b64encode(
@@ -146,9 +146,9 @@ class WebSocket:
             ime, _, vrednost = red.partition(":")
             if ime.strip().lower() == "sec-websocket-accept":
                 if vrednost.strip() != ocekivano:
-                    raise WebSocketError("Pogrešan Sec-WebSocket-Accept", retryable=False)
+                    raise WebSocketError("Wrong Sec-WebSocket-Accept", retryable=False)
                 return
-        raise WebSocketError("Nema Sec-WebSocket-Accept u odgovoru", retryable=False)
+        raise WebSocketError("No Sec-WebSocket-Accept in the response", retryable=False)
 
     # ------------------------------------------------------------ slanje
 
@@ -163,7 +163,7 @@ class WebSocket:
 
     def _send_frame(self, opcode, payload):
         if self._sock is None:
-            raise WebSocketError("Veza nije otvorena", retryable=False)
+            raise WebSocketError("The connection is not open", retryable=False)
         # Live prikaz čita i šalje u različitim nitima; PONG iz čitača ne sme
         # da se umeša u sred audio okvira koji šalje druga nit.
         with self._send_lock:
@@ -178,12 +178,12 @@ class WebSocket:
                     self._mark("socket_lock_wait", waited)
                 sock = self._sock
                 if sock is None:
-                    raise WebSocketError("Veza je zatvorena")
+                    raise WebSocketError("The connection is closed")
                 sock.sendall(data)
             if self._brojac is not None:
                 self._brojac.poslato(len(data))
         except OSError as exc:
-            raise WebSocketError(f"Slanje nije uspelo: {exc}") from exc
+            raise WebSocketError(f"Sending failed: {exc}") from exc
 
     # ------------------------------------------------------------ prijem
 
@@ -195,7 +195,7 @@ class WebSocket:
         try:
             return json.loads(tekst)
         except json.JSONDecodeError as exc:
-            raise WebSocketError(f"Odgovor nije JSON: {exc}") from exc
+            raise WebSocketError(f"The response is not JSON: {exc}") from exc
 
     def recv_text(self):
         """Sastavi jednu poruku iz okvira; None znači da je veza zatvorena.
@@ -218,7 +218,7 @@ class WebSocket:
                 continue
             if opcode == OP_CONT:
                 if self._fragment_opcode is None:
-                    raise WebSocketError("Nastavak okvira bez početka", retryable=False)
+                    raise WebSocketError("Continuation frame without a start", retryable=False)
             else:
                 self._fragment_opcode = opcode
             self._fragments.append(payload)
@@ -301,19 +301,19 @@ class WebSocket:
             with self._io_lock:
                 sock = self._sock
                 if sock is None:
-                    raise WebSocketError("Veza je zatvorena")
+                    raise WebSocketError("The connection is closed")
                 if self._buf or (hasattr(sock, "pending") and sock.pending()):
                     return True
             return bool(select.select([sock], [], [], seconds)[0])
         except (OSError, ValueError) as exc:
-            raise WebSocketError(f"Prekinuta veza: {exc}") from exc
+            raise WebSocketError(f"Connection lost: {exc}") from exc
 
     def _napuni(self):
         try:
             with self._io_lock:
                 sock = self._sock
                 if sock is None:
-                    raise WebSocketError("Veza je zatvorena")
+                    raise WebSocketError("The connection is closed")
                 if self._read_poll_timeout is None:
                     komad = sock.recv(65536)
                 else:
@@ -324,11 +324,11 @@ class WebSocket:
                         sock.settimeout(self._timeout)
         except (socket.timeout, BlockingIOError, ssl.SSLWantReadError,
                 ssl.SSLWantWriteError) as exc:
-            raise WebSocketTimeout("Isteklo vreme čekanja odgovora") from exc
+            raise WebSocketTimeout("Timed out waiting for a response") from exc
         except OSError as exc:
-            raise WebSocketError(f"Prekinuta veza: {exc}") from exc
+            raise WebSocketError(f"Connection lost: {exc}") from exc
         if not komad:
-            raise WebSocketError("Veza zatvorena pre kraja poruke")
+            raise WebSocketError("Connection closed before the message ended")
         self._buf += komad
 
     def close(self):

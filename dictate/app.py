@@ -248,7 +248,7 @@ class DictateApp(
     def _preflight(self):
         if not hotkey.accessibility_granted():
             msg = (
-                "Nema Accessibility dozvole — hotkey nece raditi. "
+                "Accessibility permission is missing, so the hotkey won't work. "
                 "System Settings > Privacy & Security > Accessibility."
             )
             self._client_error = msg

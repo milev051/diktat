@@ -24,7 +24,7 @@ object Groq {
 
     /** Provera autentifikacije bez slanja audio-snimka ili teksta. */
     fun testKey(cfg: Config): String {
-        if (cfg.groqApiKey.isBlank()) throw GroqException("Groq API ključ nije podešen.")
+        if (cfg.groqApiKey.isBlank()) throw GroqException("Groq API key is missing.")
         val conn = (URL("https://api.groq.com/openai/v1/models").openConnection()
             as HttpURLConnection).apply {
             requestMethod = "GET"
@@ -37,7 +37,7 @@ object Groq {
             val reply = response(conn)
             val count = runCatching { JSONObject(reply).optJSONArray("data")?.length() ?: 0 }
                 .getOrDefault(0)
-            "Groq ključ radi ($count modela dostupno)"
+            "Groq key works ($count models available)"
         } finally {
             conn.disconnect()
         }
@@ -77,15 +77,15 @@ object Groq {
             val content = JSONObject(reply).getJSONArray("choices")
                 .getJSONObject(0).getJSONObject("message").optString("content")
             return content.trim().ifBlank {
-                throw GroqException("GPT-OSS je vratio prazan tekst za obradu.")
+                throw GroqException("GPT-OSS returned empty text.")
             }
         } finally { conn.disconnect() }
     }
 
     private fun explain(code: Int, detail: String) = when (code) {
-        401, 403 -> "Groq je odbio API ključ (HTTP $code)."
-        404 -> "Groq model ili endpoint ne postoji (HTTP 404)."
-        429 -> "Groq je ograničio broj zahteva (HTTP 429)."
-        else -> "Groq je vratio HTTP $code." + detail.take(180)
+        401, 403 -> "Groq rejected the API key (HTTP $code)."
+        404 -> "The Groq model or endpoint does not exist (HTTP 404)."
+        429 -> "Groq rate limit reached (HTTP 429)."
+        else -> "Groq returned HTTP $code." + detail.take(180)
     }
 }

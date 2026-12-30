@@ -96,8 +96,8 @@ class GeminiTok:
         """
         if recorder.cancelled or getattr(recorder, "snimak", None) is None:
             return
-        self._live_napomena = ("Veza je pala. Snimam dalje; posle Stop-a "
-                               "prepisujem ostatak drugim putem.")
+        self._live_napomena = ("Connection lost. Still recording; after Stop, "
+                               "the rest will be transcribed another way.")
         self._live_text_dirty = True
         try:
             for _ in komadi:
@@ -158,9 +158,9 @@ class GeminiTok:
             self.live_panel.set_delayed(False)
             self.live_panel.set_error(False)
             if not self.live_panel.visible:
-                self.live_panel.show("Kopirano")
+                self.live_panel.show("Copied")
             else:
-                self.live_panel.set_text("Kopirano")
+                self.live_panel.set_text("Copied")
             return
         # Zaustavljeno snimanje gasi okvir odmah, u sledecem otkucaju (50ms).
         # Reader jos radi i sme da posalje jos koju celinu — one idu u polje,

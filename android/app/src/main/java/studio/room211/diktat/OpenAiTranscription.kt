@@ -31,7 +31,7 @@ object OpenAiTranscription {
     /** Provera autentifikacije bez slanja audio-snimka i bez transkripcionog poziva. */
     fun testKey(cfg: Config): String {
         val key = cfg.openAiApiKey.trim()
-        if (key.isBlank()) throw OpenAiException("OpenAI API ključ nije podešen.")
+        if (key.isBlank()) throw OpenAiException("OpenAI API key is missing.")
         val conn = (URL(MODELS_ENDPOINT).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 15_000
@@ -46,7 +46,7 @@ object OpenAiTranscription {
             if (code !in 200..299) throw OpenAiException(explain(code, reply))
             val count = runCatching { JSONObject(reply).optJSONArray("data")?.length() ?: 0 }
                 .getOrDefault(0)
-            "OpenAI ključ radi ($count modela dostupno)"
+            "OpenAI key works ($count models available)"
         } finally {
             conn.disconnect()
         }
@@ -58,6 +58,7 @@ object OpenAiTranscription {
         val contentType: String,
     )
 
+    // uputstvo modelu: početak (ostaje na srpskom)
     private const val BASE_PROMPT =
         "Transkribuj govor na srpskom jeziku. Koristi prirodnu interpunkciju, " +
             "pravilno razdvajaj rečenice i sačuvaj značenje onoga što je izgovoreno. " +
@@ -68,6 +69,7 @@ object OpenAiTranscription {
 
     private const val LATIN_PROMPT =
         " Transkribuj srpski tekst latinicom."
+    // uputstvo modelu: kraj
 
     fun prompt(script: String): String = when (script) {
         "cyrillic" -> BASE_PROMPT + CYRILLIC_PROMPT
@@ -92,6 +94,7 @@ object OpenAiTranscription {
         return if (out.isNotEmpty() && cfg.trailingSpace) "$out " else out
     }
 
+    // uputstvo modelu: početak (ostaje na srpskom); ovde pretvaranje pisma
     /** Српска ћирилица -> српска латиница, знак по знак. */
     fun toLatin(text: String): String = buildString(text.length) {
         for (ch in text) append(
@@ -113,6 +116,8 @@ object OpenAiTranscription {
         )
     }
 
+    // uputstvo modelu: kraj
+
     fun wav(pcm: ByteArray, sampleRate: Int): ByteArray {
         val out = ByteArrayOutputStream(pcm.size + 44)
         fun le32(value: Int) = out.write(
@@ -131,13 +136,13 @@ object OpenAiTranscription {
 
     fun recognize(pcm: ByteArray, cfg: Config): String {
         val key = cfg.openAiApiKey.trim()
-        if (key.isBlank()) throw OpenAiException("OpenAI API ključ nije podešen.")
-        if (pcm.isEmpty()) throw OpenAiException("Snimak je prazan.")
-        if (pcm.size < MIN_AUDIO_BYTES) throw OpenAiException("Snimak je prekratak.")
+        if (key.isBlank()) throw OpenAiException("OpenAI API key is missing.")
+        if (pcm.isEmpty()) throw OpenAiException("The recording is empty.")
+        if (pcm.size < MIN_AUDIO_BYTES) throw OpenAiException("The recording is too short.")
 
         val audio = encode(pcm, cfg.sampleRate, cfg.compressAudio)
         if (audio.bytes.size > MAX_FILE_BYTES) {
-            throw OpenAiException("Audio fajl je prevelik za OpenAI (najviše 25 MB).")
+            throw OpenAiException("The audio file is too large for OpenAI (25 MB max).")
         }
 
         return recognizeEncoded(audio, cfg, pcm.size / 2.0 / cfg.sampleRate)
@@ -156,10 +161,10 @@ object OpenAiTranscription {
         cfg: Config,
     ): String {
         val key = cfg.openAiApiKey.trim()
-        if (key.isBlank()) throw OpenAiException("OpenAI API ključ nije podešen.")
-        if (bytes.size < 128) throw OpenAiException("Audio fajl je prazan ili prekratak.")
+        if (key.isBlank()) throw OpenAiException("OpenAI API key is missing.")
+        if (bytes.size < 128) throw OpenAiException("The audio file is empty or too short.")
         if (bytes.size > MAX_FILE_BYTES) {
-            throw OpenAiException("Audio fajl je prevelik za OpenAI (najviše 25 MB).")
+            throw OpenAiException("The audio file is too large for OpenAI (25 MB max).")
         }
         val rawSafeName = fileName
             .replace(Regex("[^A-Za-z0-9._-]"), "_")
@@ -192,9 +197,9 @@ object OpenAiTranscription {
         seconds: Double,
     ): String {
         val key = cfg.openAiApiKey.trim()
-        if (key.isBlank()) throw OpenAiException("OpenAI API ključ nije podešen.")
+        if (key.isBlank()) throw OpenAiException("OpenAI API key is missing.")
         if (audio.bytes.size > MAX_FILE_BYTES) {
-            throw OpenAiException("Audio fajl je prevelik za OpenAI (najviše 25 MB).")
+            throw OpenAiException("The audio file is too large for OpenAI (25 MB max).")
         }
 
         val fields = linkedMapOf(
@@ -210,8 +215,8 @@ object OpenAiTranscription {
         return withRetry {
             val reply = request(body, contentType, key, seconds, cfg, audio)
             val text = runCatching { JSONObject(reply).optString("text").trim() }
-                .getOrElse { throw OpenAiException("OpenAI je vratio neispravan odgovor.", true) }
-            text.ifBlank { throw OpenAiException("OpenAI nije vratio prepis.", true) }
+                .getOrElse { throw OpenAiException("OpenAI returned an invalid response.", true) }
+            text.ifBlank { throw OpenAiException("OpenAI returned no transcript.", true) }
         }
     }
 
@@ -263,7 +268,7 @@ object OpenAiTranscription {
                 Thread.sleep(RETRY_WAIT_MS * (attempt + 1L).coerceAtMost(5L))
             }
         }
-        throw last ?: OpenAiException("OpenAI transkripcija nije uspela.")
+        throw last ?: OpenAiException("OpenAI transcription failed.")
     }
 
     private fun request(
@@ -314,9 +319,9 @@ object OpenAiTranscription {
     }
 
     private fun networkError(exc: IOException): OpenAiException = when (exc) {
-        is SocketTimeoutException -> OpenAiException("OpenAI zahtev je istekao.", retryable = true)
-        is UnknownHostException -> OpenAiException("Nema internet veze za OpenAI.", retryable = true)
-        else -> OpenAiException("Mrežna greška pri OpenAI transkripciji.", retryable = true)
+        is SocketTimeoutException -> OpenAiException("The OpenAI request timed out.", retryable = true)
+        is UnknownHostException -> OpenAiException("No internet connection to OpenAI.", retryable = true)
+        else -> OpenAiException("Network error during OpenAI transcription.", retryable = true)
     }
 
     private fun explain(code: Int, detail: String): String {
@@ -324,12 +329,12 @@ object OpenAiTranscription {
             JSONObject(detail).optJSONObject("error")?.optString("message").orEmpty()
         }.getOrDefault("").trim()
         return when (code) {
-            401, 403 -> "OpenAI je odbio API ključ (HTTP $code)."
-            413 -> "Audio fajl je prevelik za OpenAI (HTTP 413)."
-            429 -> "OpenAI je ograničio broj zahteva (HTTP 429)."
-            400 -> "OpenAI je odbio audio ili parametre (HTTP 400)." +
+            401, 403 -> "OpenAI rejected the API key (HTTP $code)."
+            413 -> "The audio file is too large for OpenAI (HTTP 413)."
+            429 -> "OpenAI rate limit reached (HTTP 429)."
+            400 -> "OpenAI rejected the audio or parameters (HTTP 400)." +
                 if (apiMessage.isBlank()) "" else " $apiMessage"
-            else -> "OpenAI je vratio HTTP $code." +
+            else -> "OpenAI returned HTTP $code." +
                 if (apiMessage.isBlank()) "" else " $apiMessage"
         }
     }

@@ -11,15 +11,21 @@ Posle svake izmene u ovom projektu **uvek** uradi ceo ciklus objave:
    `gh release create vX.Y android/app/build/outputs/apk/release/app-release.apk -R milev051/diktat -t "Diktat X.Y" --target main`
 6. Lokalno instaliraj izmene na Mac: `./make_app.sh kod` (posle objave, da instalirana kopija dobije tačnu oznaku verzije bez zastavice `LOKALNA-POPRAVKA`).
 
+## 1.125: duža traka, boje aplikacije i engleski
+
+- **Dužina trake:** od 40 dp do cele bezbedne visine ekrana (računa se po uređaju i orijentaciji). Širina je najviše 48 dp. Android potiskuje Back samo na 200 dp po ivici, pa je na dužoj traci zaštićeno 200 dp oko sredine; van toga Back može da preuzme potez, a tada se diktat ne pokreće i ne zaustavlja.
+- **Boje:** ekran ivice, ručica i mikrofon koriste temu aplikacije (`colorPrimary` i srodne, Material You kad postoji) preko `Ui.tema`, i u prozoru preko drugih aplikacija. Nove boje ne upisuj ručno.
+- **Jezik:** sav tekst koji korisnik vidi je na engleskom, na telefonu i na Macu. Uputstva modelima, pravila za srpski tekst i dnevnik ostaju na srpskom. `EngleskiTest.kt` pada ako se srpski vrati u Android; uputstva modelima stoje između oznaka `uputstvo modelu: početak` i `kraj`. Na Macu `dijagnostika.objasni` bira opis po tekstu poruke, pa se poruke i taj spisak menjaju zajedno.
+
 ## 1.124: podešavanja ivice i potvrda kopiranja
 
 - **Android:** podešavanja ivice imaju prekidače, direktan izbor **Levo** ili **Desno** i klizače sa vrednostima uz nazive. Kad je glavni prekidač isključen, njegove opcije su zatamnjene. Ako bočni prozor nema potrebnu dozvolu, ekran vodi do Pristupačnosti ili prikaza preko aplikacija. Postojeće vrednosti ostaju u istim podešavanjima.
-- **Mac:** kod nejasnog fokusa, ako aplikacija ne može da potvrdi upis, okvir kratko prikaže „Kopirano“. Uz potvrđeni upis nema te poruke.
+- **Mac:** kod nejasnog fokusa, ako aplikacija ne može da potvrdi upis, okvir kratko prikaže „Copied“. Uz potvrđeni upis nema te poruke.
 
 ## 1.123: diktat sa ivice i kopiranje bez polja
 
-- **Android:** u Diktatu otvori **Pokretanje sa ivice** i uključi opciju. Početna traka je desno, sa vidljivom ručicom. Povuci ka sredini dok se mikrofon ne označi, pa pusti. Ponovi da zaustaviš. Kratko povlačenje nema efekta. Podešavaju se strana, visina, dužina do 200 dp, širina zone, vidljivost i vibracija. Dok su podešavanja otvorena, prevuci traku gore ili dole. Skrivena ručica zadržava zonu za gest, a mikrofon se vidi tokom povlačenja.
-- **Mac:** Diktat bira način upisa pri Stop-u. Kad AX potvrdi da nema polja, ceo raspoloživi prepis ide u clipboard i prikazuje se „Kopirano“. Kod nejasnog fokusa postojeći pokušaj upisa se zadržava, a tekst ostaje i u clipboard-u. Prepoznato polje koristi postojeći način upisa. Ako korisnik kopira nešto drugo dok traje lepljenje, Diktat neće vratiti sadržaj iz vremena pre diktata.
+- **Android:** u Diktatu otvori **Start from edge** i uključi opciju. Početna traka je desno, sa vidljivom ručicom. Povuci ka sredini dok se mikrofon ne označi, pa pusti. Ponovi da zaustaviš. Kratko povlačenje nema efekta. Podešavaju se strana, visina, dužina, širina zone, vidljivost i vibracija. Dok su podešavanja otvorena, prevuci traku gore ili dole. Skrivena ručica zadržava zonu za gest, a mikrofon se vidi tokom povlačenja.
+- **Mac:** Diktat bira način upisa pri Stop-u. Kad AX potvrdi da nema polja, ceo raspoloživi prepis ide u clipboard i prikazuje se „Copied“. Kod nejasnog fokusa postojeći pokušaj upisa se zadržava, a tekst ostaje i u clipboard-u. Prepoznato polje koristi postojeći način upisa. Ako korisnik kopira nešto drugo dok traje lepljenje, Diktat neće vratiti sadržaj iz vremena pre diktata.
 - **Provera na telefonu:** Android 10+ može zadržati gest Nazad van trake. Na Androidu 8 i 9 radi dodirni prozor bez sistemskog izuzeća. Kad sistem odbije start mikrofona iz preklopnog prozora, Diktat proba jednom kroz kratku vidljivu aktivnost. Rezultat i prisustvo zvučnog signala beleže se u dnevniku. Prioritet Samsung Edge panela i pristup mikrofonu na stvarnom telefonu treba proveriti.
 
 ## Android: zaključan telefon ne pokreće snimanje (1.113)

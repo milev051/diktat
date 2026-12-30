@@ -168,7 +168,7 @@ object GeminiStt {
     private fun key(cfg: Config): String {
         val k = cfg.polishApiKey.trim()
         if (k.isBlank()) {
-            throw GeminiSttException("Gemini API kljuc nije podesen.", retryable = false)
+            throw GeminiSttException("Gemini API key is missing.", retryable = false)
         }
         return k
     }
@@ -225,8 +225,8 @@ object GeminiStt {
     /** Razlog iz CLOSE okvira; bez njega otkaz izgleda kao nasumican prekid. */
     fun zatvoreno(ws: WSock): String = when {
         ws.closeReason.isNotEmpty() -> "Gemini Transcribe Live: ${ws.closeReason}"
-        ws.closeCode != null -> "Gemini Transcribe Live: veza zatvorena (${ws.closeCode})"
-        else -> "Gemini Transcribe Live: veza zatvorena bez odgovora"
+        ws.closeCode != null -> "Gemini Transcribe Live: connection closed (${ws.closeCode})"
+        else -> "Gemini Transcribe Live: connection closed without a response"
     }
 
     /**
@@ -322,7 +322,7 @@ object GeminiStt {
                 val odgovor = JSONObject(prvi)
                 if (!odgovor.has("setupComplete") && !odgovor.has("setup_complete")) {
                     throw GeminiSttException(
-                        "Live API nije prihvatio podesavanje: ${prvi.take(200)}",
+                        "Live API rejected the setup: ${prvi.take(200)}",
                         retryable = false,
                     )
                 }
@@ -478,14 +478,14 @@ object GeminiStt {
                             // zatvaranja veze. Obnova ne gubi nista.
                             val glas = synchronized(zvuk) { glasOdPoruke }
                             if (glas >= zastojGlasMs && System.currentTimeMillis() - lastMessage >= zastojMs) {
-                                throw GeminiSttException("Gemini Transcribe Live je zastao (${zastojMs / 1000} s bez odgovora)", true)
+                                throw GeminiSttException("Gemini Transcribe Live stalled (no response for ${zastojMs / 1000} s)", true)
                             }
                             continue
                         }
                         val waitMs = if (interim.isNotBlank()) LIVE_IDLE_MS else LIVE_QUIET_MS
                         if (System.currentTimeMillis() - lastMessage >= waitMs) {
                             if (delovi.isNotEmpty() || interim.isNotBlank()) break
-                            throw GeminiSttException("Gemini Transcribe Live nije vratio prepis.", true)
+                            throw GeminiSttException("Gemini Transcribe Live returned no transcript.", true)
                         }
                         continue
                     }
@@ -574,7 +574,7 @@ object GeminiStt {
             if (!finished.await(
                     (LIVE_IDLE_MS + LIVE_QUIET_MS + 2_000).toLong(), TimeUnit.MILLISECONDS
                 )) {
-                throw GeminiSttException("Gemini Transcribe Live nije završio odgovor.", true)
+                throw GeminiSttException("Gemini Transcribe Live did not finish its response.", true)
             }
             error.get()?.let { throw it }
             if (interim.isNotBlank()) {
@@ -625,7 +625,7 @@ object GeminiStt {
     fun recognize(pcm: ByteArray, cfg: Config, veza: LiveVeza? = null): String {
         if (pcm.isEmpty()) return ""
         if (pcm.size < MIN_AUDIO_BYTES) {
-            throw GeminiSttException("Snimak je prekratak za Gemini Transcribe.", false)
+            throw GeminiSttException("The recording is too short for Gemini Transcribe.", false)
         }
         var poslato = false
         return recognizeStream(cfg, veza = veza) { if (poslato) null else pcm.also { poslato = true } }

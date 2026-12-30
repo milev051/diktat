@@ -164,7 +164,7 @@ class SonioxPrekid(unittest.TestCase):
     def test_kad_i_rezerva_padne_tekst_ostaje_u_istoriji(self):
         self.gemini.side_effect = RuntimeError("nema mreže")
         self._diktat("close_na_kraju")      # i Soniox iz rezerve nema server
-        self.assertIn("tekst je u istoriji", self.app.state.set.call_args.kwargs["message"])
+        self.assertIn("text is in history", self.app.state.set.call_args.kwargs["message"])
         self.assertFalse(self.snimak.postoji)
         self.assertEqual(self.app.upis.istorija()[0].strip(), "jedan dva tri")
         self.assertEqual(self.clipboard, [])

@@ -54,7 +54,7 @@ object OggOpus {
                 repeat(p.size / 255) { duzine.write(255) }
                 duzine.write(p.size % 255)
             }
-            if (duzine.size() > 255) throw Greska("Previse paketa za jednu Ogg stranu")
+            if (duzine.size() > 255) throw Greska("Too many packets for one Ogg page")
             val out = ByteBuffer.allocate(27 + duzine.size() + paketi.sumOf { it.size })
                 .order(ByteOrder.LITTLE_ENDIAN)
             out.put("OggS".toByteArray()).put(0).put(vrsta.toByte()).putLong(granule)
@@ -165,7 +165,7 @@ object OggOpus {
     }
 
     fun sistemski(rate: Int): Koder {
-        if (!podrzano) throw Greska("Opus koder postoji od Androida 10")
+        if (!podrzano) throw Greska("Opus encoding needs Android 10 or newer")
         return Sistemski(rate)
     }
 
@@ -185,7 +185,7 @@ object OggOpus {
             ulaz += pcm.size / 2
             izlaz += paketi.size.toLong() * OKVIR
             // Koder sme da drzi najvise pola sekunde; vise znaci da je stao.
-            if (ulaz - izlaz > RATE / 2) throw Greska("Opus koder ne vraca zvuk")
+            if (ulaz - izlaz > RATE / 2) throw Greska("The Opus encoder returns no audio")
             val out = ByteArrayOutputStream()
             out.write(zaglavlje)
             zaglavlje = ByteArray(0)

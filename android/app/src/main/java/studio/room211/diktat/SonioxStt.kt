@@ -134,7 +134,7 @@ object SonioxStt {
         komadi: () -> ByteArray?,
     ): String {
         val key = cfg.sonioxApiKey.trim()
-        if (key.isEmpty()) throw SonioxException("Soniox API ključ nije podešen", retryable = false)
+        if (key.isEmpty()) throw SonioxException("Soniox API key is missing", retryable = false)
         val rate = cfg.sampleRate
         val konacni = mutableListOf<JSONObject>()
         val tok = otvoriTok(cfg)
@@ -198,14 +198,14 @@ object SonioxStt {
                         while (true) {
                             if (poslato.get() && rok == 0L) rok = System.currentTimeMillis() + krajRokMs
                             if (rok != 0L && System.currentTimeMillis() > rok) {
-                                throw SonioxException("Soniox nije završio prepis (${krajRokMs / 1000} s bez odgovora)")
+                                throw SonioxException("Soniox did not finish the transcript (no response for ${krajRokMs / 1000} s)")
                             }
                             val poruka = try {
                                 ws.recvText()
                             } catch (_: WSock.WSTimeout) {
                                 continue
                             } ?: throw SonioxException(
-                                "Soniox je zatvorio vezu pre kraja prepisa (${ws.closeCode ?: "bez koda"})")
+                                "Soniox closed the connection before the transcript ended (${ws.closeCode ?: "no code"})")
                             rok = 0L        // server jos radi
                             val o = JSONObject(poruka)
                             if (o.has("error_code") || o.has("error_message")) {

@@ -24,14 +24,14 @@ object AudioDecoder {
             val trackIndex = (0 until extractor.trackCount).firstOrNull { index ->
                 extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)
                     ?.startsWith("audio/") == true
-            } ?: throw IllegalArgumentException("Fajl nema audio zapis.")
+            } ?: throw IllegalArgumentException("The file has no audio track.")
 
             val format = extractor.getTrackFormat(trackIndex)
             val mime = format.getString(MediaFormat.KEY_MIME)
-                ?: throw IllegalArgumentException("Nepoznat audio format.")
+                ?: throw IllegalArgumentException("Unknown audio format.")
             val sourceRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             val sourceChannels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-            require(sourceRate > 0 && sourceChannels > 0) { "Audio nema ispravan format." }
+            require(sourceRate > 0 && sourceChannels > 0) { "The audio format is not valid." }
 
             extractor.selectTrack(trackIndex)
             codec = MediaCodec.createDecoderByType(mime)
@@ -50,7 +50,7 @@ object AudioDecoder {
                     val inputIndex = codec.dequeueInputBuffer(TIMEOUT_US)
                     if (inputIndex >= 0) {
                         val input = codec.getInputBuffer(inputIndex)
-                            ?: throw IllegalStateException("Dekoder nije dao ulazni bafer.")
+                            ?: throw IllegalStateException("The decoder returned no input buffer.")
                         val sampleSize = extractor.readSampleData(input, 0)
                         if (sampleSize < 0) {
                             codec.queueInputBuffer(
@@ -76,7 +76,7 @@ object AudioDecoder {
                             OUTPUT_INFO.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0
                         ) {
                             val output = codec.getOutputBuffer(outputIndex)
-                                ?: throw IllegalStateException("Dekoder nije dao izlazni bafer.")
+                                ?: throw IllegalStateException("The decoder returned no output buffer.")
                             val start = OUTPUT_INFO.offset.coerceAtLeast(0)
                             val end = (start + OUTPUT_INFO.size).coerceAtMost(output.limit())
                             if (end > start) {

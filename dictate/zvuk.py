@@ -230,7 +230,7 @@ end tell'''
     if rezultat.returncode != 0:
         # Najcesce: u Chrome-u iskljuceno „Allow JavaScript from Apple
         # Events", ili macOS ne dozvoljava Diktatu da upravlja Chrome-om.
-        raise RuntimeError("Chrome: " + (rezultat.stderr.strip() or "nepoznata greska"))
+        raise RuntimeError("Chrome: " + (rezultat.stderr.strip() or "unknown error"))
     return [x for x in rezultat.stdout.strip().split(",") if ":" in x]
 
 

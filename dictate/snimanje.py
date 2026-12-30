@@ -124,8 +124,8 @@ class Snimanje:
                 return None
             if greska is not None:
                 dnevnik.zapisi("start_greska", greska=type(greska).__name__)
-                self._zapamti_problem(f"Mikrofon: {greska}")
-                self.state.set(phase="error", message=f"Mikrofon: {greska}")
+                self._zapamti_problem(f"Microphone: {greska}")
+                self.state.set(phase="error", message=f"Microphone: {greska}")
                 return False
             recorder.session = self._nova_sesija(zakljucano=True)
             recorder.live_text = ""
@@ -422,7 +422,7 @@ class Snimanje:
         else:
             if getattr(recorder, "pukao", False) and not getattr(recorder, "zaustavljen", False):
                 # Isti ishod kao pad veze: vidljiv prepis ide u polje, uz gresku.
-                error = "Mikrofon je prestao da radi"
+                error = "The microphone stopped working"
                 dnevnik.zapisi("mikrofon_pukao", sesija=getattr(recorder, "session", None))
         finally:
             self._add_recorded_seconds(
@@ -441,7 +441,7 @@ class Snimanje:
                 and not getattr(recorder, "zaustavljen", False)):
             self._unesi_vidljivi_prepis(recorder)
             if getattr(recorder, "prikaz_u_polju", ""):
-                error = f"{error[:120]} · prepoznat tekst je upisan"
+                error = f"{error[:120]} · recognized text was inserted"
 
         # Ticket dodeljen u _release_recorder mora da se preda tacno jednom,
         # inace red ubacivanja stane zauvek.
@@ -493,7 +493,7 @@ class Snimanje:
                 args=(recorder, snimak, najbolji),
                 name="diktat-rezervni-prepis", daemon=True,
             ).start()
-            error = f"{error[:120]} · prepisujem ostatak iz rezervnog snimka"
+            error = f"{error[:120]} · transcribing the rest from the backup recording"
             if cilj == "bez_polja":
                 # Rezervni prepis predaje isti tiket tek kada ima najpotpuniji tekst.
                 return
@@ -525,7 +525,7 @@ class Snimanje:
             self.upis.predaj(ticket, "", recorder.session)
             self._zapamti_problem(error)
             if sacuvan:
-                error = f"{error[:120]} · snimak je sačuvan u Podešavanjima"
+                error = f"{error[:120]} · recording saved in Settings"
             self.state.set(phase="error", message=error)
             return
 
@@ -533,20 +533,20 @@ class Snimanje:
             self.upis.predaj(ticket, "", recorder.session)
             self._zapamti_problem(error)
             if sacuvan:
-                error = f"{error[:120]} · snimak je sačuvan u Podešavanjima"
+                error = f"{error[:120]} · recording saved in Settings"
             self.state.set(phase="error", message=error)
             return
 
         if kasni_tekst and not u_polju:
             self.last_transcription_status = "Text arrived after Stop: saved in history, not typed."
             self.upis.predaj(ticket, "", recorder.session)
-            self._settle_phase("(posle Stop-a, u istoriji)")
+            self._settle_phase("(after Stop, in history)")
             return
 
         if not dodatak and not u_polju:
             self.last_transcription_status = "No speech recognized."
             self.upis.predaj(ticket, "", recorder.session)
-            self._settle_phase("(nista)")
+            self._settle_phase("(nothing)")
             return
 
         if dodatak:
@@ -591,11 +591,11 @@ class Snimanje:
             if samo_kopiraj:
                 self.upis.predaj(recorder.ticket, deo if len(deo) > len(vec) else vec,
                                  sesija, cilj="bez_polja")
-            kraj = ("snimak je sačuvan u Podešavanjima" if snimak.na_disku else
-                    "prepoznat tekst je u istoriji")
+            kraj = ("recording saved in Settings" if snimak.na_disku else
+                    "recognized text is in history")
             if not snimak.na_disku:
                 snimak.obrisi()
-            poruka = f"Rezervni prepis nije uspeo ({_short_error(exc)[:80]}) · {kraj}"
+            poruka = f"Backup transcription failed ({_short_error(exc)[:80]}) · {kraj}"
             self._javi_posle(poruka)
             return
         ceo = geministt.post_process(ceo, self.cfg)
@@ -611,7 +611,7 @@ class Snimanje:
         if not dopuna:
             snimak.obrisi()
             self._sacuvani_dirty = True
-            self._settle_phase("(rezervni prepis: ništa nije falilo)")
+            self._settle_phase("(backup transcript: nothing was missing)")
             return
         self.upis.zapamti(nastavak.spoji(vec, dopuna), sesija=sesija)
         try:
@@ -620,8 +620,8 @@ class Snimanje:
             traceback.print_exc()
         snimak.obrisi()
         self._sacuvani_dirty = True
-        poruka = (f"Dopuna iz rezervnog snimka ({len(dopuna.split())} reči) je u "
-                  "clipboard-u (⌘V) i u istoriji.")
+        poruka = (f"The missing text ({len(dopuna.split())} words) is in the "
+                  "clipboard (⌘V) and history.")
         self._javi_posle(poruka)
 
     def _upisi_na_stop(self, tekst, cilj, uzivo):
@@ -658,7 +658,7 @@ class Snimanje:
             traceback.print_exc()
         # U istoriji je već: red upisa čuva diktat pre upisa (`zapamti`).
         dnevnik.zapisi("lepljenje_neuspelo", znakova=len(tekst))
-        self._javi_posle("Polje nije primilo tekst: tekst je u clipboard-u (⌘V) i u istoriji.")
+        self._javi_posle("The field didn't accept the text. It is in the clipboard (⌘V) and history.")
 
     def _javi_posle(self, poruka):
         """Poruka posle završenog diktata; nov diktat koji već snima se ne dira."""

@@ -67,7 +67,7 @@ internal object IvicaStart {
     private fun kraj(context: Context, razlog: String) {
         rezervniPokusaj = null
         zapis(context, "nije_pokrenuto", razlog)
-        Toast.makeText(context, "Diktat ne može da pristupi mikrofonu sa ivice. Otvori Diktat i pokreni snimanje.",
+        Toast.makeText(context, "Diktat can't use the microphone from the edge. Open Diktat and start recording.",
             Toast.LENGTH_LONG).show()
     }
 

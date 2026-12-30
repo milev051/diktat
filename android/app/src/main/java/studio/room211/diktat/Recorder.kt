@@ -155,13 +155,13 @@ internal fun sistemskiMikrofon(sampleRate: Int): Mikrofon {
         AudioFormat.ENCODING_PCM_16BIT,
         maxOf(minBuf, sampleRate),   // bar sekunda, da ne pucketa
     )
-    check(rec.state == AudioRecord.STATE_INITIALIZED) { "Mikrofon nije dostupan" }
+    check(rec.state == AudioRecord.STATE_INITIALIZED) { "Microphone unavailable" }
     return object : Mikrofon {
         override val komad = minOf(4096, maxOf(minBuf, 2048))
         override fun pokreni() {
             rec.startRecording()
             if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING)
-                throw SecurityException("Mikrofon nije pokrenut")
+                throw SecurityException("The microphone did not start")
         }
         override fun zaustavi() = rec.stop()
         override fun citaj(bafer: ByteArray) = rec.read(bafer, 0, bafer.size)

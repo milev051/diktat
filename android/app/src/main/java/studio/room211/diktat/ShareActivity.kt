@@ -40,7 +40,7 @@ class ShareActivity : AppCompatActivity() {
             setPadding(side, dp(18), side, dp(28))
         }
         root.addView(TextView(this).apply {
-            text = "Diktat — audio fajl"
+            text = "Diktat: audio file"
             setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleLarge)
             setPadding(dp(4), 0, 0, dp(12))
         })
@@ -54,17 +54,17 @@ class ShareActivity : AppCompatActivity() {
             visibility = View.GONE
         }
         box.addView(result)
-        copy = button(this, "Kopiraj tekst") { copyResult() }.apply {
+        copy = button(this, "Copy text") { copyResult() }.apply {
             isEnabled = false
         }
         box.addView(copy)
-        box.addView(button(this, "Zatvori") { finish() })
+        box.addView(button(this, "Close") { finish() })
         root.addView(card)
         setContentView(ScrollView(this).apply { addView(root) })
 
         val uri = sharedUri()
         if (uri == null) {
-            showError("Nisam dobio audio fajl iz druge aplikacije.")
+            showError("No audio file received from the other app.")
         } else {
             transcribe(uri)
         }
@@ -83,7 +83,7 @@ class ShareActivity : AppCompatActivity() {
                 }
                 .onFailure { error ->
                     runOnUiThread {
-                        showError(error.message ?: "Transkripcija audio fajla nije uspela.")
+                        showError(error.message ?: "Audio file transcription failed.")
                     }
                 }
         }
@@ -94,7 +94,7 @@ class ShareActivity : AppCompatActivity() {
         val mime = contentResolver.getType(uri)
         return if (cfg.transcriptionProvider == "openai") {
             val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: throw IllegalArgumentException("Ne mogu da pročitam audio fajl.")
+                ?: throw IllegalArgumentException("Can't read the audio file.")
             val seconds = durationSeconds(uri)
             if (seconds > 0) cfg.addRecordedSeconds(seconds)
             // Fajl ide u svom formatu; `pcm` je ovde racunat iz trajanja.
@@ -104,9 +104,9 @@ class ShareActivity : AppCompatActivity() {
             }
             finishText(OpenAiTranscription.postProcess(raw, cfg))
         } else {
-            statusOnWorker("Pretvaram audio u format za Google…")
+            statusOnWorker("Converting audio for Google…")
             val pcm = AudioDecoder.decode(this, uri)
-            if (pcm.isEmpty()) throw IllegalArgumentException("Audio fajl je prazan.")
+            if (pcm.isEmpty()) throw IllegalArgumentException("The audio file is empty.")
             val seconds = pcm.size / 2.0 / cfg.sampleRate
             cfg.addRecordedSeconds(seconds)
             val partBytes = cfg.sampleRate * 2 * cfg.maxRequestSeconds
@@ -115,7 +115,7 @@ class ShareActivity : AppCompatActivity() {
             while (start < pcm.size) {
                 val end = minOf(pcm.size, start + partBytes)
                 val part = pcm.copyOfRange(start, end)
-                statusOnWorker("Transkribujem audio… ${pieces.size + 1}. deo")
+                statusOnWorker("Transcribing audio… part ${pieces.size + 1}")
                 val raw = Potrosnja.izmeri(null, "google", "fajl", part.size, cfg.sampleRate) {
                     WebStt.recognize(part, cfg)
                 }.trim()
@@ -135,7 +135,7 @@ class ShareActivity : AppCompatActivity() {
     /** Isti redosled lokalnih pravila i AI obrade kao kod dikтирања. */
     private fun finishText(raw: String): String {
         val base = raw.trim()
-        if (base.isBlank()) throw IllegalArgumentException("Model nije prepoznao govor.")
+        if (base.isBlank()) throw IllegalArgumentException("No speech recognized.")
         val formal = Polish.available(cfg) && Polish.toolCount(cfg) > 0
         if (!formal) return base
 
@@ -183,14 +183,14 @@ class ShareActivity : AppCompatActivity() {
         resultText = TextPolish.glasovneKomande(text).trimEnd()
         cfg.addHistory(resultText)
         copyToClipboard(resultText)
-        status.text = "Transkripcija je završena i automatski kopirana u clipboard."
+        status.text = "Transcription finished and copied to the clipboard."
         result.text = resultText
         result.visibility = View.VISIBLE
         copy.isEnabled = true
     }
 
     private fun showError(message: String) {
-        status.text = "Greška: $message"
+        status.text = "Error: $message"
         result.visibility = View.GONE
         copy.isEnabled = false
     }
@@ -198,7 +198,7 @@ class ShareActivity : AppCompatActivity() {
     private fun copyResult() {
         if (resultText.isBlank()) return
         copyToClipboard(resultText)
-        Toast.makeText(this, "Tekst je kopiran u clipboard.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Text copied to the clipboard.", Toast.LENGTH_SHORT).show()
     }
 
     private fun copyToClipboard(text: String) {

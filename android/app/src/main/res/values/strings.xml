@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Diktat</string>
-    <string name="insert_service_description">Upisuje prepoznat tekst u polje u kome je kursor. Bez ovoga tekst završi u clipboard-u.</string>
-    <string name="glasovna_tastatura">Diktat glasovni unos</string>
+    <string name="insert_service_description">Types recognized text into the field with the cursor. Without it, text goes to the clipboard.</string>
+    <string name="glasovna_tastatura">Diktat voice input</string>
 </resources>

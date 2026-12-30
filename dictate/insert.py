@@ -75,7 +75,7 @@ def zadrzi_prikaz() -> None:
 
 
 def live_failure_reason() -> str:
-    return _live_reason or "polje nije prihvatilo privremeni tekst"
+    return _live_reason or "the field did not accept interim text"
 
 
 def injecting() -> bool:
@@ -362,37 +362,37 @@ def _focused_plain_field():
     """Samo obicna tekstualna polja; bogati editori imaju sopstveno formatiranje."""
     global _live_reason
     if _agent_desk_active():
-        _live_reason = "Agent Desk: potvrđeni tekst ide standardnim lepljenjem"
+        _live_reason = "Agent Desk: final text is pasted normally"
         return None
     try:
         if not AX.AXIsProcessTrusted():
-            _live_reason = "nema dozvole Pristupačnost"
+            _live_reason = "no Accessibility permission"
             return None
         root = AX.AXUIElementCreateSystemWide()
         element = _ax_attr(root, AX.kAXFocusedUIElementAttribute)
         if element is None:
-            _live_reason = "nema aktivnog tekstualnog polja"
+            _live_reason = "no active text field"
             return None
         role = _ax_attr(element, AX.kAXRoleAttribute)
         if role not in (AX.kAXTextFieldRole, AX.kAXTextAreaRole):
-            _live_reason = f"polje ne podržava direktne izmene ({role or 'nepoznat tip'})"
+            _live_reason = f"the field does not support direct edits ({role or 'unknown type'})"
             return None
         subrole = _ax_attr(element, AX.kAXSubroleAttribute)
         if subrole is not None and "Secure" in str(subrole):
-            _live_reason = "zaštićeno polje"
+            _live_reason = "protected field"
             return None
         error, settable = AX.AXUIElementIsAttributeSettable(
             element, AX.kAXValueAttribute, None
         )
         if error != 0 or not settable:
-            _live_reason = "polje ne dozvoljava Accessibility upis"
+            _live_reason = "the field does not allow Accessibility input"
             return None
         if _ax_value(element) is None:
-            _live_reason = "sadržaj polja nije čitljiv"
+            _live_reason = "the field content can't be read"
             return None
         return element
     except Exception:
-        _live_reason = "Accessibility pristup polju nije uspeo"
+        _live_reason = "Accessibility access to the field failed"
         return None
 
 
@@ -408,18 +408,18 @@ def preview_live(text: str) -> bool:
     current = _ax_value(focused)
     if current is None:
         _live_preview_blocked = True
-        _live_reason = "sadržaj polja nije čitljiv"
+        _live_reason = "the field content can't be read"
         return False
     if _live_field is not None:
         element, old = _live_field
         if focused != element:
             _live_preview_blocked = True
-            _live_reason = "fokus je prešao u drugo polje"
+            _live_reason = "focus moved to another field"
             return False
         replacement = _replace_live_suffix(current, old, text)
         if replacement is None:
             _live_preview_blocked = True
-            _live_reason = "privremeni tekst je izmenjen u polju"
+            _live_reason = "the interim text was changed in the field"
             return False
     else:
         replacement = current + text
@@ -428,7 +428,7 @@ def preview_live(text: str) -> bool:
         return True
     else:
         _live_preview_blocked = True
-        _live_reason = "polje je odbilo direktnu izmenu"
+        _live_reason = "the field rejected the direct edit"
         return False
 
 

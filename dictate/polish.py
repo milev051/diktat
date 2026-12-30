@@ -141,7 +141,7 @@ def polish(text: str, cfg, timeout=60) -> str:
     model_izbor = text_model(cfg)
     if model_izbor == GROQ_TEXT_MODEL:
         if not groq_available(cfg):
-            raise PolishError("Nema Groq API ključa za obradu teksta.")
+            raise PolishError("Groq API key is missing.")
         try:
             from . import groq
             rezultat = groq.manipulate_text(
@@ -153,7 +153,7 @@ def polish(text: str, cfg, timeout=60) -> str:
 
     key = str(cfg.get("polish_api_key") or "").strip()
     if not key:
-        raise PolishError("Nema Gemini API ključa za doterivanje.")
+        raise PolishError("Gemini API key is missing.")
 
     model = cfg.get("polish_model") or DEFAULT_MODEL
     try:
@@ -161,7 +161,7 @@ def polish(text: str, cfg, timeout=60) -> str:
     except PolishError as exc:
         # Ako podeseni model nestane ili se preimenuje, probaj podrazumevani —
         # inace bi jedna Google-ova izmena ugasila celu AI obradu.
-        if "ne postoji" in str(exc) and model != DEFAULT_MODEL:
+        if "does not exist" in str(exc) and model != DEFAULT_MODEL:
             print(f"[diktat] model {model} ne postoji, prelazim na {DEFAULT_MODEL}")
             return _proveri(
                 text, _pozovi(DEFAULT_MODEL, text, key, cfg, timeout), cfg
@@ -189,15 +189,15 @@ def _pozovi(model, text, key, cfg, timeout):
             _explain(exc.code), retryable=exc.code == 429 or exc.code >= 500
         ) from exc
     except urllib.error.URLError as exc:
-        raise PolishError(f"Nema veze ({exc.reason}).", retryable=True) from exc
+        raise PolishError(f"No connection ({exc.reason}).", retryable=True) from exc
     except TimeoutError as exc:
-        raise PolishError("Model nije odgovorio na vreme.", retryable=True) from exc
+        raise PolishError("The model didn't respond in time.", retryable=True) from exc
 
     try:
         data = json.loads(raw)
         kandidat = data["candidates"][0]
     except (KeyError, IndexError, json.JSONDecodeError) as exc:
-        raise PolishError("Model je vratio neocekivan odgovor.") from exc
+        raise PolishError("The model returned an unexpected response.") from exc
 
     parts = kandidat.get("content", {}).get("parts")
     if not parts:
@@ -205,7 +205,7 @@ def _pozovi(model, text, key, cfg, timeout):
         # recenici "deca su otisao u skolu". Diktat zbog toga ne sme da propadne.
         razlog = kandidat.get("finishReason", "nepoznato")
         raise PolishError(
-            f"Model nije vratio tekst ({razlog}) — koristim nedoteran.",
+            f"The model returned no text ({razlog}) — koristim nedoteran.",
             retryable=razlog in ("MAX_TOKENS", "OTHER"),
         )
 
@@ -299,9 +299,9 @@ def _uputstvo(cfg) -> str:
 
 def _explain(code: int) -> str:
     if code in (400, 403):
-        return f"Model je odbio zahtev ({code}) — proveri API ključ."
+        return f"The model rejected the request ({code}). Check the API key."
     if code == 404:
-        return "Traženi model ne postoji na ovom ključu."
+        return "The requested model does not exist for this key."
     if code == 429:
-        return "Previše zahteva ka modelu (429)."
-    return f"Model je vratio HTTP {code}."
+        return "Too many requests to the model (429)."
+    return f"The model returned HTTP {code}."

@@ -44,42 +44,42 @@ class LiveTrace:
                 if now - self._last_audio_report < 1.0 and duration < 0.5:
                     return
                 self._last_audio_report = now
-                detail = f"{self.sent_bytes // 1024} KB poslato, slanje {duration:.2f}s"
+                detail = f"{self.sent_bytes // 1024} KB sent, sending {duration:.2f}s"
             elif kind in ("interim", "final"):
                 self.last_response = now
-                detail = f"{int(value)} znakova"
+                detail = f"{int(value)} characters"
             elif kind == "field_ok":
                 self._last_skip = ""
-                detail = f"upis {float(value):.2f}s od prijema"
+                detail = f"typed {float(value):.2f}s after receipt"
             elif kind == "field_skip":
                 detail = str(value)[:90]
                 if detail == self._last_skip:
                     return
                 self._last_skip = detail
             elif kind == "queue_wait":
-                detail = f"čekanje {float(value):.2f}s"
+                detail = f"waited {float(value):.2f}s"
             elif kind == "socket_lock_wait":
-                detail = f"čitač zadržao vezu {float(value):.2f}s"
+                detail = f"reader held the connection for {float(value):.2f}s"
             else:
                 detail = str(value)[:90] if value else ""
             elapsed = now - self.started
             label = {
-                "start": "Diktat pokrenut",
-                "connecting": "Povezivanje sa Gemini",
-                "connected": "Gemini veza otvorena",
-                "tcp_ready": "TCP veza otvorena",
-                "tls_ready": "TLS zaštita spremna",
-                "websocket_ready": "WebSocket spreman",
-                "socket_lock_wait": "Lokalno čekanje WebSocket veze",
-                "send_done": "Zvuk poslat",
-                "interim": "Privremeni prepis stigao",
-                "final": "Potvrđeni prepis stigao",
-                "field_ok": "Upis u polje",
-                "field_skip": "Upis u polje preskočen",
-                "field_final": "Potvrđeni deo predat polju",
-                "queue_wait": "Red za upis kasni",
-                "error": "Greška toka",
-                "end": "Diktat završen",
+                "start": "Dictation started",
+                "connecting": "Connecting to Gemini",
+                "connected": "Gemini connected",
+                "tcp_ready": "TCP connected",
+                "tls_ready": "TLS ready",
+                "websocket_ready": "WebSocket ready",
+                "socket_lock_wait": "Local wait for the WebSocket",
+                "send_done": "Audio sent",
+                "interim": "Interim transcript received",
+                "final": "Final transcript received",
+                "field_ok": "Typed into the field",
+                "field_skip": "Typing into the field skipped",
+                "field_final": "Final part sent to the field",
+                "queue_wait": "Typing queue delayed",
+                "error": "Stream error",
+                "end": "Dictation finished",
             }.get(kind, kind)
             line = f"+{elapsed:05.1f}s {label}" + (f": {detail}" if detail else "")
             self._recent.append(line)
@@ -95,32 +95,32 @@ class LiveTrace:
         now = time.monotonic()
         with self._lock:
             if self.sending_since and now - self.sending_since >= 1.5:
-                state = f"Slanje zvuka stoji {now - self.sending_since:.1f}s (mreža ili server)."
+                state = f"Audio sending stalled for {now - self.sending_since:.1f}s (network or server)."
             elif self.first_audio and now - (self.last_response or self.first_audio) >= 3.0:
                 age = now - (self.last_response or self.first_audio)
                 if self.last_audio and now - self.last_audio < 1.5:
-                    state = f"Zvuk se šalje; Gemini nema novog prepisa {age:.1f}s."
+                    state = f"Sending audio; no new transcript from Gemini for {age:.1f}s."
                 else:
-                    state = f"Zvuk je poslat; Gemini nema novog prepisa {age:.1f}s."
+                    state = f"Audio sent; no new transcript from Gemini for {age:.1f}s."
             elif self.last_response:
-                state = f"Gemini je poslednji put odgovorio pre {now - self.last_response:.1f}s."
+                state = f"Gemini last responded {now - self.last_response:.1f}s ago."
             else:
-                state = "Čekam prvi odgovor Gemini-ja."
+                state = "Waiting for the first Gemini response."
             return "\n".join([state, *list(self._recent)[-3:]])
 
 
 def objasni(error: str) -> str:
     tekst = error.lower()
-    if "još se zatvara" in tekst:
-        return "Prethodno snimanje još oslobađa mikrofon; novi diktat nije pokrenut."
-    if "mikrofon" in tekst:
-        return "Mikrofon ne daje zvuk; proveri uređaj i dozvolu za mikrofon."
+    if "releasing the microphone" in tekst:
+        return "The previous recording is still releasing the microphone; new dictation did not start."
+    if "microphone" in tekst:
+        return "The microphone gives no audio; check the device and microphone permission."
     if any(s in tekst for s in ("quota", "resource_exhausted", "rate limit", "429", "too many requests")):
-        return "Ograničenje servisa ili kvote; proveri potrošnju i limite izabranog servisa."
-    if any(s in tekst for s in ("api key", "ključ", "key not valid", "401", "403")):
-        return "API ključ je odbijen; proveri ključ i pristup modelu."
-    if any(s in tekst for s in ("timed out", "isteklo vreme", "prekinuta veza", "zatvorena", "slanje nije uspelo")):
-        return "Veza sa servisom je prekinuta ili je isteklo čekanje; kvota nije potvrđena."
-    if "nije vratio prepis" in tekst:
-        return "Servis nije vratio konačan prepis; proveri vezu i pokušaj ponovo."
-    return "Prepoznavanje nije uspelo; detalj je ispod."
+        return "Service or quota limit reached; check usage and limits for the selected service."
+    if any(s in tekst for s in ("api key", "key is missing", "key not valid", "401", "403")):
+        return "The API key is missing or was rejected; check the key and model access."
+    if any(s in tekst for s in ("timed out", "connection lost", "connection closed", "closed the connection", "connection is closed", "sending failed")):
+        return "The service connection dropped or timed out; a quota problem is not confirmed."
+    if "returned no transcript" in tekst:
+        return "The service returned no final transcript; check the connection and try again."
+    return "Recognition failed; details are below."

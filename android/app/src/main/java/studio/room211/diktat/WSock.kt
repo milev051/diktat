@@ -31,7 +31,7 @@ class WSock(
 ) : AutoCloseable {
 
     open class WSException(message: String, val retryable: Boolean = true) : Exception(message)
-    class WSTimeout : WSException("Isteklo vreme cekanja odgovora")
+    class WSTimeout : WSException("Timed out waiting for a response")
 
     /** Razlog zatvaranja iz CLOSE okvira; jedini trag zasto je sesija pala. */
     var closeCode: Int? = null
@@ -56,9 +56,9 @@ class WSock(
         val secure = when (uri.scheme) {
             "wss" -> true
             "ws" -> false
-            else -> throw WSException("Nepodrzana sema: ${uri.scheme}", retryable = false)
+            else -> throw WSException("Unsupported scheme: ${uri.scheme}", retryable = false)
         }
-        if (prekinut) throw WSException("Veza je prekinuta", retryable = false)
+        if (prekinut) throw WSException("The connection was lost", retryable = false)
         brojac?.novaVeza()
         val host = uri.host
         val port = if (uri.port > 0) uri.port else if (secure) 443 else 80
@@ -76,14 +76,14 @@ class WSock(
                 plain
             }
         } catch (e: Exception) {
-            throw WSException("Ne mogu da se povezem: ${e.message}")
+            throw WSException("Can't connect: ${e.message}")
         }
         sock.soTimeout = timeoutMs
         socket = sock
         // `abort` tokom povezivanja nije imao sta da zatvori.
         if (prekinut) {
             runCatching { sock.close() }
-            throw WSException("Veza je prekinuta", retryable = false)
+            throw WSException("The connection was lost", retryable = false)
         }
         input = sock.getInputStream().buffered()
         output = sock.getOutputStream()
@@ -109,7 +109,7 @@ class WSock(
         if (!prva.contains(" 101")) {
             val kod = prva.split(" ").getOrNull(1) ?: "?"
             throw WSException(
-                "Rukovanje odbijeno: ${prva.trim()}",
+                "Handshake rejected: ${prva.trim()}",
                 retryable = kod !in setOf("400", "401", "403", "404"),
             )
         }
@@ -119,11 +119,11 @@ class WSock(
             if (i <= 0) continue
             if (red.substring(0, i).trim().lowercase() != "sec-websocket-accept") continue
             if (red.substring(i + 1).trim() != ocekivano) {
-                throw WSException("Pogresan Sec-WebSocket-Accept", retryable = false)
+                throw WSException("Wrong Sec-WebSocket-Accept", retryable = false)
             }
             return
         }
-        throw WSException("Nema Sec-WebSocket-Accept u odgovoru", retryable = false)
+        throw WSException("No Sec-WebSocket-Accept in the response", retryable = false)
     }
 
     // ------------------------------------------------------------- slanje
@@ -133,7 +133,7 @@ class WSock(
     fun sendBinary(data: ByteArray) = sendFrame(OP_BINARY, data)
 
     private fun sendFrame(opcode: Int, payload: ByteArray) {
-        if (socket == null) throw WSException("Veza nije otvorena", retryable = false)
+        if (socket == null) throw WSException("The connection is not open", retryable = false)
         synchronized(sendLock) { sendAll(encodeFrame(opcode, payload)) }
     }
 
@@ -142,7 +142,7 @@ class WSock(
             output!!.write(data)
             output!!.flush()
         } catch (e: Exception) {
-            throw WSException("Slanje nije uspelo: ${e.message}", retryable = !prekinut)
+            throw WSException("Sending failed: ${e.message}", retryable = !prekinut)
         }
         brojac?.poslato(data.size)
     }
@@ -166,7 +166,7 @@ class WSock(
                 OP_PING -> { sendFrame(OP_PONG, payload); continue }
                 OP_PONG -> continue
                 OP_CONT -> if (!fragmentStarted) {
-                    throw WSException("Nastavak okvira bez pocetka", retryable = false)
+                    throw WSException("Continuation frame without a start", retryable = false)
                 }
                 else -> fragmentStarted = true
             }
@@ -204,7 +204,7 @@ class WSock(
             }
             offset += 8
         }
-        if (duzina > MAX_FRAME) throw WSException("Okvir je prevelik: $duzina", retryable = false)
+        if (duzina > MAX_FRAME) throw WSException("Frame too large: $duzina", retryable = false)
         val maskOffset = if (maskirano) 4 else 0
         readFrameBytes(offset + maskOffset + duzina.toInt())
         // Server nikad ne maskira; ako maskira, protokol je prekrsen.
@@ -226,9 +226,9 @@ class WSock(
             } catch (e: SocketTimeoutException) {
                 throw WSTimeout()
             } catch (e: Exception) {
-                throw WSException("Prekinuta veza: ${e.message}", retryable = !prekinut)
+                throw WSException("Connection lost: ${e.message}", retryable = !prekinut)
             }
-            if (count < 0) throw WSException("Veza zatvorena pre kraja poruke", retryable = !prekinut)
+            if (count < 0) throw WSException("Connection closed before the message ended", retryable = !prekinut)
             if (count > 0) frameBuffer += chunk.copyOf(count)
         }
     }
@@ -254,11 +254,11 @@ class WSock(
             val k = try {
                 input!!.read(out, procitano, n - procitano)
             } catch (e: SocketTimeoutException) {
-                throw WSException("Isteklo vreme cekanja odgovora")
+                throw WSException("Timed out waiting for a response")
             } catch (e: Exception) {
-                throw WSException("Prekinuta veza: ${e.message}", retryable = !prekinut)
+                throw WSException("Connection lost: ${e.message}", retryable = !prekinut)
             }
-            if (k < 0) throw WSException("Veza zatvorena pre kraja poruke", retryable = !prekinut)
+            if (k < 0) throw WSException("Connection closed before the message ended", retryable = !prekinut)
             procitano += k
         }
         return out
@@ -304,7 +304,7 @@ class WSock(
          * Fiksna konstanta iz RFC 6455; sluzi samo za proveru odgovora.
          *
          * Prekucava se lako pogresno (poslednje dve grupe), a greska se vidi
-         * tek kao „Pogresan Sec-WebSocket-Accept" nad ispravnim 101 odgovorom —
+         * tek kao „Wrong Sec-WebSocket-Accept" nad ispravnim 101 odgovorom —
          * zato test nad vektorom iz samog RFC-a, ne nad nasumicnim kljucem.
          */
         const val GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"

@@ -112,9 +112,9 @@ class Recorder:
         kraj = time.monotonic() + rok
         while not dogadjaj.wait(0.05):
             if self.odustani is not None and self.odustani():
-                raise MikrofonOtkazan("Snimanje je zaustavljeno pre početka.")
+                raise MikrofonOtkazan("Recording was stopped before it began.")
             if veza.kraj:
-                raise RuntimeError(veza.greska or "Mikrofon nije mogao da se otvori.")
+                raise RuntimeError(veza.greska or "The microphone couldn't be opened.")
             if time.monotonic() > kraj:
                 raise RuntimeError(poruka)
 
@@ -125,11 +125,11 @@ class Recorder:
                 self._veza = veza = mikrofon.uzmi()
                 veza.snimaj(self.sample_rate, int(self.sample_rate * BLOCK_MS / 1000),
                             self.device, self._na_zvuk, self._na_prekid)
-                self._cekaj(veza, veza.otvoren, OTVORI_ROK, "Mikrofon se nije otvorio na vreme.")
+                self._cekaj(veza, veza.otvoren, OTVORI_ROK, "The microphone didn't open in time.")
                 # Otvoren strim nije dokaz da mikrofon daje zvuk. Tajmer se
                 # pali tek kad stigne prvi blok, uključujući blok tišine.
                 self._cekaj(veza, self._first_chunk, START_ROK,
-                            "Mikrofon je otvoren, ali ne šalje zvuk.")
+                            "The microphone is open but sends no audio.")
                 return
             except Exception as exc:  # noqa: BLE001
                 self._zatvori_vezu()

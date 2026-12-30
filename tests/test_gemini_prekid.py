@@ -159,7 +159,7 @@ class GreskaPreStopa(unittest.TestCase):
         app.upis.predaj_deo.assert_called_once_with(5, "prepoznat tekst pre prekida ", 7)
         faza = app.state.set.call_args.kwargs
         self.assertEqual(faza["phase"], "error")
-        self.assertIn("upisan", faza["message"])
+        self.assertIn("was inserted", faza["message"])
 
     def test_bez_teksta_samo_greska(self):
         app, rec = self.app("")

@@ -12,7 +12,7 @@ class GroqTest(unittest.TestCase):
             groq.manipulate_text("tekst", {"groq_api_key": "  "}, "uputstvo")
 
     def test_poruke_za_http_greske(self):
-        self.assertIn("API ključ", groq._http_message(401))
+        self.assertIn("API key", groq._http_message(401))
         self.assertIn("429", groq._http_message(429))
 
 

@@ -19,7 +19,7 @@ def sync(enabled: bool) -> None:
         return
     if enabled:
         if not APP.is_dir():
-            raise FileNotFoundError(f"Nije pronađena aplikacija: {APP}")
+            raise FileNotFoundError(f"App not found: {APP}")
         data = plistlib.dumps({
             "Label": LABEL,
             "ProgramArguments": ["/usr/bin/open", "-a", str(APP)],

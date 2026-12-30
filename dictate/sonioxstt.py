@@ -121,7 +121,7 @@ def key(cfg) -> str:
         except OSError:
             k = ""
     if not k:
-        raise SonioxError("Soniox API ključ nije podešen.", retryable=False)
+        raise SonioxError("Soniox API key is missing.", retryable=False)
     return k
 
 
@@ -185,7 +185,7 @@ def _jedna_veza(komadi, cfg, api_key, timeout, on_update, _ws_factory,
                             rok = time.monotonic() + KRAJ_ROK
                         if rok is not None and time.monotonic() > rok:
                             raise SonioxError(
-                                f"Soniox nije završio prepis ({KRAJ_ROK:.0f} s bez odgovora)")
+                                f"Soniox did not finish the transcript (no response for {KRAJ_ROK:.0f} s)")
                         try:
                             if not ws.wait_readable(0.3):
                                 continue
@@ -196,8 +196,8 @@ def _jedna_veza(komadi, cfg, api_key, timeout, on_update, _ws_factory,
                             # `finished` izlazi iz petlje pre zatvaranja, pa je
                             # ovo uvek prekid, i sa kodom 1000 (1.120). Ranije
                             # je deo teksta prolazio kao ceo diktat.
-                            raise SonioxError("Soniox je zatvorio vezu pre kraja prepisa "
-                                              f"({ws.close_code or 'bez koda'})")
+                            raise SonioxError("Soniox closed the connection before the transcript ended "
+                                              f"({ws.close_code or 'no code'})")
                         rok = None          # server još radi; rok ide od poslednje poruke
                         if poruka.get("error_code") or poruka.get("error_message"):
                             kod = poruka.get("error_code")

@@ -253,8 +253,8 @@ class SnimljenTaster(unittest.TestCase):
         self.assertFalse(sluzba._active)
 
     def test_naziv(self):
-        self.assertEqual(hotkey.naziv_prekidaca({"mouse_key_vk": 79}), "taster F18")
-        self.assertEqual(hotkey.naziv_prekidaca({"mouse_button": 2}), "srednje dugme miša")
+        self.assertEqual(hotkey.naziv_prekidaca({"mouse_key_vk": 79}), "key F18")
+        self.assertEqual(hotkey.naziv_prekidaca({"mouse_button": 2}), "middle mouse button")
 
 
 class LogiSwipe(unittest.TestCase):
@@ -317,7 +317,7 @@ class LogiSwipe(unittest.TestCase):
         self.assertEqual(sluzba._swipe_dogadjaj(None, pocetak), pocetak)
 
     def test_naziv(self):
-        self.assertEqual(hotkey.naziv_prekidaca({"mouse_swipe": "back"}), "bočno dugme Back")
+        self.assertEqual(hotkey.naziv_prekidaca({"mouse_swipe": "back"}), "side button Back")
 
 
 class DugiPritisak(unittest.TestCase):

@@ -26,7 +26,7 @@ import kotlin.concurrent.thread
 class DictationService : Service() {
 
     companion object {
-        private const val KOPIRANO = "Kopirano"
+        private const val KOPIRANO = "Copied"
         private const val KOPIRANO_MS = 1_500L
         /** Rezerva u memoriji: najvise 10 min zvuka (16 kHz, 16 bit). */
         /** Koliko veza sme da zavrsava posle Stop-a pre nego sto se prekine. */
@@ -67,7 +67,7 @@ class DictationService : Service() {
     private val watchdogRunnable = Runnable {
         if (!isRecording) {
             pending.set(0)
-            toast("Obrada nije stigla — prekidam")
+            toast("Processing timed out. Stopped.")
             finishSession()
         }
     }
@@ -166,17 +166,17 @@ class DictationService : Service() {
         ivicaPut = put
         cfg = Config(this)
         if (cfg.transcriptionProvider == "openai" && cfg.openAiApiKey.isBlank()) {
-            toast("OpenAI API ključ nije podešen — unesi ga u aplikaciji")
+            toast("OpenAI API key is missing. Add it in the app.")
             stopSelf()
             return
         }
         if (SonioxStt.enabled(cfg) && cfg.sonioxApiKey.isBlank()) {
-            toast("Soniox API ključ nije podešen — unesi ga u aplikaciji")
+            toast("Soniox API key is missing. Add it in the app.")
             stopSelf()
             return
         }
         if (GeminiStt.enabled(cfg) && cfg.polishApiKey.isBlank()) {
-            toast("Gemini API ključ nije podešen — unesi ga u aplikaciji")
+            toast("Gemini API key is missing. Add it in the app.")
             stopSelf()
             return
         }
@@ -217,7 +217,7 @@ class DictationService : Service() {
             recorder = null
             stopSelf()
             if (put != null) IvicaStart.odbijen(this, put, exc)
-            else toast("Mikrofon: ${exc.message}")
+            else toast("Microphone: ${exc.message}")
             return
         }
         isRecording = true
@@ -447,21 +447,21 @@ class DictationService : Service() {
                 veza = mojaVeza, komadi = izvor,
             )
             tekst = GeminiStt.postProcess(sirov, cfg)
-            if (tekst.isBlank()) problem = "Ništa nije prepoznato"
+            if (tekst.isBlank()) problem = "No speech recognized"
         } catch (e: GeminiStt.GeminiSttException) {
             // Obnova veze nije uspela: tekst koji je vec stigao ide u polje,
             // a greska se javlja uz njega (12.12.2026).
             b.greska()
             pala = true
             tekst = GeminiStt.postProcess(e.delimicno, cfg)
-            problem = (e.message ?: "Gemini Transcribe Live nije uspeo") +
-                if (tekst.isNotBlank()) " · prepoznat tekst je upisan" else ""
+            problem = (e.message ?: "Gemini Transcribe Live failed") +
+                if (tekst.isNotBlank()) " · recognized text was inserted" else ""
             snimajDoStopa(izvorZaRezervu, zavrsena)
         } catch (e: Exception) {
             b.greska()
             pala = true
             tekst = GeminiStt.postProcess(Prepoznaj.delimicno(e), cfg)
-            problem = e.message ?: "Gemini Transcribe Live nije uspeo"
+            problem = e.message ?: "Gemini Transcribe Live failed"
             snimajDoStopa(izvorZaRezervu, zavrsena)
         } finally {
             if (recorder === rec) {
@@ -488,7 +488,7 @@ class DictationService : Service() {
         val missing = prep.ostatak(tekst)
         if (missing.isNotBlank()) {
             tekst = missing
-            if (problem == "Ništa nije prepoznato") problem = null
+            if (problem == "No speech recognized") problem = null
         }
 
         cfg.addRecordedSeconds(totalBytes / 2.0 / cfg.sampleRate)
@@ -513,7 +513,7 @@ class DictationService : Service() {
         val ceo = LivePrenos.najbolji(prikazan, tekst)
         if (ceo.isBlank() || ceo == prikazan) return
         cfg.dopuniHistory(TextPolish.glasovneKomande(prikazan), TextPolish.glasovneKomande(ceo))
-        if (prikazan.isBlank()) toast("Prepis je stigao posle Stop-a i nalazi se u istoriji.")
+        if (prikazan.isBlank()) toast("Text arrived after Stop. It is saved in history.")
     }
 
     /**
@@ -549,11 +549,11 @@ class DictationService : Service() {
                 if (ceo.isBlank()) {
                     val vise = LivePrenos.najbolji(vec, deo)
                     if (vise != vec.trim()) cfg.dopuniHistory(TextPolish.glasovneKomande(vec), vise)
-                    toast("Rezervni prepis nije uspeo; deo diktata posle pada veze nije prepisan.")
+                    toast("Backup transcription failed. Speech after the connection dropped was not transcribed.")
                 } else if (dopuna.isNotBlank()) {
                     cfg.addHistory(GeminiStt.spojiBezPonavljanja(vec, dopuna))
                     copyToClipboard(dopuna)
-                    toast("Dopuna iz rezervnog prepisa je u clipboard-u i istoriji.")
+                    toast("The missing text is in the clipboard and history.")
                 }
             }
         }
@@ -607,8 +607,8 @@ class DictationService : Service() {
             cfg.addHistory(clean)
             val upis = if (cfg.trailingSpace) TextPolish.zavrsiRazmakom(clean) else clean
             upisiIliKopiraj(upis) { upisano ->
-                if (javi) toast(if (upisano) "Veza je stala. Prikazan tekst je upisan."
-                                else "Veza je stala. Prikazan tekst je kopiran.")
+                if (javi) toast(if (upisano) "Connection stalled. The visible text was inserted."
+                                else "Connection stalled. The visible text was copied.")
             }
         }
         pending.set(0)
@@ -664,7 +664,7 @@ class DictationService : Service() {
                 }
             }.onFailure {
                 file.delete()
-                handler.post { toast("Ne mogu da sačuvam OpenAI audio snimak") }
+                handler.post { toast("Can't save the OpenAI recording") }
             }
         }
         if (!last) return
@@ -674,7 +674,7 @@ class DictationService : Service() {
         }
         if (files.isEmpty()) {
             handler.post {
-                toast("Snimak je prazan ili prekratak")
+                toast("The recording is empty or too short")
                 finishSession()
             }
             return
@@ -709,7 +709,7 @@ class DictationService : Service() {
         try {
             for (file in files) {
                 val pcm = runCatching { file.readBytes() }.getOrElse {
-                    throw OpenAiTranscription.OpenAiException("Ne mogu da pročitam audio snimak.")
+                    throw OpenAiTranscription.OpenAiException("Can't read the recording.")
                 }
                 try {
                     val piece = OpenAiTranscription.postProcess(
@@ -720,13 +720,13 @@ class DictationService : Service() {
                     // Ako je prethodni segment uspeo, njega ne bacamo: korisnik
                     // dobija delimican tekst i jasan problem. Ako nije uspeo
                     // nijedan, deliver prikazuje samo grešku.
-                    problem = exc.message ?: "OpenAI transkripcija nije uspela"
+                    problem = exc.message ?: "OpenAI transcription failed"
                     Potrosnja.tekuci()?.greska()
                     break
                 }
             }
         } catch (exc: Exception) {
-            problem = exc.message ?: "OpenAI transkripcija nije uspela"
+            problem = exc.message ?: "OpenAI transcription failed"
         }
         files.forEach { it.delete() }
         val joined = pieces.joinToString(" ").trim()
@@ -761,7 +761,7 @@ class DictationService : Service() {
             } else if (formal() && cfg.polishTidy) sirov.trim()
             else TextPolish.apply(sirov, cfg)
         } catch (exc: Exception) {
-            problem = exc.message ?: "greška u prepoznavanju"
+            problem = exc.message ?: "Recognition failed"
             Potrosnja.tekuci()?.greska()
         }
         handler.post { deliver(text, problem, ticket, last, sesija) }
@@ -868,7 +868,7 @@ class DictationService : Service() {
                 else TextPolish.applyBlocks(izlaz, cfg)
             }.getOrElse { exc ->
                 // Nedoteran tekst je bolji nego nikakav — model je dodatak.
-                handler.post { toast(exc.message ?: "doterivanje nije uspelo") }
+                handler.post { toast(exc.message ?: "Text cleanup failed") }
                 polazni
             }
             polishing = false
@@ -1015,7 +1015,7 @@ class DictationService : Service() {
         if (sec >= limit) {
             // Bez granice bi slucajno pokrenut diktat mogao da snima satima.
             // Nastavak trazi nov pritisak.
-            toast("Granica od ${limit}s — snimanje zaustavljeno")
+            toast("${limit}s limit reached. Recording stopped.")
             stopRecording()
             return
         }
@@ -1066,7 +1066,7 @@ class DictationService : Service() {
         }
         return Notification.Builder(this, CHANNEL)
             .setContentTitle("Diktat")
-            .setContentText("Snimanje govora")
+            .setContentText("Recording speech")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             // Stop odakle god (1.100): radi i kad nema polja, i dok se diktat zavrsava.
             .addAction(

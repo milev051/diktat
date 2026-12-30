@@ -185,11 +185,11 @@ class Instalacija(unittest.TestCase):
         (self.app / "LOKALNA-POPRAVKA").write_text("2026-10-28")
         self.assertTrue(azuriranje.novije("v1.74", "v1.76"))
         self.assertTrue(azuriranje.nudi_izdanje("v1.74", "v1.76"))
-        self.assertIn("zadržava", azuriranje.poruka_provere("v1.74", "v1.76"))
+        self.assertIn("keeps local changes", azuriranje.poruka_provere("v1.74", "v1.76"))
 
     def test_bez_lokalne_popravke_nudi_novije_izdanje(self):
         self.assertTrue(azuriranje.nudi_izdanje("v1.74", "v1.76"))
-        self.assertIn("nova verzija", azuriranje.poruka_provere("v1.74", "v1.76"))
+        self.assertIn("is available", azuriranje.poruka_provere("v1.74", "v1.76"))
 
     def test_lokalna_popravka_prezivi_preuzimanje(self):
         (self.app / "LOKALNA-POPRAVKA").write_text("2026-10-28")

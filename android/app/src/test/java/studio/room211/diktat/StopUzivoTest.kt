@@ -189,9 +189,11 @@ class StopUzivoTest {
         komanda(DictationService.ACTION_STOP)
         cekaj("rezerva") { redovi.count { "vrsta=rezerva" in it } == 2 }
         jos()
+        // Red glavne sesije ume da stigne i posle prvog reda rezerve.
+        val rezerva = redovi.indices.filter { "vrsta=rezerva" in redovi[it] }.map(::red)
         assertEquals(listOf("soniox" to "greska", "gemini_live" to "ok"),
-            listOf(1, 2).map { red(it)["servis"] to red(it)["ishod"] })
-        assertEquals("ceo zvuk i drugi put", red(1)["pcm"], red(2)["pcm"])
+            rezerva.map { it["servis"] to it["ishod"] })
+        assertEquals("ceo zvuk i drugi put", rezerva[0]["pcm"], rezerva[1]["pcm"])
         assertEquals(listOf("jedan dva", "tri"), clipboard.toList())
         assertEquals("jedan dva tri", cfg.history().first())
     }

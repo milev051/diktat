@@ -104,7 +104,7 @@ class ProzorAkcije:
             try:
                 autostart.sync(value)
             except OSError as exc:
-                self.state.set(phase="error", message=f"Automatsko pokretanje: {exc}")
+                self.state.set(phase="error", message=f"Start at login: {exc}")
                 sender.setState_(AppKit.NSControlStateValueOn if self.cfg.get(key, True)
                                  else AppKit.NSControlStateValueOff)
                 return
