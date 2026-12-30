@@ -38,6 +38,10 @@ if [ ! -x "$IZVOR/.venv/bin/python" ]; then
   exit 1
 fi
 
+# `open` prosledi okruzenje pokretacu, a on staru instancu nalazi preko lsof
+# (/usr/sbin). Bez te putanje ostanu dve instance (30.12.2026).
+export PATH="$PATH:/usr/sbin:/sbin"
+
 OTISAK_FAJL="$DOM/pokretac-otisak"
 # Otisak dela koji pravi bundle (pokretac i napravi_app), bez komentara: izmena
 # komentara ili ostatka skripte ne trazi novu instalaciju.
