@@ -1,5 +1,6 @@
 # Stanje
 _2026-12-31_
+- 1.130 (Android), objavljen: prekidači iz 1.128 i 1.129 su na glavnoj strani (ranije u kartici koja se ne prikazuje). Pet vidljivih diktata, ostali u svom skrolu. Python 520/520, Android 283 prošlo i 5 preskočeno. Na telefonu treba proveriti skrol spiska prstom, upis tokom govora i Stop posle slanja.
 - 1.129 (Android): lokalna pauza samo za Soniox, eksperimentalna i podrazumevano isključena jer najslabiji sintetički šapat nije pokrenuo vezu. Početak tihog govora i šapata u tihoj pozadini detektovan na 0 i 100 ms. Python 520/520, Android 278 prošlo i 5 preskočeno. Usklađivanje s fizičkim telefonom čeka probu.
 - 1.128 (Android): opcioni upis potvrđenog teksta u tačno polje i podopcija Stop posle slanja. Okvir i istorija čuvaju prepis pri gubitku polja. Python 520/520, Android 273 prošlo i 5 preskočeno. Na telefonu treba proveriti WhatsApp, Viber, Messenger i Agent Desk u Chrome-u.
 - 1.127 (Android): običan dodir, držanje bez poteza i skrol sa trake ponavljaju se aplikaciji ispod uz Pristupačnost. Bez nje je zona 12 dp. Ishod svakog dodira je red `dodir …` u `dnevnik.log` (`docs/dodir-ispod-ivice.md`). Python 520/520, Android 267/267. Na telefonu otvoreni su isporuka dodira, kašnjenje i ponovno povezivanje servisa posle ažuriranja.
@@ -11,10 +12,9 @@ _2026-12-31_
 - 1.118 (Mac i telefon): red `zvuk …` u dnevniku na kraju svakog diktata: servis, format, sirov i kodiran zvuk, ukupno poslato (`docs/potrosnja-zvuka.md`). Python 491/491, Android 176/176. Na telefonu nije provereno.
 - 1.119 (telefon): rešeno ponovno slanje zvuka posle Stop-a. Stop je sam prekidao vezu, a petlja je to čitala kao pad mreže. Sada ista veza završi, zakasneli tekst ide samo u istoriju. Python 491/491, Android 187/187. Na telefonu nije provereno: posle običnog Stop-a u dnevniku treba da piše `veza=1`, bez reda `vrsta=rezerva`.
 - Probe servisa pokretati sa `config.json` instalirane aplikacije; onaj u folderu projekta je star.
-- 1.117 (Mac): lažna prijava „Polje nije primilo tekst“ uklonjena: polje se prati od početka lepljenja, pa brz Enter više ne izgleda kao neuspeh. Python 477/477, Android 168/168.
 - 1.116 (Mac i telefon): prekidač „Compress audio“, podrazumevano uključen: Soniox prima Opus, Google i OpenAI FLAC, a Gemini Live samo PCM (piše uz prekidač). Brže samo na vrlo sporoj vezi; merenje u `docs/kompresija-zvuka.md`. Python 471/471, Android 168/168. Opus koder na telefonu nije proveren.
 - 1.115 (Mac i telefon): okvir uživo je kartica po uzoru na Agent Desk: neprovidna tamna površina, squircle uglovi, tanka ivica; kašnjenje je žuta ivica i blago žuta površina, a pala veza (Mac) isto to u crvenom. Python 453/453, Android 155/155. Snimljeno van ekrana, na telefonu nije provereno.
 - 1.109 (Mac i telefon): tekst se nikad ne gubi: obnova čuva sav prikazan tekst (i međurezultat), zastoj pokreće obnovu, posle pada mikrofon snima do Stop-a i ceo zvuk se prepisuje drugim putem (dopuna u clipboard i istoriju), neuspelo lepljenje ide u clipboard. Python 446/446, Android 139/139. Odluka u ODLUKE.md.
 - Sledeći korak: provera uživo na Macu i telefonu (Gemini Transcribe Live 1, dug diktat; u `Diktat.log` tražiti „obnova“, u `dnevnik.log` „rezervni_prepis“).
-_Ranije (sažetak): 1.114 uklonila ručnu pauzu; pritisak dok snima je uvek Stop._
+_Ranije (sažetak): 1.117 uklonila lažnu prijavu „Polje nije primilo tekst“ na Macu; 1.114 uklonila ručnu pauzu; pritisak dok snima je uvek Stop._
 - Folder projekta: `/Users/milev051/Desktop/Projects/Android apps/20260904 Diktat`.

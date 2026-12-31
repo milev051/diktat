@@ -11,6 +11,12 @@ Posle svake izmene u ovom projektu **uvek** uradi ceo ciklus objave:
    `gh release create vX.Y android/app/build/outputs/apk/release/app-release.apk -R milev051/diktat -t "Diktat X.Y" --target main`
 6. Lokalno instaliraj izmene na Mac: `./make_app.sh kod` (posle objave, da instalirana kopija dobije tačnu oznaku verzije bez zastavice `LOKALNA-POPRAVKA`).
 
+## 1.130: prekidači na glavnoj strani i spisak diktata (Android)
+
+- „Type into the field while speaking“ i „Stop when the message is sent“ su na glavnoj strani, iznad „Lowercase“. „Pause sending when I'm silent“ je ispod Soniox ključa, samo kad je izabran Soniox. U 1.128 i 1.129 bili su u kartici koja se ne prikazuje, pa nisu mogli da se uključe.
+- Na dnu strane vidi se pet poslednjih diktata, a ostali (do 100) se skroluju unutar spiska. Na kraju spiska potez nastavlja stranicu. Dodir kopira diktat, a nov diktat vraća spisak na vrh.
+- Nov prekidač se proverava na pravoj glavnoj strani (`GlavnaStranaTest`), ne samo kao zasebna komponenta.
+
 ## 1.129: lokalna pauza za Soniox (Android)
 
 - Eksperimentalni prekidač „Pause sending when I'm silent“ je isključen dok se na telefonu ne potvrdi da vrlo tih govor pouzdano nastavlja upis. Posle osam sekundi tišine Soniox završava strim, a mikrofon nastavlja lokalno. Nastavak šalje najmanje 1,5 s zvuka ispred prepoznatog govora. Posle deset minuta tišine diktat se zaustavlja i prepis čuva u istoriji.

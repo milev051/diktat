@@ -73,6 +73,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
     private lateinit var historyRows: LinearLayout
+    private var spisak: SpisakIstorije? = null
+    private var prikazanaIstorija: List<String>? = null
     private lateinit var permissionCard: ViewGroup
     private lateinit var dozvoleRows: LinearLayout
     private lateinit var permissionRows: LinearLayout
@@ -105,6 +107,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(button(this, "Start from edge") { Ivica.podesavanja(this) })
         // Siguran izlaz (1.100): kad traka ostane i diktat nece da stane.
         root.addView(button(this, "Stop and restart Diktat") { zaustaviIRestartuj() })
+        root.addView(Ui.upisUzivo(this, cfg))
         root.addView(switch(this, "Lowercase", cfg.lowercase) { cfg.lowercase = it })
         root.addView(switch(this, "Remove diacritics", cfg.asciiDiacritics) { cfg.asciiDiacritics = it })
         root.addView(switch(this, "Abbreviations", cfg.abbreviations) { cfg.abbreviations = it })
@@ -117,6 +120,10 @@ class MainActivity : AppCompatActivity() {
         root.addView(compactProvider())
         root.addView(compactKey())
         root.addView(compactSonioxKey())
+        pauzaSonioxRow = Ui.pauzaSoniox(this, cfg).apply {
+            visibility = if (cfg.transcriptionProvider == "soniox") View.VISIBLE else View.GONE
+        }
+        root.addView(pauzaSonioxRow)
         root.addView(kompresija())
         root.addView(nedostajuceDozvole())
         root.addView(istorija())
@@ -385,6 +392,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingApk: File? = null
     private lateinit var geminiKeyRow: LinearLayout
     private lateinit var sonioxKeyRow: LinearLayout
+    private lateinit var pauzaSonioxRow: LinearLayout
     private lateinit var geminiCheck: MaterialButton
     private var keyCheckGeneration = 0
 
@@ -451,6 +459,8 @@ class MainActivity : AppCompatActivity() {
                     if (::geminiKeyRow.isInitialized) geminiKeyRow.visibility =
                         if (isGemini) View.VISIBLE else View.GONE
                     if (::sonioxKeyRow.isInitialized) sonioxKeyRow.visibility =
+                        if (providers[position] == "soniox") View.VISIBLE else View.GONE
+                    if (::pauzaSonioxRow.isInitialized) pauzaSonioxRow.visibility =
                         if (providers[position] == "soniox") View.VISIBLE else View.GONE
                     osveziKompresiju()
                 }
@@ -613,24 +623,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Istorija ide od ivice do ivice ekrana: obican spisak sa linijama izmedju
-     * redova, bez zaobljenih dugmadi. Svih do 100 diktata je u stranici, pa se
-     * do starijih dolazi obicnim skrolovanjem.
+     * Istorija je obican spisak sa linijama izmedju
+     * redova, bez zaobljenih dugmadi. Vidi se pet diktata, a ostali (do 100) se
+     * skroluju unutar spiska; na kraju spiska potez nastavlja stranicu.
      */
     private fun istorija(): ViewGroup {
-        historyRows = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        historyRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        showHistory()
+        return SpisakIstorije(this, historyRows).also { spisak = it }.apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply {
-                // Ponistava bocni razmak stranice (16 dp), da redovi dodju do ivice.
+                // Levo ponistava razmak stranice, jer ga red vec ima. Desno ostaje
+                // u koloni: traka skrola se u razmaku stranice ne bi videla.
                 marginStart = -dp(16)
-                marginEnd = -dp(16)
                 topMargin = dp(16)
             }
         }
-        showHistory()
-        return historyRows
     }
 
     private fun linija() = View(this).apply {
@@ -642,6 +651,9 @@ class MainActivity : AppCompatActivity() {
         if (!::historyRows.isInitialized) return
         historyRows.removeAllViews()
         val items = cfg.history()
+        // Nov diktat je na vrhu, pa se spisak vraca na njega.
+        if (items != prikazanaIstorija) spisak?.scrollTo(0, 0)
+        prikazanaIstorija = items
         if (items.isEmpty()) {
             historyRows.addView(body(this, "No dictation yet.").apply {
                 setPadding(dp(16), dp(12), dp(16), dp(12))
@@ -761,10 +773,8 @@ class MainActivity : AppCompatActivity() {
                 cfg.geminiLivePreview,
             ) { cfg.geminiLivePreview = it })
         }
-        val pauzaSoniox = Ui.pauzaSoniox(this, cfg)
         val showProviderOptions: (String) -> Unit = { provider ->
             val isGemini = GeminiStt.isGeminiProvider(provider)
-            pauzaSoniox.visibility = if (provider == "soniox") View.VISIBLE else View.GONE
             googleRecording.visibility =
                 if (provider == "google" || isGemini) View.VISIBLE else View.GONE
             openAiRecording.visibility = if (provider == "openai") View.VISIBLE else View.GONE
@@ -799,8 +809,6 @@ class MainActivity : AppCompatActivity() {
         )
         box.addView(googleRecording)
         box.addView(geminiRecording)
-        box.addView(pauzaSoniox)
-        box.addView(Ui.upisUzivo(this, cfg))
         box.addView(openAiRecording)
         showProviderOptions(cfg.transcriptionProvider)
 

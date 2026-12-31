@@ -367,3 +367,11 @@
 
 - Veza se posle 8 s tišine uredno zatvara i ponovo otvara tek kad lokalni detektor čuje govor. Nova veza dobija 1,5 s zvučnog uvoda. Sesija čuva jednu stavku istorije i završava se posle 10 min uzastopne tišine.
 - Prekidač se objavljuje isključen. I sa nižim pragom najtiši sintetisani šapat nije otkriven. Buka sme da drži vezu otvorenu. Podešavanje se odnosi samo na Soniox. Mac čeka potvrdu rada na telefonu.
+
+## 2026-12-31 · Prekidači na glavnoj strani i spisak diktata (Android 1.130)
+
+- Odluka (korisnik): na dnu glavne strane vidi se pet poslednjih diktata, a ostali se skroluju unutar spiska.
+- (agent) „Type into the field while speaking“ i „Stop when the message is sent“ stoje iznad „Lowercase“, a „Pause sending when I'm silent“ ispod Soniox ključa, samo kad je izabran Soniox. Razlog: u 1.128 i 1.129 bili su u kartici koju glavna strana ne prikazuje.
+- (agent) Kad spisak dođe do kraja, potez nastavlja da pomera stranicu.
+- (agent) Nov prekidač se proverava testom na pravoj glavnoj strani, ne samo kao zasebna komponenta.
+- (agent) Spisak ima stalno vidljivu traku skrola, da se zna da ima još diktata. Nov diktat vraća spisak na vrh, a običan povratak u aplikaciju ostavlja mesto.
