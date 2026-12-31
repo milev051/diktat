@@ -375,3 +375,12 @@
 - (agent) Kad spisak dođe do kraja, potez nastavlja da pomera stranicu.
 - (agent) Nov prekidač se proverava testom na pravoj glavnoj strani, ne samo kao zasebna komponenta.
 - (agent) Spisak ima stalno vidljivu traku skrola, da se zna da ima još diktata. Nov diktat vraća spisak na vrh, a običan povratak u aplikaciju ostavlja mesto.
+
+## 2026-12-31 · Prelazak u drugu aplikaciju prekida upis (Android 1.131)
+
+- (agent, na osnovu korisnikove primedbe) Aplikacija i polje se vezuju na početku diktata, pre prve reči. Prelazak u drugu aplikaciju ili na početni ekran prekida upis do kraja tog diktata. Zamenjuje pravilo iz 1.128 da se upis nastavlja posle povratka u isto polje; ono sada važi samo unutar iste aplikacije.
+- (agent) Diktat započet na početnom ekranu ne upisuje u aplikaciju otvorenu posle toga; tekst je u istoriji.
+- (agent) Tastatura, zavesa, Diktatovi prozori, izbor aplikacije i dozvole nisu prelazak. Kad se prednji prozor ne zna, upis se ne prekida, ali tuđe polje i tada ne dobija tekst.
+- (agent) Send zaustavlja tek kad je diktat nešto upisao u polje, kao i ranije. Polje je sada vezano pre prve reči, pa se to proverava posebno.
+- (agent) Bez opcije „Type into the field while speaking“ ništa se ne menja.
+- Poništavanje: vratiti komit 1.131.

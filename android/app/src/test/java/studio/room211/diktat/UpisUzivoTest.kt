@@ -9,8 +9,9 @@ class UpisUzivoTest {
         val delovi = mutableListOf<String>()
         fun vidi(polje: String? = "poruka", tekst: String = "Hello", prikaz: String = "Hello",
                  vreme: Long = 0, klik: Boolean = false, selekcija: Boolean = false,
-                 kraj: Boolean = false, prima: Boolean = true) =
-            upis.obradi(polje, tekst, prikaz, prikaz.isEmpty(), vreme, klik, selekcija, kraj) {
+                 kraj: Boolean = false, prima: Boolean = true,
+                 app: String? = "A", paket: String? = "A") =
+            upis.obradi(polje, tekst, prikaz, prikaz.isEmpty(), vreme, klik, selekcija, kraj, app, paket) {
                 if (prima) delovi.add(it) else false
             }
     }
@@ -81,13 +82,69 @@ class UpisUzivoTest {
         assertEquals(listOf("Hello", "world"), d.delovi)
     }
 
-    @Test fun odbijeniUpisNeVezujePoljeNitiBrojiTekstKaoPredat() {
+    @Test fun odbijeniUpisNeBrojiTekstKaoPredat() {
         val d = Diktat()
         assertEquals(UpisUzivo.Stanje.OKVIR, d.vidi(prima = false))
-        d.vidi("drugo", tekst = "Hello again")
+        d.vidi(tekst = "Hello again")
         assertEquals(listOf("Hello again"), d.delovi)
         assertTrue(znakSlanja("app:id/send_button"))
         assertTrue(znakSlanja("Pošalji"))
         assertFalse(znakSlanja("Resend"))
+    }
+
+    @Test fun poljeSaPocetkaSeVezujePrePrveReci() {
+        val d = Diktat()
+        d.vidi("poruka", tekst = "", prikaz = "")
+        assertEquals(UpisUzivo.Stanje.OKVIR, d.vidi("drugo", tekst = "Hello", prikaz = ""))
+        assertEquals(UpisUzivo.Stanje.OKVIR, d.vidi("drugo", tekst = "Hello", prikaz = "", kraj = true))
+        assertEquals(emptyList<String>(), d.delovi)
+    }
+
+    @Test fun drugaAplikacijaPrekidaUpisDoKrajaIPosleRanijegUpisa() {
+        for (prvi in listOf("", "Hello")) {
+            val d = Diktat()
+            d.vidi(tekst = prvi, prikaz = "")
+            // Isti identitet polja, druga aplikacija: ni tada ne sme.
+            assertEquals(UpisUzivo.Stanje.OKVIR, d.vidi(tekst = "Hello world", app = "B", paket = "B"))
+            assertTrue(d.upis.prekinut)
+            // Povratak u isto polje i Stop u njemu ne nastavljaju upis.
+            assertEquals(UpisUzivo.Stanje.OKVIR, d.vidi(tekst = "Hello world"))
+            assertEquals(UpisUzivo.Stanje.OKVIR, d.vidi(tekst = "Hello world", kraj = true))
+            assertEquals(listOf(prvi).filter { it.isNotEmpty() }, d.delovi)
+        }
+    }
+
+    @Test fun pocetniEkranBezPoljaPrekidaUpis() {
+        val d = Diktat()
+        d.vidi()
+        d.vidi(polje = null, app = "launcher", paket = null)
+        d.vidi(tekst = "Hello world", kraj = true)
+        assertEquals(listOf("Hello"), d.delovi)
+    }
+
+    @Test fun poljeDrugeAplikacijeNeDobijaTekstNiPreNegoStoSePrelazakVidi() {
+        val d = Diktat()
+        d.vidi(polje = null, paket = null)
+        for (app in listOf("A", null)) d.vidi("tudje", tekst = "Hello", app = app, paket = "B")
+        assertEquals(emptyList<String>(), d.delovi)
+        assertFalse(d.upis.prekinut)
+        d.vidi()
+        assertEquals(listOf("Hello"), d.delovi)
+    }
+
+    @Test fun nepoznatProzorNijePrelazak() {
+        val d = Diktat()
+        d.vidi()
+        d.vidi(polje = null, app = null, paket = null)
+        assertEquals(UpisUzivo.Stanje.POLJE, d.vidi(tekst = "Hello world"))
+        assertFalse(d.upis.prekinut)
+        assertEquals(listOf("Hello", " world"), d.delovi)
+    }
+
+    @Test fun slanjePreDiktiranogTekstaNijeStop() {
+        val d = Diktat()
+        d.vidi(tekst = "", prikaz = "typed by hand")
+        for (t in listOf(100L, 400L))
+            assertEquals(UpisUzivo.Stanje.POLJE, d.vidi(tekst = "", prikaz = "", klik = true, vreme = t))
     }
 }

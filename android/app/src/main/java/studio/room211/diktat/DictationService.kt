@@ -125,6 +125,8 @@ class DictationService : Service() {
 
     internal var otvoriPolje: (Long) -> InsertService.PoljeUzivo? = { InsertService.poljeUzivo(it) }
 
+    internal var prednjaAplikacija: () -> String? = { InsertService.aplikacija() }
+
     private val nitUpisa = java.util.concurrent.Executors.newSingleThreadExecutor()
     @Volatile private var direktni: Direktno? = null
     private val direktneSesije = mutableMapOf<Int, Direktno>()
@@ -138,16 +140,21 @@ class DictationService : Service() {
         val generacija = InsertService.generacija()
         val stabilno = d.stabilno
         nitUpisa.execute {
+            // Aplikacija se cita pre polja: ako se bas tad promeni, polje vec nosi drugi paket.
+            val aplikacija = prednjaAplikacija()
             val polje = otvoriPolje(generacija)
+            val bioPrekinut = d.upis.prekinut
             val stanje = try {
                 d.upis.obradi(polje?.identitet, stabilno, polje?.sadrzaj, polje?.prazno == true,
                     android.os.SystemClock.elapsedRealtime(), klik = polje?.klik == true,
-                    selekcija = polje?.selekcija == true) { tekst ->
+                    selekcija = polje?.selekcija == true, aplikacija = aplikacija,
+                    paket = polje?.identitet?.packageName?.toString()) { tekst ->
                     polje?.upisi?.invoke(tekst) { !d.zaustavljeno && isRecording && direktni === d } == true
                 }
             } finally {
                 d.radi.set(false)
             }
+            zapisiPrekid(d, bioPrekinut)
             handler.post {
                 if (direktni !== d || d.zaustavljeno || !isRecording) return@post
                 if (stanje == UpisUzivo.Stanje.POSLATO && generacija == InsertService.generacija()) {
@@ -164,17 +171,25 @@ class DictationService : Service() {
         }
     }
 
+    private fun zapisiPrekid(d: Direktno, ranije: Boolean) {
+        if (d.upis.prekinut && !ranije) Potrosnja.upisi("upis prekid=promena_aplikacije")
+    }
+
     private fun stopDirektno(d: Direktno, ceo: String) {
         val generacija = InsertService.generacija()
         val sme = !poslato && !zakljucano && !istekTisine && !Zakljucavanje.zakljucan(this)
         val potvrdaSlanja = poslato
         upisiUToku.incrementAndGet()
         nitUpisa.execute {
+            val aplikacija = if (sme) prednjaAplikacija() else null
             val polje = if (sme && ceo.isNotBlank()) otvoriPolje(generacija) else null
+            val bioPrekinut = d.upis.prekinut
             val stanje = d.upis.obradi(polje?.identitet, ceo, polje?.sadrzaj, polje?.prazno == true,
-                android.os.SystemClock.elapsedRealtime(), klik = polje?.klik == true, kraj = true) { tekst ->
+                android.os.SystemClock.elapsedRealtime(), klik = polje?.klik == true, kraj = true,
+                aplikacija = aplikacija, paket = polje?.identitet?.packageName?.toString()) { tekst ->
                 polje?.upisi?.invoke(tekst) { direktni === d } == true
             }
+            zapisiPrekid(d, bioPrekinut)
             handler.post {
                 if (direktni === d) {
                     cfg.nedovrseniPrepis = ""

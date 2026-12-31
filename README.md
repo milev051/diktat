@@ -11,6 +11,12 @@ Posle svake izmene u ovom projektu **uvek** uradi ceo ciklus objave:
    `gh release create vX.Y android/app/build/outputs/apk/release/app-release.apk -R milev051/diktat -t "Diktat X.Y" --target main`
 6. Lokalno instaliraj izmene na Mac: `./make_app.sh kod` (posle objave, da instalirana kopija dobije tačnu oznaku verzije bez zastavice `LOKALNA-POPRAVKA`).
 
+## 1.131: upis samo u aplikaciji u kojoj je diktat počeo (Android)
+
+- „Type into the field while speaking“ se vezuje za aplikaciju i polje izabrano na početku, pre prve reči. Ako polja nema, važi prvo izabrano u istoj aplikaciji.
+- Prelazak u drugu aplikaciju ili na početni ekran prekida upis do kraja tog diktata, i posle povratka. Snimanje se nastavlja, ceo tekst je u okviru, a na Stop ide u jednu stavku istorije. U `dnevnik.log` tada stoji `upis prekid=promena_aplikacije`.
+- Tastatura, zavesa sa obaveštenjima, Diktatovi prozori i sistemski dijalozi nisu prelazak. Stop posle slanja radi kao ranije, ali tek kad je diktat nešto upisao.
+
 ## 1.130: prekidači na glavnoj strani i spisak diktata (Android)
 
 - „Type into the field while speaking“ i „Stop when the message is sent“ su na glavnoj strani, iznad „Lowercase“. „Pause sending when I'm silent“ je ispod Soniox ključa, samo kad je izabran Soniox. U 1.128 i 1.129 bili su u kartici koja se ne prikazuje, pa nisu mogli da se uključe.

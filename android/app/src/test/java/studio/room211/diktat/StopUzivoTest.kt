@@ -149,6 +149,71 @@ class StopUzivoTest {
         assertEquals(emptyList<String>(), clipboard.toList())
     }
 
+    /** 1.131: prelazak u drugu aplikaciju prekida upis; snimanje i istorija ostaju celi. */
+    private fun prelazak(prePrveReci: Boolean, povratak: Boolean) {
+        cfg.typeWhileSpeaking = true
+        val ispred = java.util.concurrent.atomic.AtomicReference("com.example.chat")
+        val upisano = CopyOnWriteArrayList<Pair<String, String>>()
+        val videno = CopyOnWriteArrayList<String>()
+        val polja = listOf("com.example.chat", "com.example.mail").associateWith {
+            android.view.accessibility.AccessibilityNodeInfo.obtain().apply { packageName = it }
+        }
+        fun postavi() = servis.get().apply {
+            prednjaAplikacija = { ispred.get() }
+            otvoriPolje = {
+                val paket = ispred.get()
+                val polje = polja.getValue(paket)
+                videno += paket
+                val sadrzaj = upisano.filter { it.first == paket }.joinToString("") { it.second }
+                InsertService.PoljeUzivo(polje, sadrzaj, sadrzaj.isEmpty(), false, false) { deo, sme ->
+                    sme() && upisano.add(paket to deo)
+                }
+            }
+        }
+        fun korak() = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(250))
+        kreni("soniox", TokServer(false), TokServer(true, TokVeza.POTVRDI_U_TOKU))
+        postavi()
+        if (prePrveReci) cekaj("prvo polje") { korak(); videno.isNotEmpty() }
+        else cekaj("upis") { korak(); upisano.isNotEmpty() }
+        val pre = upisano.toList()
+        if (prePrveReci) assertEquals("prelazak mora pre prve reči", emptyList<Any>(), pre)
+        ispred.set("com.example.mail")
+        cekaj("prekid") { korak(); redovi.any { "prekid=" in it } }
+        cekaj("prikaz") { korak(); prikaz == "jedan dva" && mikrofon.dao > 12 * 3200 }
+        assertTrue("snimanje se nastavlja", DictationService.isRecording)
+        if (povratak) {
+            ispred.set("com.example.chat")
+            val n = videno.size
+            cekaj("povratak") { korak(); videno.size > n + 2 }
+        }
+        komanda(DictationService.ACTION_STOP)
+        cekaj("istorija") { korak(); cfg.history() == listOf("jedan dva tri") }
+        jos()
+        assertEquals(pre, upisano.toList())
+        assertEquals(listOf("jedan dva tri"), cfg.history())
+        assertEquals(listOf("upis prekid=promena_aplikacije"), redovi.filter { it.startsWith("upis") })
+        assertEquals(emptyList<String>(), clipboard.toList())
+    }
+
+    @Test fun prelazakPrePrveReciIStopUDrugojAplikaciji() = prelazak(prePrveReci = true, povratak = false)
+    @Test fun prelazakPosleUpisaIStopUDrugojAplikaciji() = prelazak(prePrveReci = false, povratak = false)
+    @Test fun povratakNeNastavljaUpis() = prelazak(prePrveReci = false, povratak = true)
+
+    @Test fun iskljucenaOpcijaNePratiAplikaciju() {
+        kreni("soniox", TokServer(false), TokServer(true))
+        val pitanja = java.util.concurrent.atomic.AtomicInteger()
+        servis.get().prednjaAplikacija = { "com.example.app${pitanja.incrementAndGet()}" }
+        servis.get().otvoriPolje = { pitanja.incrementAndGet(); null }
+        cekaj("prikaz") {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(250))
+            prikaz == "jedan dva"
+        }
+        komanda(DictationService.ACTION_STOP)
+        cekaj("istorija") { cfg.history() == listOf("jedan dva tri") }
+        assertEquals(0, pitanja.get())
+        assertTrue(redovi.none { "prekid=" in it })
+    }
+
     private fun padPreStopa(usluga: String) {
         // Gemini se obnavlja sam; kad i obnova padne, ceo zvuk ide drugim putem.
         val lose = Array(4) { if (it == 0) TokVeza.PADNE_U_TOKU else TokVeza.ODBIJA }

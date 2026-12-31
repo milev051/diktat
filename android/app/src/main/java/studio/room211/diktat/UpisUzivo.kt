@@ -1,8 +1,16 @@
 package studio.room211.diktat
 
-/** Jedna sesija, na niti za upis. Identitet polja ostaje vezan za prvu predaju teksta. */
+/**
+ * Jedna sesija, na niti za upis. Aplikacija i polje se vezuju cim se vide, pre
+ * prve reci (1.131): ranije tek uz prvu predaju, pa je tekst posle prelaska u
+ * drugu aplikaciju ulazio u njeno polje.
+ */
 internal class UpisUzivo<T>(private val stopNaSlanje: Boolean) {
     private var cilj: T? = null
+    private var pocetna: String? = null
+    /** Predjeno je u drugu aplikaciju: do kraja diktata nema upisa, ni posle povratka. */
+    var prekinut = false
+        private set
     @Volatile private var predato = ""
     private var vidjenSadrzaj = false
     private var ocekivaniRep = ""
@@ -11,15 +19,20 @@ internal class UpisUzivo<T>(private val stopNaSlanje: Boolean) {
 
     enum class Stanje { OKVIR, POLJE, POSLATO }
 
+    /** [aplikacija] je ona ispred korisnika, null kad se ne zna; [paket] je vlasnik polja. */
     fun obradi(
         polje: T?, tekst: String, sadrzaj: String?, prazno: Boolean, sada: Long,
-        klik: Boolean = false, selekcija: Boolean = false, kraj: Boolean = false, upisi: (String) -> Boolean,
+        klik: Boolean = false, selekcija: Boolean = false, kraj: Boolean = false,
+        aplikacija: String? = null, paket: String? = null, upisi: (String) -> Boolean,
     ): Stanje {
-        if (polje == null || (cilj != null && cilj != polje)) {
+        if (pocetna == null) pocetna = aplikacija ?: paket
+        else if (aplikacija != null && aplikacija != pocetna) prekinut = true
+        if (prekinut || polje == null || paket != pocetna || (cilj != null && cilj != polje)) {
             resetPrazno()
             return Stanje.OKVIR
         }
-        if (stopNaSlanje && cilj != null) {
+        cilj = polje
+        if (stopNaSlanje && predato.isNotEmpty()) {
             if (!prazno) {
                 praznoOd = null
                 biraoTekst = selekcija
@@ -37,7 +50,6 @@ internal class UpisUzivo<T>(private val stopNaSlanje: Boolean) {
         if (rep.isNotEmpty()) {
             val razmak = if (predato.isNotEmpty() && !prazno) " " else ""
             if (!upisi(razmak + rep + if (kraj) " " else "")) return Stanje.OKVIR
-            cilj = polje
             predato = tekst.trim()
             ocekivaniRep = rep.takeLast(64)
         }

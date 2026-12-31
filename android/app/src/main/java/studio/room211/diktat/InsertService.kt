@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.EditorInfo
 import androidx.annotation.RequiresApi
 
@@ -38,6 +39,22 @@ internal object PutUpisa {
             else -> false
         }
     }
+}
+
+/** Aplikacija ispred korisnika (1.131), da upis tokom govora stane kad se promeni. */
+internal object PrednjaAplikacija {
+    /**
+     * Tastatura, zavesa i Diktatov okvir nisu prozori aplikacije. Diktatove
+     * providne aktivnosti i sistemski dijalozi jesu, ali korisnik nije presao
+     * u drugu aplikaciju. Null znaci „ne zna se“, a ne „promenjena je“.
+     */
+    fun iz(prozori: List<AccessibilityWindowInfo>, nas: String): String? = prozori
+        .firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isFocused }
+        ?.root?.packageName?.toString()?.takeUnless { it == nas || sistemski(it) }
+
+    private fun sistemski(paket: String) = paket == "android" || paket == "com.android.systemui" ||
+        paket.endsWith(".permissioncontroller") || paket.endsWith(".packageinstaller") ||
+        paket.endsWith(".intentresolver")
 }
 
 /**
@@ -97,6 +114,9 @@ class InsertService : AccessibilityService() {
         }
 
         internal fun generacija(): Long = instance?.editorGeneration?.get() ?: -1
+        internal fun aplikacija(): String? = instance?.let {
+            runCatching { PrednjaAplikacija.iz(it.windows, it.packageName) }.getOrNull()
+        }
         internal fun poljeUzivo(generacija: Long): PoljeUzivo? =
             if (Build.VERSION.SDK_INT >= 33) instance?.let { Veza.polje(it, generacija) } else null
 
