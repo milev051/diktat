@@ -53,6 +53,10 @@ object Potrosnja {
         private var ukupno = 0L
         private var veza = 0
         private var padova = 0
+        private var pauze = 0
+        private var vremeVeze = 0L
+        private var prvaRecMs = 0L
+        private var nastavci = 0
         private val formati = linkedSetOf<String>()
         private var ishod = "ok"
         private var drze = 1               // sama sesija; delovi dodaju svoje
@@ -69,6 +73,9 @@ object Potrosnja {
 
         @Synchronized fun poslato(bajtova: Int) { ukupno += bajtova }
         @Synchronized fun novaVeza() { veza++ }
+        @Synchronized fun trajanjeVeze(ms: Long) { vremeVeze += ms }
+        @Synchronized fun pauza() { pauze++ }
+        @Synchronized fun prvaRec(ms: Long) { prvaRecMs += ms; nastavci++ }
         @Synchronized fun pad() { padova++ }
         @Synchronized fun greska() { if (ishod == "ok") ishod = "greska" }
         @Synchronized fun otkazano() { ishod = "otkazano" }
@@ -90,7 +97,8 @@ object Potrosnja {
                 "zvuk sesija=${sesija ?: "-"} vrsta=$vrsta servis=$servis ishod=$ishod " +
                     "trajanje=${"%.1f".format(Locale.US, pcm / 2.0 / rate)}s " +
                     "format=${formati.joinToString("+").ifEmpty { "-" }} pcm=$pcm " +
-                    "kodirano=$kodirano poslato=$ukupno veza=$veza pad=$padova"
+                    "kodirano=$kodirano poslato=$ukupno veza=$veza pad=$padova" +
+                    if (servis == "soniox") " veza_ms=$vremeVeze pauze=$pauze nastavci=$nastavci prva_rec_ms=$prvaRecMs" else ""
             }
             // Merenje ne sme da obori diktat.
             runCatching { upisi(red) }

@@ -31,6 +31,14 @@ object Ui {
 
     fun Context.dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
+    internal fun pauzaSoniox(context: Context, cfg: Config) = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(switch(context, "Pause sending when I'm silent", cfg.pauseSonioxWhenSilent) {
+            cfg.pauseSonioxWhenSilent = it
+        })
+        addView(body(context, "Experimental for Soniox. Very quiet speech or whispers may not resume sending."))
+    }
+
     internal fun upisUzivo(context: Context, cfg: Config) = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         val stop = switch(context, "Stop when the message is sent", cfg.stopWhenSent) {

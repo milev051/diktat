@@ -83,6 +83,30 @@ class UpisUzivoIzgledTest {
         pilula.sakrij()
     }
 
+    @Test fun prikazPauzeSoniox() {
+        val (kartica, telo) = Ui.card(context, "Recording")
+        telo.addView(Ui.body(context, "Soniox"))
+        snimak("soniox-pre-podesavanja", kartica)
+        val opcija = Ui.pauzaSoniox(context, config)
+        telo.addView(opcija)
+        val prekidac = opcija.getChildAt(0) as MaterialSwitch
+        assertFalse(prekidac.isChecked)
+        snimak("soniox-posle-podesavanja", kartica)
+
+        val pilula = Pilula(app, config, { 600 }) {}
+        pilula.prikazi()
+        val okvir = Pilula::class.java.getDeclaredField("pill").apply { isAccessible = true }
+            .get(pilula) as FrameLayout
+        pilula.pregled("The meeting starts at noon.")
+        ShadowLooper.runUiThreadTasks()
+        snimak("soniox-pre-okvir", okvir)
+        pilula.pregled("Paused, listening on this phone")
+        ShadowLooper.runUiThreadTasks()
+        assertEquals("Paused, listening on this phone", (okvir.getChildAt(0) as TextView).text.toString())
+        snimak("soniox-posle-okvir", okvir)
+        pilula.sakrij()
+    }
+
     @Test fun kasniPrepisDopunjujeIstuStavku() {
         config.historySesije("first", "The draft")
         config.historySesije("second", "The draft")

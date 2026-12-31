@@ -190,10 +190,12 @@ object SonioxStt {
             delimicno = synchronized(konacni) { tekst(konacni) + tekst(privremeni) }.trim()
         }
 
+        var povezanOd: Long? = null
         WSock(endpoint, 20_000).use { ws ->
             veza?.postavi(ws)
             try {
                 ws.connect()
+                povezanOd = System.nanoTime()
                 ws.sendText(setup(key, rate, tok != null).toString())
                 ws.setTimeout(500)
                 val citac = thread(name = "soniox-citac") {
@@ -281,6 +283,7 @@ object SonioxStt {
                 (greska.get() as? KompresijaPala)?.let { throw it }
                 throw prekid(SonioxException("Soniox: ${e.message}", e.retryable))
             } finally {
+                povezanOd?.let { Potrosnja.tekuci()?.trajanjeVeze((System.nanoTime() - it) / 1_000_000) }
                 veza?.skloni(ws)
             }
         }

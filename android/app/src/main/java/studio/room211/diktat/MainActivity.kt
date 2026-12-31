@@ -761,8 +761,10 @@ class MainActivity : AppCompatActivity() {
                 cfg.geminiLivePreview,
             ) { cfg.geminiLivePreview = it })
         }
+        val pauzaSoniox = Ui.pauzaSoniox(this, cfg)
         val showProviderOptions: (String) -> Unit = { provider ->
             val isGemini = GeminiStt.isGeminiProvider(provider)
+            pauzaSoniox.visibility = if (provider == "soniox") View.VISIBLE else View.GONE
             googleRecording.visibility =
                 if (provider == "google" || isGemini) View.VISIBLE else View.GONE
             openAiRecording.visibility = if (provider == "openai") View.VISIBLE else View.GONE
@@ -797,6 +799,7 @@ class MainActivity : AppCompatActivity() {
         )
         box.addView(googleRecording)
         box.addView(geminiRecording)
+        box.addView(pauzaSoniox)
         box.addView(Ui.upisUzivo(this, cfg))
         box.addView(openAiRecording)
         showProviderOptions(cfg.transcriptionProvider)

@@ -209,6 +209,10 @@ class Config(context: Context) {
     val geminiLiveMaxSeconds: Int
         get() = MobilePolicy.MAX_SECONDS
 
+    var pauseSonioxWhenSilent: Boolean
+        get() = prefs.getBoolean("pause_soniox_when_silent", false)
+        set(v) = prefs.edit().putBoolean("pause_soniox_when_silent", v).apply()
+
     var typeWhileSpeaking: Boolean
         get() = prefs.getBoolean("type_while_speaking", false)
         set(v) = prefs.edit().putBoolean("type_while_speaking", v).apply()

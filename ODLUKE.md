@@ -362,3 +362,8 @@
 - Nova opcija samo na telefonu vraća direktan upis na zahtev korisnika. Podrazumevano je isključena. Android 13+ predaje samo potvrđeni tekst preko aktivne veze sa urednikom. Privremeni rep je u okviru. Ako se izgubi tačno polje, okvir pokazuje ceo prepis, a nastavak upisa čeka isto polje. U nepoznato polje ide tekst samo ako u ovoj sesiji još nije bilo upisa. Promenjen ili nepouzdan prefiks posle obnove ostaje u okviru i istoriji.
 - Izabrani tekst, aktivna kompozicija, lozinka, PIN i zaključan ekran blokiraju direktan upis. Ne menjamo vidljivi sadržaj ni poziciju kursora korisnika. Stop koristi samo zatečeni prepis. Zakasneli i dorađeni tekst dopunjuje istu stavku istorije. Pravila 1.101, 1.109, 1.111 i 1.126 ostaju osnova za kraj sesije i istoriju.
 - Podopcija „Stop when the message is sent“ podrazumevano je uključena. Signal je isto polje koje ostane prazno najmanje 180 ms nakon upisa. Dugme za slanje samo ubrzava proveru. Postepeno brisanje i uočena selekcija ne pokreću Stop. Naglo brisanje celog sadržaja bez vidljive selekcije može izgledati kao slanje.
+
+## 2026-12-31 · Lokalna pauza za Soniox (Android 1.129)
+
+- Veza se posle 8 s tišine uredno zatvara i ponovo otvara tek kad lokalni detektor čuje govor. Nova veza dobija 1,5 s zvučnog uvoda. Sesija čuva jednu stavku istorije i završava se posle 10 min uzastopne tišine.
+- Prekidač se objavljuje isključen. I sa nižim pragom najtiši sintetisani šapat nije otkriven. Buka sme da drži vezu otvorenu. Podešavanje se odnosi samo na Soniox. Mac čeka potvrdu rada na telefonu.

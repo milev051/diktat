@@ -130,6 +130,8 @@ class DictationService : Service() {
     private val direktneSesije = mutableMapOf<Int, Direktno>()
     private var poslato = false
     private var zakljucano = false
+    @Volatile private var lokalnaPauza = false
+    private var istekTisine = false
 
     private fun proveriPolje(d: Direktno) {
         if (d.zaustavljeno || !d.radi.compareAndSet(false, true)) return
@@ -154,6 +156,7 @@ class DictationService : Service() {
                     stopRecording()
                     return@post
                 }
+                if (lokalnaPauza) return@post
                 val ceo = TextPolish.glasovneKomande(prepis.vidjeno())
                 val rep = if (stanje == UpisUzivo.Stanje.POLJE) d.upis.rep(ceo) else null
                 pilula.pregled(rep ?: ceo, uPolju = rep != null)
@@ -163,7 +166,7 @@ class DictationService : Service() {
 
     private fun stopDirektno(d: Direktno, ceo: String) {
         val generacija = InsertService.generacija()
-        val sme = !poslato && !zakljucano && !Zakljucavanje.zakljucan(this)
+        val sme = !poslato && !zakljucano && !istekTisine && !Zakljucavanje.zakljucan(this)
         val potvrdaSlanja = poslato
         upisiUToku.incrementAndGet()
         nitUpisa.execute {
@@ -198,7 +201,7 @@ class DictationService : Service() {
         // Osigurac (1.100): traka bez snimanja i bez obrade posle 3 s sama nestaje.
         pilula.jeAktivno = { isRecording || zavrsavaSe() }
         pilula.posleSirocenja = { if (!isRecording) ugasiSve() }
-        pilula.proveraKasnjenja = {
+        pilula.proveraKasnjenja = { !lokalnaPauza &&
             kasnjenje.kasni(android.os.SystemClock.elapsedRealtime())
         }
     }
@@ -304,6 +307,8 @@ class DictationService : Service() {
         session = ++sessionSeq
         poslato = false
         zakljucano = false
+        lokalnaPauza = false
+        istekTisine = false
         direktni = if (cfg.typeWhileSpeaking) Direktno(cfg.stopWhenSent) else null
         direktni?.let { direktneSesije[session] = it }
         pratiSlanje = direktni?.stopNaSlanje == true
@@ -498,7 +503,7 @@ class DictationService : Service() {
                     zapamtiPrikaz(text, prep)
                     // Ceo tekst: okvir sam odbacuje cele stare redove (1.98).
                     if (cfg.geminiLivePreview && direktno == null) handler.post {
-                        if (session == mojaSesija && !zavrsena.get()) pilula.pregled(text)
+                        if (session == mojaSesija && !zavrsena.get() && !lokalnaPauza) pilula.pregled(text)
                     }
                 }
             }
@@ -540,8 +545,41 @@ class DictationService : Service() {
             }
             val ponovo: (() -> Unit)? = direktno?.let { d -> { d.obnova = true } }
             val sirov = if (SonioxStt.enabled(cfg)) {
-                SonioxStt.recognizeStream(cfg, onUpdate = onUpdate, veza = mojaVeza,
-                    onStable = if (direktno != null) ::stabilno else null, onReconnect = ponovo, komadi = izvor)
+                if (!cfg.pauseSonioxWhenSilent) {
+                    SonioxStt.recognizeStream(cfg, onUpdate = onUpdate, veza = mojaVeza,
+                        onStable = if (direktno != null) ::stabilno else null, onReconnect = ponovo, komadi = izvor)
+                } else {
+                    val pauziranje = PauzaSoniox(cfg.sampleRate, android.os.SystemClock::elapsedRealtime,
+                        naPauzu = { pauza ->
+                            if (pauza) b.pauza()
+                            if (!zavrsena.get() && session == mojaSesija) {
+                                lokalnaPauza = pauza
+                                handler.post {
+                                    if (!zavrsena.get() && session == mojaSesija && lokalnaPauza == pauza) {
+                                        if (pauza) pilula.pregled("Paused, listening on this phone")
+                                        else pilula.pregled(prep.vidjeno())
+                                    }
+                                }
+                            }
+                        }, naIstek = {
+                            val krajPauze = java.util.concurrent.CountDownLatch(1)
+                            handler.post {
+                                try {
+                                    if (session == mojaSesija && !zavrsena.get()) {
+                                        istekTisine = true
+                                        stopRecording()
+                                        toast("Stopped after 10 minutes of silence. The transcript is saved in history.")
+                                    }
+                                }
+                                finally { krajPauze.countDown() }
+                            }
+                            krajPauze.await(2, java.util.concurrent.TimeUnit.SECONDS)
+                        }, naPrvuRec = b::prvaRec)
+                    pauziranje.prepisi(izvor, onUpdate, ::stabilno) { audio, prikaz, potvrda ->
+                        SonioxStt.recognizeStream(cfg, onUpdate = prikaz, veza = mojaVeza,
+                            onStable = potvrda, onReconnect = ponovo, komadi = audio)
+                    }
+                }
             } else {
                 var finalni = ""
                 GeminiStt.recognizeStream(cfg, onUpdate = onUpdate, veza = mojaVeza,
@@ -721,11 +759,12 @@ class DictationService : Service() {
             cfg.nedovrseniPrepis = clean
             if (d != null) cfg.historySesije(d.istorija, clean) else cfg.addHistory(clean)
             val upis = if (cfg.trailingSpace) TextPolish.zavrsiRazmakom(clean) else clean
-            if (d == null) upisiUPolje(upis) { upisano ->
+            if (d == null && !istekTisine) upisiUPolje(upis) { upisano ->
                 if (javi) toast(if (upisano) "Connection stalled. The visible text was inserted."
                                 else "Connection stalled. The visible text is saved in history.")
             }
         }
+        if (istekTisine) cfg.nedovrseniPrepis = ""
         if (d != null) stopDirektno(d, TextPolish.glasovneKomande(tekst))
         pending.set(0)
         busy = false

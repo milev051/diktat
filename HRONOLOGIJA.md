@@ -129,3 +129,6 @@ Format: `- **Šta:** … · **Modeli/alati:** … · **Zašto / pouka:** …` po
 
 ## 2026-12-31
 - **Šta:** Diktat 1.128 vraća izborni Android upis potvrđenog teksta tokom govora i Stop nakon pražnjenja istog polja. · **Modeli/alati:** Codex, Android AccessibilityInputConnection, Gradle, Robolectric, Python. · **Zašto / pouka:** Korisnik želi da vidi prepis u izabranom polju i da slanje prekine snimanje. Nepouzdana predaja ostaje u okviru i jednoj stavci istorije; sistemski signal Send nije dostupan svim aplikacijama.
+
+## 2026-12-31
+- **Šta:** Android 1.129 dodaje eksperimentalnu lokalnu pauzu za Soniox i beleži trajanje veza, pauze i prvi rezultat. · **Modeli/alati:** Codex, Kotlin, sintetički govor i šapat, PCM16 16 kHz, Gradle i Robolectric. · **Zašto / pouka:** Otvorena veza tokom tišine i dalje troši ulazne tokene. Stari prag nije prepoznao tih govor i šapat u probi, a ni osetljiviji nije uhvatio najslabiji šapat. Prekidač je zato isključen. Rezultati u `docs/soniox-pauza-tisine.md`.

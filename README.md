@@ -11,6 +11,11 @@ Posle svake izmene u ovom projektu **uvek** uradi ceo ciklus objave:
    `gh release create vX.Y android/app/build/outputs/apk/release/app-release.apk -R milev051/diktat -t "Diktat X.Y" --target main`
 6. Lokalno instaliraj izmene na Mac: `./make_app.sh kod` (posle objave, da instalirana kopija dobije tačnu oznaku verzije bez zastavice `LOKALNA-POPRAVKA`).
 
+## 1.129: lokalna pauza za Soniox (Android)
+
+- Eksperimentalni prekidač „Pause sending when I'm silent“ je isključen dok se na telefonu ne potvrdi da vrlo tih govor pouzdano nastavlja upis. Posle osam sekundi tišine Soniox završava strim, a mikrofon nastavlja lokalno. Nastavak šalje najmanje 1,5 s zvuka ispred prepoznatog govora. Posle deset minuta tišine diktat se zaustavlja i prepis čuva u istoriji.
+- Dnevnik odvaja ukupno trajanje snimljenog zvuka, trajanje otvorenih Soniox veza, pauze, bajtove i vreme prvog rezultata po nastavku. Ako je nastavaka više, `prva_rec_ms` je zbir vremena, a `nastavci` njihov broj. [Merenja i ograničenja](docs/soniox-pauza-tisine.md).
+
 ## 1.128: upis tokom govora (Android)
 
 - „Type into the field while speaking“ je podrazumevano isključen. Na Androidu 13+ uz Pristupačnost, potvrđeni delovi se predaju aktivnom polju. Kad polje nestane, ceo prepis je ponovo u okviru. Posle prvog upisa samo isto polje dobija nastavak. Tekst se čuva u istoriji i nikad se ne kopira automatski.
