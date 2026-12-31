@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="sr-Latn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Diktat i Pozivi: izgled Agent Deska</title>
+<style>
+/* Vrednosti iz Agent Deska (public/style.css): skala uglova red 3, font i površine red 4,
+   stanja u toku/čeka/gotovo/greška redovi 1171, 1175, 1593, izabrano red 438, glas red 1542.
+   Agent Desk nema svetlu temu, pa su svetle vrednosti izvedene za ovaj prototip. */
+:root{--r-sm:10px;--r-md:14px;--r-lg:20px;--r-krug:50%}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#2a2a2d;color:#eee;font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+button,select,input{font:inherit;color:inherit}button{cursor:pointer}
+#biraci{display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:center;padding:14px}
+#biraci div{display:flex;flex-wrap:wrap;gap:4px}
+#biraci button{min-height:48px;padding:0 14px;border:1px solid #555;border-radius:var(--r-md);background:#1b1b1b}
+#biraci button[aria-pressed=true]{background:#23374b;border-color:#8dbcf0}
+#telefon{position:relative;width:393px;max-width:100%;height:852px;margin:0 auto 30px;overflow:hidden;border-radius:34px;background:var(--bg);color:var(--t)}
+.cist{background:none}.cist #biraci{display:none}.cist #telefon{margin:0;border-radius:0;height:100vh}
+
+#telefon{--bg:#000;--k:#151515;--c:#252525;--l:#2c2c2c;--lc:#3a3a3a;--t:#eee;--m:#a6a6a6;
+ --a:#8dbcf0;--ab:#23374b;--at:#d9eafc;--na:#10243b;
+ --run:#f4c75b;--runb:#3e3824;--ok:#98cfa6;--okb:#1a2e21;--wait:#8dbcf0;--waitb:#1a2a3a;--bad:#ff8d85;--badb:#2b1215;--paz:#ffc35c;--pazb:#3d2210;
+ --glas:#182f46;--glast:#eef5ff;--glasl:#3c607e;--app:#0d0d0d}
+#telefon[data-t=svetla]{--bg:#fff;--k:#f5f5f5;--c:#e9e9e9;--l:#dedede;--lc:#c4c4c4;--t:#161616;--m:#595959;
+ --a:#1d5a96;--ab:#d8e9fa;--at:#0f3a63;--na:#fff;
+ --run:#735000;--runb:#fff0c4;--ok:#1b6636;--okb:#def3e4;--wait:#1d5a96;--waitb:#e0eefb;--bad:#ab221b;--badb:#fde6e4;--paz:#8a4300;--pazb:#ffe7d1;
+ --glas:#d8e9fa;--glast:#0f2c4a;--glasl:#8ab4dc;--app:#f0f0f0}
+#telefon[data-v="2"]{--bg:#121318;--k:#1e1f25;--c:#292a2f;--l:#33353d;--lc:#5a5d68;--t:#e3e2e9;--m:#c5c6d0;
+ --a:#b0c6ff;--ab:#2f4578;--at:#dae2ff;--na:#152e60;--wait:#c5c6d0;--glas:#1e1f25;--glast:#e3e2e9;--glasl:#44464f;--app:#0e0f13}
+#telefon[data-v="2"][data-t=svetla]{--bg:#faf8ff;--k:#f0eff7;--c:#e4e3eb;--l:#d6d6e0;--lc:#8f919c;--t:#1a1b21;--m:#44464f;
+ --a:#435e91;--ab:#d8e2ff;--at:#1a3563;--na:#fff;--wait:#44464f;--glas:#f0eff7;--glast:#1a1b21;--glasl:#c5c6d0;--app:#e9e7ef}
+
+.ekran{position:absolute;inset:0;overflow:auto;padding:38px 16px 32px;scrollbar-width:none}
+.traka{position:absolute;z-index:9;top:0;left:0;right:0;height:32px;padding:8px 22px;display:flex;justify-content:space-between;font-size:12px;background:var(--bg)}
+.kart,.dug,.sel,.polje,.prek i,.okvir,.dij,.stanje,.poz,.toast,.seg button,.seg,.balon{corner-shape:squircle}
+.kart{background:var(--k);border:1px solid var(--l);border-radius:var(--r-lg);padding:4px 14px;margin-bottom:12px}
+h1{font-size:26px;font-weight:600;margin:14px 4px 12px}h2{font-size:16px;font-weight:600;margin:12px 0 8px}h3{font-size:14px;margin:14px 0 2px}
+p{margin:0;color:var(--m);font-size:13.5px}
+.dug{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;padding:6px 12px;border:1px solid var(--lc);border-radius:var(--r-md);background:var(--c);color:var(--t);font-weight:500;text-align:center}
+.dug.glavno{background:var(--ab);border-color:var(--a);color:var(--at)}
+.dug.paz{background:var(--pazb);border-color:var(--paz);color:var(--paz);justify-content:flex-start}
+.dug+.dug{margin-top:8px}.par{display:flex;gap:8px;margin:8px 0}.par .dug{margin:0;flex:1}
+.ver{min-height:64px;flex-direction:column;gap:0;margin-bottom:8px}.ver small{font-size:13px;color:var(--m);font-weight:400}
+.ver.nova{background:var(--okb);border-color:var(--ok)}.ver.nova small{color:var(--ok)}
+.prek{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:6px 0;border:0;background:none;text-align:left}
+.prek>span{flex:1}.prek small{display:block;color:var(--m);font-size:12.5px}
+.prek i{flex:none;width:52px;height:32px;border:2px solid var(--lc);border-radius:12px;background:var(--c);position:relative}
+.prek i::after{content:"";position:absolute;left:4px;top:4px;width:20px;height:20px;border-radius:7px;corner-shape:squircle;background:var(--m);font:700 13px/20px system-ui;text-align:center;color:var(--na)}
+.prek[aria-checked=true] i{background:var(--a);border-color:var(--a)}
+.prek[aria-checked=true] i::after{content:"✓";left:24px;background:var(--na);color:var(--a)}
+.prek:disabled{opacity:.5}
+.red+.red,.crta{border-top:1px solid var(--l)}.opis{padding:0 0 12px}
+.sel,.polje{width:100%;height:52px;padding:0 14px;border:1px solid var(--lc);border-radius:var(--r-md);background:var(--c)}
+label.k{display:block;margin:12px 0;font-size:13px;color:var(--m)}label.k>*{color:var(--t);font-size:15px;margin-top:4px}
+.klj{display:flex;gap:8px;align-items:end;margin:12px 0}.klj label{flex:1;margin:0}.klj .dug{width:52px;min-height:52px}
+.klj .dug.ok{color:var(--ok);border-color:var(--ok);background:var(--okb)}
+.ist{max-height:300px;overflow:auto;padding:0 14px}
+.ist button{display:block;width:100%;min-height:52px;border:0;background:none;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ist button+button{border-top:1px solid var(--l)}
+/* druga aplikacija ispod okvira */
+.tudja{background:var(--app);padding-top:210px}.balon{max-width:78%;padding:10px 14px;border-radius:var(--r-lg);background:var(--c);margin:8px 0}.balon.ja{margin-left:auto}
+.unos{position:absolute;left:12px;right:12px;bottom:26px;min-height:52px;padding:14px;border:1px solid var(--lc);border-radius:var(--r-md);corner-shape:squircle;background:var(--k);color:var(--m)}
+.okvir{position:absolute;z-index:3;left:10px;right:10px;top:40px;padding:14px 18px;border:1px solid var(--glasl);border-radius:24px;background:color-mix(in srgb,var(--glas) 92%,transparent);color:var(--glast);font-size:16px;line-height:1.45;display:flex;gap:12px}
+.okvir svg{flex:none;width:20px;height:20px;margin-top:2px;color:var(--a)}
+[data-v="2"] .okvir svg{color:var(--paz)}
+.okvir.kasni{background:color-mix(in srgb,var(--runb) 94%,transparent);border:2px solid var(--run);color:var(--t)}#telefon .okvir.kasni svg{color:var(--run)}
+.okvir.mala{left:50%;right:auto;transform:translateX(-50%);white-space:nowrap}
+.okvir.kraj{background:color-mix(in srgb,var(--okb) 94%,transparent);border-color:var(--ok);color:var(--t)}#telefon .okvir.kraj svg{color:var(--ok)}
+.dij{position:absolute;z-index:4;left:16px;right:16px;background:var(--k);border:1px solid var(--l);border-radius:24px;padding:14px 16px;max-height:88%;overflow:auto}
+.veo{position:absolute;inset:0;background:#0009;z-index:3}
+.zag{display:flex;align-items:center;justify-content:space-between;font-weight:600}
+.tekstd{min-width:48px;min-height:48px;padding:0 10px;border:0;background:none;color:var(--a);font-weight:600}
+.pan{display:flex;border-top:1px solid var(--l)}.pan>button:first-child{flex:1;min-width:0;min-height:60px;padding:8px 0;border:0;background:none;text-align:left}
+.pan b{display:block;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pan small{color:var(--m)}
+.seg{display:flex;border:1px solid var(--lc);border-radius:var(--r-md);overflow:hidden;margin:6px 0 8px}
+.seg button{flex:1;min-height:48px;border:0;background:var(--c)}.seg button[aria-pressed=true]{background:var(--ab);color:var(--at);font-weight:600}
+input[type=range]{width:100%;height:48px;margin:0;accent-color:var(--a)}
+.poz{border:1px solid var(--l);border-radius:var(--r-lg);padding:12px;margin:10px 0;background:var(--c)}
+.poz strong{display:block;font-size:16px}.stanje{display:inline-flex;gap:6px;align-items:center;margin-top:6px;font-size:13.5px;font-weight:600}
+.stanje svg{width:16px;height:16px;flex:none}
+.s-run{color:var(--run)}.s-ok{color:var(--ok)}.s-wait{color:var(--wait)}.s-bad{color:var(--bad)}
+[data-v="1"] .poz.run{background:var(--runb);border-color:var(--run)}[data-v="1"] .poz.ok{background:var(--okb)}[data-v="1"] .poz.wait{background:var(--waitb)}[data-v="1"] .poz.bad{background:var(--badb);border-color:#7d363d}
+[data-v="1"] .poz:is(.run,.ok,.wait,.bad) p{color:var(--t)}
+.rad{display:flex;align-items:center;gap:12px;min-height:48px}.rad input{width:22px;height:22px;accent-color:var(--a)}
+pre{white-space:pre-wrap;font:12px/1.5 ui-monospace,monospace;color:var(--m);margin:8px 0}
+.repl{margin:10px 0;line-height:1.5}.repl small{font-variant-numeric:tabular-nums;color:var(--m)}.repl b{color:var(--a)}.repl.j b{color:var(--t)}
+.toast{position:absolute;z-index:9;left:50%;bottom:84px;transform:translateX(-50%);padding:12px 18px;border-radius:var(--r-md);background:var(--t);color:var(--bg);white-space:nowrap}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+</style></head><body>
+<nav id="biraci"></nav><main id="telefon"></main>
+<script>
+const q=new URLSearchParams(location.search);
+const S={v:q.get('v')||'1',t:q.get('t')||'tamna',e:q.get('e')||'diktat',o:q.get('o')||'tekst',servis:'soniox',
+ p:{upis:1,stop:1,mala:1,kvac:0,skr:1,int:1,pauza:0,komp:1,ukljuceno:1,isto:1,rucica:1,vibracija:1},strana:'both',izmena:'left',kl:{Position:49,'Strip length':84,'Strip width':22},nacin:0,nova:0,poziv:1,zam:0};
+if(q.has('cist'))document.documentElement.className='cist';
+const I={mik:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',sat:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',ok:'<path d="m5 12 5 5 9-10"/>',bad:'<path d="M12 3 2 20h20zM12 10v4M12 17v.5"/>',run:'<path d="M20 12a8 8 0 1 1-3-6.200M17 2v4h-4"/>'};
+const ik=n=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`;
+const D=[['Can we move the meeting to Thursday at ten','18:42'],['Buy milk, bread and two lemons on the way home','17:05'],['The second draft is ready, I will send it tonight','14:31'],['Remind Jovan about the blue bicycle','11:20'],['Ideas for the workshop: short intro, then practice','30 Dec, 20:14'],['Call the workshop before noon','30 Dec, 09:02'],['Thanks, that works for me','29 Dec, 16:48']];
+const P=[{i:'Mila Probić',m:'31.12. 18:20 · 4:12 · snimač telefona',k:'run',s:'prepisuje se…'},{i:'Petar Probić',m:'31.12. 16:05 · 1:48 · mikrofon',k:'ok',s:'prepisan'},{i:'Servis bicikala',m:'31.12. 12:31 · 2:26 · snimač telefona',k:'wait',s:'čeka internet'},{i:'Ana Izmišljena',m:'30.12. 19:44 · 6:03 · uvezen',k:'bad',s:'greška: snimak nije mogao da se pročita'},{i:'Jovan Primer',m:'30.12. 10:12 · 0:52 · snimač telefona',k:'',s:''}];
+const R=[['00:01',1,'Halo, dobar dan, ovde servis bicikala.'],['00:05',0,'Dobar dan. Zovem zbog plavog bicikla, ostavio sam ga u ponedeljak.'],['00:11',1,'Samo trenutak da pogledam.'],['00:14',0,'Hvala, čekam.'],['00:22',1,'Gotov je. Zamenili smo lanac i podesili kočnice.'],['00:29',0,'Odlično, mogu li da dođem danas do pet?'],['00:34',1,'Može, radimo do šest.'],['00:37',0,'Vidimo se, prijatno.']];
+const sw=(k,n,o,off)=>`<button class="prek" role="switch" aria-checked="${!!S.p[k]}" data-p="${k}" ${off?'disabled':''}><span>${n}${o?`<small>${o}</small>`:''}</span><i></i></button>`;
+const red=x=>`<div class="red">${x}</div>`;
+const d=(n,a,c='')=>`<button class="dug ${c}" data-a="${a}">${n}</button>`;
+const E={
+diktat(){const s=S.servis,gem=s=='gemini_live';return `<div class="ekran">
+<button class="dug ver ${S.nova?'nova':''}" data-a="ver">Version 1.132<small>${S.nova?'↓ Update 1.133 available, tap to install':'Up to date'}</small></button>
+${d('Start from edge','e:ivica')}${d('Stop and restart Diktat','t:Diktat')}
+<div class="kart" style="margin-top:12px">${red(sw('upis','Type into the field while speaking')+'<p class="opis">Requires Android 13+, Accessibility, and a compatible text field. Otherwise, the transcript is saved in history.</p>')}${S.p.upis?red(sw('stop','Stop when the message is sent')):''}</div>
+<div class="kart">${[['mala','Lowercase'],['kvac','Remove diacritics'],['skr','Abbreviations'],['int','Remove punctuation']].map(x=>red(sw(...x))).join('')}</div>
+<div class="kart"><select class="sel" style="margin:12px 0 0" aria-label="Transcription service">${[['gemini_live','Gemini Transcribe Live 1'],['google','Google Speech-to-Text'],['soniox','Soniox']].map(x=>`<option value="${x[0]}" ${s==x[0]?'selected':''}>${x[1]}</option>`).join('')}</select>
+${gem?`<div class="klj"><label class="k"><input class="polje" style="margin:0" type="password" value="primer-kljuca" aria-label="Gemini API key"></label><button class="dug ok" aria-label="Gemini key works" data-a="t:Gemini key works">✓</button></div>`:''}
+${s=='soniox'?`<label class="k">Soniox API key<input class="polje" type="password" value="primer-kljuca"></label>${red(sw('pauza',"Pause sending when I'm silent")+'<p class="opis">Experimental for Soniox. Very quiet speech or whispers may not resume sending.</p>')}`:''}
+<div class="crta" style="margin-top:12px">${sw('komp','Compress audio','',gem)}${gem?'<p class="opis">No effect with Gemini: it accepts only uncompressed audio.</p>':''}</div></div>
+<div style="margin-bottom:12px">${d('! Allow: Display over other apps','t:Display over other apps','paz')}${d('! Allow: Notifications','t:Notifications','paz')}</div>
+<div class="kart ist">${D.map((x,i)=>`<button data-a="t:Copied.">${i+1}. ${x[0]}</button>`).join('')}</div></div>`},
+tudja:()=>`<div class="ekran tudja"><div class="balon">Are we still on for this week?</div><div class="balon ja">Yes, just checking the day.</div><div class="balon">Great, tell me what suits you.</div><div class="unos">${S.e=='snima'&&S.o=='tekst'?'<span style="color:var(--t)">can we move the meeting to thursday at ten</span>':'Message'}</div></div>`,
+snima(){const o={slusa:['','mik','Listening…'],tekst:['','mik','can we move the meeting to thursday at ten, i have to pick up the blue bicycle first and then i will come straight to the office'],kasni:['kasni','sat','can we move the meeting to thursday at ten'],mala:['mala','mik','Recording…'],kraj:['kraj','ok','Saved in history']}[S.o];
+return E.tudja()+`<div class="okvir ${o[0]}">${ik(o[1])}<span>${o[2]}</span></div>`},
+poslednji:()=>E.tudja()+`<div class="dij" style="top:150px;padding:4px 16px 8px"><div class="zag">Recent dictations<button class="tekstd" data-a="e:diktat">Settings</button></div>${D.map(x=>`<div class="pan"><button data-a="e:poslednji"><b>${x[0]}</b><small>${x[1]}</small></button><button class="tekstd" aria-label="Copy" data-a="t:Copied"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button></div>`).join('')}</div>`,
+ivica(){const off=!S.p.ukljuceno,seg=(k,l)=>`<div class="seg">${l.map(x=>`<button data-g="${k}:${x[0]}" aria-pressed="${S[k]==x[0]}" ${off?'disabled':''}>${x[1]}</button>`).join('')}</div>`;
+return E.diktat()+`<div class="veo"></div><div class="dij" style="top:46px"><b>Start from edge</b><p>Swipe to start or stop. Swipe and hold for recent dictations.</p>${sw('ukljuceno','Enabled')}<div ${off?'style="opacity:.45"':''}><div class="crta" style="padding-top:8px">Screen side</div>${seg('strana',[['left','Left'],['right','Right'],['both','Both']])}
+${S.strana=='both'?'<p>Back still works outside the bars.</p>'+sw('isto','Same position on both sides','',off)+(S.p.isto?'':'Edit'+seg('izmena',[['left','Left'],['right','Right']])):''}
+${[['Position',0,100,'%'],['Strip length',48,400,'dp'],['Strip width',12,48,'dp']].map(x=>`<div class="zag" style="font-weight:400"><span>${x[0]}</span><span>${S.kl[x[0]]} ${x[3]}</span></div><input type="range" aria-label="${x[0]}" data-k="${x[0]}" min="${x[1]}" max="${x[2]}" value="${S.kl[x[0]]}" ${off?'disabled':''}>`).join('')}
+${S.kl['Strip length']>200?'<p>Android blocks Back only on the middle 200 dp. Elsewhere on the strip, Back may still trigger.</p>':''}
+${red(sw('rucica','Visible handle','The swipe still works when this is off.',off))}${red(sw('vibracija','Vibration','',off))}</div>${d('Done','e:diktat')}</div>`},
+pozivi:()=>`<div class="ekran"><button class="dug ver ${S.nova?'nova':''}" data-a="ver">Verzija 1.9<small>${S.nova?'↓ Nova verzija 1.10':'Imaš najnoviju verziju'}</small></button><h1>Pozivi</h1>
+<div class="kart"><h2 style="color:var(--paz)">! Nedostaju dozvole</h2><b>Kontakti (opciono)</b><p>Da u prepisu vidiš ime i kad ga nema u dnevniku poziva. Imena iz kontakata ostaju na telefonu. Bez dozvole prepis i dalje radi.</p><div class="par">${d('Dozvoli','t:Kontakti','paz').replace('dug paz','dug paz" style="justify-content:center')}</div></div>
+<div class="kart"><h2>Snimljeni pozivi</h2><div class="par">${d('Dodaj snimak','t:Dodaj snimak')}${d('Osveži','t:Osveži')}</div>
+${P.map((x,i)=>`<div class="poz ${x.k}" data-m="${i}"><strong>${x.i}</strong><p>${x.m}</p>${x.s?`<span class="stanje s-${x.k}">${ik(x.k=='wait'?'sat':x.k)}${x.s}</span>`:''}<div class="par" style="margin-bottom:0">${d('Pusti','t:Pusti')}${x.k=='ok'?d('Prepis','r:'+i,'glavno'):x.k=='run'||x.k=='wait'?d('Otkaži','x:'+i):d('Prepiši','w:'+i,'glavno')}</div></div>`).join('')}</div>
+<div class="kart"><h2>Podešavanja</h2><label class="k">Gemini API ključ<input class="polje" type="password" value="primer-kljuca"></label><p>Besplatan ključ se pravi na aistudio.google.com/apikey. Snimak ide Google-u samo kad izabereš prepis.</p><div class="par">${d('Sačuvaj','t:Sačuvano','glavno')}</div>
+<h3>Način snimanja</h3>${['Zvuk poziva iz telefona, pa mikrofon','Samo mikrofon','Samo ugrađeno snimanje telefona'].map((x,i)=>`<label class="rad"><input type="radio" name="n" value="${i}" ${S.nacin==i?'checked':''}>${x}</label>`).join('')}
+<p>Zvuk poziva čuje oba smera, ali ga mnogi telefoni ne puštaju aplikacijama; tada snimanje samo pređe na mikrofon. Mikrofon jasno čuje tebe, a sagovornika samo na zvučniku. Ugrađeno snimanje (Samsung: Telefon → ⋮ → Podešavanja → Snimanje poziva) čuje oba smera, a aplikacija njegove snimke pronalazi sama.</p><div class="par">${d('Otvori podešavanja poziva u Telefonu','t:Telefon')}</div><p class="opis">Prepis kreće samo na dugme „Prepiši“ kod poziva. Bez interneta čeka i kreće čim se veza vrati.</p></div>
+<div class="kart"><h2>Dnevnik snimanja</h2><p>Šta se dešavalo tokom poslednjih poziva, najnovije gore. Ako poziv nije snimljen, kopiraj ovo i pošalji.</p><pre>31.12. 18:24 kraj poziva, snimak pronađen
+31.12. 18:20 početak poziva</pre><div class="par">${d('Kopiraj','t:Kopirano')}${d('Obriši','t:Obriši')}</div></div></div>`,
+prepis(){const x=P[S.poziv];return E.pozivi()+`<div class="veo"></div><div class="dij" style="top:70px"><h2 style="font-size:21px;margin:4px 0 8px">${x.i}</h2>${R.map(r=>{const ja=r[1]^S.zam;return `<div class="repl ${ja?'j':''}"><small>[${r[0]}]</small> <b>${ja?'Ja':x.i}:</b> ${r[2]}</div>`}).join('')}<div class="par crta" style="padding-top:12px">${d('Podeli','t:Podeli')}${d('Zatvori','e:pozivi')}${d('Kopiraj','kop','glavno')}</div></div>`},
+meni(){const x=P[S.poziv],l=[];if(x.k=='ok')l.push(['Prepiši ponovo','w:'+S.poziv],['Zameni govornike','zam']);l.push(['Podeli snimak','t:Podeli snimak']);if(!x.m.includes('snimač'))l.push(['Obriši snimak','bris']);else if(x.k=='ok')l.push(['Obriši prepis','t:Obriši prepis']);
+return E.pozivi()+`<div class="veo" data-a="e:pozivi"></div><div class="dij" style="top:220px"><h2>${x.i}</h2>${l.map(y=>d(y[0],y[1])).join('')}</div>`},
+bris:()=>E.pozivi()+`<div class="veo"></div><div class="dij" style="top:280px"><h2>Obrisati snimak i prepis?</h2><div class="par">${d('Ne','e:pozivi')}${d('Obriši','e:pozivi')}</div></div>`};
+const T=document.getElementById('telefon'),B=document.getElementById('biraci');
+function crtaj(drzi){const y=drzi?T.querySelector('.ekran')?.scrollTop:0;T.dataset.v=S.v;T.dataset.t=S.t;T.lang=/pozivi|prepis|meni|bris/.test(S.e)?'sr-Latn':'en';
+T.innerHTML='<div class="traka"><span>18:54</span><span>5G</span></div>'+E[S.e]();T.querySelector('.ekran').scrollTop=y||0;
+const g=(k,l)=>`<div>${l.map(x=>`<button data-g="${k}:${x[0]}" aria-pressed="${S[k]==x[0]}">${x[1]}</button>`).join('')}</div>`;
+B.innerHTML=g('v',[['1','1 Agent Desk'],['2','2 Isto, ali mirnije']])+g('t',[['tamna','Tamna'],['svetla','Svetla']])+g('e',[['diktat','Diktat: glavna'],['snima','Diktat: snima'],['poslednji','Poslednji diktati'],['ivica','Start from edge'],['pozivi','Pozivi: spisak'],['prepis','Pozivi: transkript'],['meni','Pozivi: dug pritisak']])+(S.e=='snima'?g('o',[['slusa','Sluša'],['tekst','Tekst'],['kasni','Prepis kasni'],['mala','Druga aplikacija'],['kraj','Sačuvano']]):'')+g('nova',[[0,'Ažurno'],[1,'Ima nova verzija']])}
+let tt;function toast(x){T.querySelector('.toast')?.remove();T.insertAdjacentHTML('beforeend',`<div class="toast" role="status">${x}</div>`);clearTimeout(tt);tt=setTimeout(()=>T.querySelector('.toast')?.remove(),1600)}
+const stanje=(i,k,s)=>{P[i].k=k;P[i].s=s};let dugo=0,tajmer;
+document.addEventListener('click',e=>{if(dugo){dugo=0;return}const b=e.target.closest('[data-g],[data-p],[data-a]');if(!b||b.disabled)return;
+if(b.dataset.g){const[k,v]=b.dataset.g.split(':');S[k]=k=='nova'?+v:v;return crtaj(k!='e')}
+if(b.dataset.p){S.p[b.dataset.p]^=1;return crtaj(1)}
+const[a,...r]=b.dataset.a.split(':'),x=r.join(':');
+if(a=='e'){S.e=x;crtaj()}else if(a=='t')toast(x);else if(a=='ver'){S.nova^=1;crtaj(1)}else if(a=='r'){S.poziv=+x;S.e='prepis';crtaj(1)}
+else if(a=='x'){stanje(x,'','');crtaj(1)}else if(a=='w'){stanje(x,'run','prepisuje se…');S.e='pozivi';crtaj(1);setTimeout(()=>{if(P[x].k=='run'){stanje(x,'ok','prepisan');crtaj(1)}},2500)}
+else if(a=='zam'){S.zam^=1;S.e='pozivi';crtaj(1);toast('Govornici su zamenjeni')}else if(a=='bris'){S.e='bris';crtaj(1)}else if(a=='kop'){S.e='pozivi';crtaj(1);toast('Kopirano')}});
+document.addEventListener('pointerdown',e=>{dugo=0;clearTimeout(tajmer);const m=e.target.closest('[data-m]');if(m&&!e.target.closest('button'))tajmer=setTimeout(()=>{dugo=1;S.poziv=+m.dataset.m;S.e='meni';crtaj(1)},500)});
+for(const n of['pointerup','pointercancel','scroll'])document.addEventListener(n,()=>clearTimeout(tajmer),true);
+document.addEventListener('change',e=>{if(e.target.matches('select')){S.servis=e.target.value;crtaj(1)}else if(e.target.name=='n')S.nacin=+e.target.value;else if(e.target.dataset.k){S.kl[e.target.dataset.k]=+e.target.value;crtaj(1)}});
+crtaj();
+</script></body></html>
