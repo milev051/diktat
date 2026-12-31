@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="sr-Latn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Diktat: upis uz kursor</title>
+<style>
+:root{--bg:#111318;--pov:#1d2024;--pov2:#282a2f;--linija:#44474e;--tekst:#e2e2e9;--prig:#a9abb4;--ak:#adc6ff;--naak:#102f60;--ja:#2b4678}
+*{box-sizing:border-box}
+body{margin:0;background:#0b0c10;color:var(--tekst);font:16px/1.4 Roboto,"Helvetica Neue",Arial,sans-serif;display:flex;flex-direction:column;align-items:center;gap:14px;padding:16px 10px 28px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible{outline:2px solid var(--ak);outline-offset:2px}
+.izbor{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.izbor button{min-height:44px;padding:0 16px;border:1px solid var(--linija);border-radius:22px}
+.izbor button[aria-pressed=true]{background:var(--ak);color:var(--naak);border-color:var(--ak)}
+#opis{margin:0;color:var(--prig);max-width:380px;text-align:center;font-size:14px;min-height:40px}
+#tel{position:relative;width:min(390px,100%);height:780px;background:var(--bg);border:1px solid var(--linija);border-radius:36px;overflow:hidden;display:flex;flex-direction:column}
+.status{height:34px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:0 24px;font-size:13px;color:var(--prig)}
+.app{flex:1;min-height:0;display:flex;flex-direction:column}
+.app[hidden]{display:none}
+.zag{flex:none;padding:10px 18px 12px;border-bottom:1px solid var(--pov2);font-weight:500;font-size:18px}
+.zag small{display:block;color:var(--prig);font-weight:400;font-size:13px}
+.tok{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:8px;justify-content:flex-end}
+.p{max-width:78%;padding:9px 13px;border-radius:18px;background:var(--pov2);align-self:flex-start}
+.p.ja{background:var(--ja);align-self:flex-end}
+.unos{flex:none;display:flex;gap:8px;align-items:flex-end;padding:8px 10px}
+.polje{flex:1;min-height:46px;max-height:118px;overflow:auto;border-radius:23px;background:var(--pov2);padding:11px 16px;text-align:left;cursor:text;border:1px solid transparent;overflow-wrap:anywhere}
+.polje.fokus{border-color:var(--ak)}
+.hint{color:var(--prig)}
+.kur{display:inline-block;width:2px;height:1.15em;background:var(--ak);vertical-align:-.2em;animation:trep 1s steps(1) infinite}
+.tri{display:inline-flex;gap:3px;margin-left:5px;vertical-align:.12em}
+.tri i{width:5px;height:5px;border-radius:50%;background:var(--ak);animation:puls 1.2s infinite}
+.tri i:nth-child(2){animation-delay:.18s}.tri i:nth-child(3){animation-delay:.36s}
+.salji{flex:none;width:46px;height:46px;border-radius:50%;background:var(--ak);color:var(--naak);font-size:13px;font-weight:600}
+.tast{flex:none;background:var(--pov);padding:8px 5px 10px;display:grid;gap:6px}
+.tast div{display:flex;gap:5px;justify-content:center}
+.tast span{flex:1;max-width:34px;height:36px;border-radius:6px;background:var(--pov2);display:grid;place-items:center;font-size:15px}
+.tast .raz{max-width:210px;flex:6}
+.tast.krije{display:none}
+.nav{flex:none;display:flex;justify-content:space-around;background:var(--pov);padding:6px 8px 12px;font-size:14px}
+.nav button{min-height:44px;padding:0 12px;border-radius:22px;color:var(--ak)}
+#okvir{position:absolute;z-index:3;top:44px;left:10px;right:10px;padding:14px 18px;border-radius:20px;background:rgba(23,23,23,.92);border:1px solid #3a3a3a;color:#f2f2f2;pointer-events:none}
+#okvir[hidden],#mala[hidden],#tacka[hidden]{display:none}
+#mala{position:absolute;z-index:3;top:42px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:18px;background:rgba(23,23,23,.92);border:1px solid #3a3a3a;color:#f2f2f2;font-size:14px;pointer-events:none;white-space:nowrap}
+#mala i,#tacka{width:8px;height:8px;border-radius:50%;background:var(--ak);animation:puls 1.4s infinite}
+#traka{position:absolute;z-index:2;right:3px;top:300px;width:5px;height:120px;border-radius:3px;background:var(--linija)}
+#tacka{position:absolute;z-index:3;right:1px;top:355px;width:10px;height:10px}
+.bel{padding:18px;flex:1}
+@keyframes trep{50%{opacity:0}}
+@keyframes puls{0%,100%{opacity:.3}40%{opacity:1}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:3s!important}}
+</style></head><body>
+<div class="izbor" role="group" aria-label="Varijanta">
+<button data-v="1">1 At the cursor</button><button data-v="2">2 Small pill</button></div>
+<p id="opis"></p>
+<div id="tel">
+ <div class="status"><span>9:41</span><span>5G</span></div>
+ <div id="okvir" hidden></div><div id="mala" hidden><i></i>Recording…</div><div id="traka"></div><div id="tacka" hidden></div>
+ <section class="app" id="razgovor"><div class="zag">Sample<small>online</small></div>
+  <div class="tok" id="tok"></div>
+  <div class="unos"><div class="polje" id="polje" role="textbox" tabindex="0" aria-label="Message"></div><button class="salji" id="salji">Send</button></div></section>
+ <section class="app" id="beleske" hidden><div class="zag">Notes<small>Another app</small></div>
+  <div class="bel"><div class="polje" id="polje2" role="textbox" tabindex="0" aria-label="Note"></div></div></section>
+ <div class="tast" id="tast" aria-hidden="true"></div>
+ <div class="nav"><button id="dik">Start dictation</button><button id="app">Other app</button><button id="van">Leave field</button></div>
+</div>
+<script>
+const $=i=>document.getElementById(i);
+const RECI="I read the draft this morning and it looks good. Could you move the second part up and add the new dates? I will check it again after lunch and send you the final notes.".split(" ");
+const OPIS={1:"Nema gornjeg okvira. Tri tačke pulsiraju uz kursor dok se čeka tekst. U drugoj aplikaciji ostaje tačka na bočnoj traci.",
+2:"Gore je samo mala oznaka „Recording…“, bez teksta, ista u svim aplikacijama."};
+let s,sat;
+const pocetno=()=>({v:s?.v||1,snima:false,app:"razgovor",fokus:true,i:0,tekst:[],ceka:[],cilj:true,poruka:"",poslato:[]});
+s=pocetno();
+"qwertyuiop asdfghjkl zxcvbnm".split(" ").forEach(r=>{const d=document.createElement("div");[...r].forEach(c=>{const k=document.createElement("span");k.textContent=c;d.append(k)});$("tast").append(d)});
+{const d=document.createElement("div"),k=document.createElement("span");k.className="raz";k.textContent="space";d.append(k);$("tast").append(d)}
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const uPolju=()=>s.app==="razgovor"&&s.fokus&&s.cilj;
+function prikaz(){
+ document.querySelectorAll("[data-v]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v==s.v));
+ $("opis").textContent=OPIS[s.v];
+ $("razgovor").hidden=s.app!=="razgovor";$("beleske").hidden=s.app==="razgovor";
+ $("tok").replaceChildren(el("div","p","Did you get a chance to read the draft?"),el("div","p","No rush, today is fine."),...s.poslato.map(t=>el("div","p ja",t)));
+ const p=$("polje"),t=s.tekst.join(" ");
+ p.classList.toggle("fokus",s.fokus);p.replaceChildren();
+ if(t)p.append(t+" ");else if(!s.snima||s.v==2||!uPolju())p.append(el("span","hint",s.fokus?"":"Message"));
+ if(s.fokus)p.append(el("span","kur"));
+ if(s.snima&&s.v==1&&uPolju()){const d=el("span","tri");d.append(el("i"),el("i"),el("i"));p.append(d)}
+ p.scrollTop=9e9;
+ const q=$("polje2");q.classList.add("fokus");q.replaceChildren(el("span","kur"));
+ $("tast").classList.toggle("krije",s.app==="razgovor"&&!s.fokus);
+ const bezPolja=s.snima&&s.app==="razgovor"&&!uPolju();
+ $("okvir").hidden=!(bezPolja||s.poruka);
+ $("okvir").textContent=s.poruka||s.ceka.join(" ")||"Listening…";
+ $("mala").hidden=!(s.snima&&s.v==2&&!bezPolja);
+ $("tacka").hidden=!(s.snima&&s.v==1&&s.app!=="razgovor");
+ $("dik").textContent=s.snima?"Stop":"Start dictation";
+ $("app").textContent=s.app==="razgovor"?"Other app":"Back to chat";
+ $("van").textContent=s.fokus?"Leave field":"Select field";$("van").disabled=s.app!=="razgovor";$("van").style.opacity=s.app==="razgovor"?1:.4;
+}
+function predaj(){if(s.snima&&uPolju()){s.tekst.push(...s.ceka);s.ceka=[]}}
+function korak(){if(s.i<RECI.length)s.ceka.push(RECI[s.i++]);predaj();prikaz()}
+function stop(m){clearInterval(sat);s.snima=false;s.poruka=m||"";prikaz();if(m)setTimeout(()=>{if(s.poruka===m){s.poruka="";prikaz()}},1800)}
+function start(){if(s.i>=RECI.length)s.i=0;s.ceka=[];s.cilj=s.app==="razgovor";s.snima=true;s.poruka="";clearInterval(sat);sat=setInterval(korak,480);prikaz()}
+$("dik").onclick=()=>s.snima?stop(uPolju()?"":"Saved in history"):start();
+$("app").onclick=()=>{s.app=s.app==="razgovor"?"beleske":"razgovor";predaj();prikaz()};
+function fokus(f){s.fokus=f;predaj();prikaz()}
+$("van").onclick=()=>fokus(!s.fokus);
+$("polje").onclick=()=>fokus(true);
+$("salji").onclick=()=>{const t=s.tekst.join(" ");if(!t)return;s.poslato.push(t);s.tekst=[];s.snima?stop("Sent, dictation stopped"):prikaz()};
+document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{s.v=+b.dataset.v;prikaz()});
+// Za snimke: #v=1&app=beleske&reci=9
+const h=new URLSearchParams(location.hash.slice(1));
+if(h.has("v")){s.v=+h.get("v");start();clearInterval(sat);const n=+h.get("reci")||0;s.i=n;s.tekst=RECI.slice(0,n);
+ if(h.has("bez")){s.fokus=false;s.ceka=s.tekst;s.tekst=[]}
+ if(h.has("app"))s.app="beleske"}
+prikaz();
+</script></body></html>
