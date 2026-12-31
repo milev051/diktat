@@ -22,10 +22,13 @@ class DodirTest {
     }
 
     @Test
-    fun trakaImaSamoJedanProzorIBezOsluskivacaDodira() {
+    fun trakaImaSamoJedanProzorIDodirSamoPrimecuje() {
         val pilula = kod("Pilula")
         assertEquals(1, Regex("windows\\.addView\\(").findAll(pilula).count())
-        assertFalse(Regex("setOn(Click|Touch|LongClick)Listener|onTouchEvent").containsMatchIn(pilula))
+        assertFalse(Regex("setOn(Click|LongClick)Listener|onTouchEvent").containsMatchIn(pilula))
+        // 1.133: sme da sazna DA je ekran dodirnut, ali dodir nikad ne uzima.
+        val osluskivac = pilula.split("setOnTouchListener").also { assertEquals(2, it.size) }[1].substringBefore("}\n")
+        assertTrue("ACTION_OUTSIDE" in osluskivac && osluskivac.trimEnd().endsWith("false"))
     }
 
     @Test

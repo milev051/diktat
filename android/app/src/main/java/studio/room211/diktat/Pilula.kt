@@ -53,6 +53,10 @@ class Pilula(
     /** Postavlja servis: da li prepis kasni (glas se cuje, a teksta nema). */
     var proveraKasnjenja: () -> Boolean = { false }
 
+    /** Dodir bilo gde na ekranu; Android ne kaze gde (1.133). */
+    var naDodir: () -> Unit = {}
+    private var prikazanoOd = 0L
+
     private val sat = object : Runnable {
         override fun run() {
             val v = pill ?: return
@@ -115,7 +119,12 @@ class Pilula(
         val view = FrameLayout(ctx).apply {
             background = kartica
             addView(text, FrameLayout.LayoutParams(-1, visinaTeksta(text)))
+            setOnTouchListener { _, e ->
+                if (e.actionMasked == android.view.MotionEvent.ACTION_OUTSIDE) naDodir()
+                false
+            }
         }
+        prikazanoOd = android.os.SystemClock.elapsedRealtime()
         pill = view
         preview = text
         redova = 1
@@ -134,6 +143,21 @@ class Pilula(
             pill = null
             preview = null
         }.isSuccess
+    }
+
+    /**
+     * Dok snimanje traje oznaka mora da se vidi (1.133). Kad se servis
+     * Pristupacnosti ponovo poveze, sistem skine njegov prozor, a okvir je i
+     * dalje mislio da je prikazan. Tada se pravi iznova, sa istim sadrzajem.
+     */
+    fun odrzi() {
+        if (pill?.isAttachedToWindow == true ||
+            android.os.SystemClock.elapsedRealtime() - prikazanoOd < 1_000) return
+        val (tekst, uPolju, bilaMala) = Triple(poslednjiTekst, direktno, mala)
+        sakrij()
+        if (!prikazi()) return
+        postaviMalu(bilaMala)
+        postavi(tekst, uPolju)
     }
 
     fun osvezi(seconds: Int, busy: Boolean, polishing: Boolean) { /* No elapsed-time UI. */ }
@@ -319,6 +343,8 @@ class Pilula(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                // Samo javlja DA je ekran dodirnut, bez mesta (1.133).
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                 (if (drziEkran) WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON else 0)

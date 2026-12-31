@@ -8,6 +8,10 @@ package studio.room211.diktat
  * Od 1.132 prima SIROV prepis i pamti dokle je predat, a [obrada] ide samo nad
  * delom koji se predaje. Ranije se poredio obradjen tekst, pa bi upis trajno
  * stao cim se rec dovrsi, dobije zarez ili postane skracenica.
+ *
+ * Od 1.133 cilj sme da se promeni, ali samo kad korisnik dodirne drugo polje
+ * ([IzborPolja]). Prvo polje u diktatu dobija sve do tada izgovoreno, a svako
+ * sledece samo reci posle dodira.
  * [fraze] su reci koje obrada spaja, da se fraza ne presece na pola.
  */
 internal class UpisUzivo<T>(
@@ -17,7 +21,15 @@ internal class UpisUzivo<T>(
     private val obrada: (String) -> String = { it },
 ) {
     private var cilj: T? = null
-    private var pocetna: String? = null
+    /** Aplikacija cilja; pre prvog polja ona u kojoj je diktat poceo. */
+    private var dom: String? = null
+    private var obradjenIzbor = 0L
+    private var izabranCilj = false
+    /** Koliko puta je korisnik dodirom izabrao cilj, za dnevnik. */
+    var izbora = 0
+        private set
+    /** Reci do dodira, kad se granica ne nadje poravnanjem; 0 = nema preskoka. */
+    @Volatile private var preskoci = 0
     /** Zasto upis trenutno stoji, za dnevnik; null kad tece. */
     var razlog: String? = null
         private set
@@ -32,7 +44,12 @@ internal class UpisUzivo<T>(
     private var upisano = false
     private var vidjenSadrzaj = false
     private var ocekivaniRep = ""
+    /** U polju se u ovom diktatu videlo bilo sta, pa i rucno kucano. */
+    private var vidjenoNesto = false
     private var praznoOd: Long? = null
+    private var praznoKlik = false
+    private var praznoVidjeno: Long? = null
+    private var nestaloOd: Long? = null
     private var biraoTekst = false
     private var vidjenTekst: String? = null
     private var vidjenOd = 0L
@@ -43,26 +60,45 @@ internal class UpisUzivo<T>(
         val nijeUPolju get() = this == OKVIR || this == VAN
     }
 
-    /** [aplikacija] je ona ispred korisnika, null kad se ne zna; [paket] je vlasnik polja. */
+    /** [aplikacija] je ona ispred korisnika, null kad se ne zna; [paket] je vlasnik polja.
+     *  [izbor] je broj dodira kojim je bas ovo polje izabrano (0: nije), [doDodira] prepis u tom
+     *  trenutku. [bezDodira]: ekran nije dodirnut od pocetka diktata, pa je polje zateceno. */
     fun obradi(
         polje: T?, tekst: String, sadrzaj: String?, prazno: Boolean, sada: Long,
         klik: Boolean = false, selekcija: Boolean = false, kraj: Boolean = false,
-        aplikacija: String? = null, paket: String? = null, upisi: (String) -> Boolean,
+        aplikacija: String? = null, paket: String? = null,
+        izbor: Long = 0, doDodira: String = "", bezDodira: Boolean = true, upisi: (String) -> Boolean,
     ): Stanje {
         if (tekst != vidjenTekst) {
             vidjenTekst = tekst
             vidjenOd = sada
         }
-        if (pocetna == null) pocetna = aplikacija ?: paket
-        else if (aplikacija != null) van = aplikacija != pocetna
+        val izabrano = polje != null && izbor != 0L && izbor != obradjenIzbor
+        if (izabrano) {
+            obradjenIzbor = izbor
+            van = false
+            // Dodir na polje u koje se vec pise ne menja nista.
+            if (cilj != polje || paket != dom || (vracanje && !istiSadrzaj(sadrzaj.orEmpty())))
+                noviCilj(polje, paket, doDodira)
+        } else if (dom == null) dom = aplikacija ?: paket
+        else if (aplikacija != null) van = aplikacija != dom
         if (van) {
             vracanje = true
             razlog = "promena_aplikacije"
             resetPrazno()
             return Stanje.VAN
         }
-        if (polje == null || paket != pocetna || (cilj != null && cilj != polje)) {
+        if (polje == null) {
+            // Pri slanju se veza sa poljem nakratko prekine (restartInput); to
+            // ne sme da obrise ono sto je vidjeno, inace se Send ne prepozna.
+            if (nestaloOd == null) nestaloOd = sada
+            return if (vracanje) Stanje.VAN else Stanje.OKVIR
+        }
+        nestaloOd?.let { if (sada - it > PREKID_MS) resetPrazno() }
+        nestaloOd = null
+        if (paket != dom || (cilj != null && cilj != polje) || (cilj == null && !bezDodira)) {
             resetPrazno()
+            if (paket == dom && !vracanje) razlog = "polje_nije_izabrano"
             return if (vracanje) Stanje.VAN else Stanje.OKVIR
         }
         if (vracanje) {
@@ -79,17 +115,33 @@ internal class UpisUzivo<T>(
         poslednjiSadrzaj = sadrzaj.orEmpty()
         if (!prazno) posleVan = false
         // Posle povratka prazno polje nije slanje dok se u njemu nesto ne vidi.
-        if (stopNaSlanje && upisano && !posleVan) {
+        if (stopNaSlanje && !posleVan) {
             if (!prazno) {
                 praznoOd = null
+                praznoKlik = false
+                praznoVidjeno = null
                 biraoTekst = selekcija
+                vidjenoNesto = true
                 // Ako je korisnik menjao sadržaj i uklonio naš rep pre pražnjenja,
                 // sledeće prazno polje ne tumačimo kao slanje.
                 if (sadrzaj != null) vidjenSadrzaj = ocekivaniRep.isNotEmpty() &&
                     sadrzaj.contains(ocekivaniRep)
-            } else if (klik || (!selekcija && !biraoTekst && (vidjenSadrzaj || praznoOd != null))) {
-                val od = praznoOd ?: sada.also { praznoOd = it }
-                return if (!kraj && sada - od >= 180) Stanje.POSLATO else Stanje.OKVIR
+            } else {
+                val nestalo = praznoVidjeno ?: sada.also { praznoVidjeno = it }
+                val dugme = klik || praznoKlik
+                val slanje = if (dugme) upisano || vidjenoNesto
+                    else upisano && !selekcija && !biraoTekst && (vidjenSadrzaj || praznoOd != null)
+                if (slanje) {
+                    praznoKlik = dugme
+                    val od = praznoOd ?: sada.also { praznoOd = it }
+                    return if (!kraj && sada - od >= potvrdaMs()) Stanje.POSLATO else Stanje.OKVIR
+                }
+                // Dogadjaj klika ume da stigne posle praznjenja. Dotle se u
+                // polje u kome je bio samo rucni tekst nista ne upisuje.
+                if (vidjenoNesto && !upisano && !kraj) {
+                    if (sada - nestalo < KLIK_KASNI_MS) return Stanje.OKVIR
+                    vidjenoNesto = false
+                }
             }
         }
         val nastavlja = ocekivaniRep.isNotEmpty() && sadrzaj?.endsWith(ocekivaniRep) == true
@@ -100,8 +152,9 @@ internal class UpisUzivo<T>(
         }
         razlog = null
         if (deo.tekst.isNotEmpty()) {
-            val razmak = if (!deo.lepi && upisano && !prazno && !deo.tekst.startsWith("\n") &&
-                !ocekivaniRep.endsWith("\n")) " " else ""
+            val treba = if (upisano) !ocekivaniRep.endsWith("\n")
+                else izabranCilj && sadrzaj?.lastOrNull()?.isWhitespace() == false
+            val razmak = if (!deo.lepi && treba && !prazno && !deo.tekst.startsWith("\n")) " " else ""
             val zaPolje = razmak + deo.tekst
             if (!upisi(zaPolje + if (kraj && !zaPolje.endsWith("\n")) " " else "")) return Stanje.OKVIR
             upisano = true
@@ -109,18 +162,52 @@ internal class UpisUzivo<T>(
             ocekivaniRep = ((if (deo.lepi) ocekivaniRep else "") + deo.tekst).takeLast(TRAG)
             poslednjiSadrzaj += zaPolje
         }
-        if (deo.kraj != NISTA) predato = tekst.take(deo.kraj)
+        if (deo.kraj != NISTA) {
+            predato = tekst.take(deo.kraj)
+            preskoci = 0
+        }
         return Stanje.POLJE
     }
 
     /** Obradjen tekst koji jos nije u polju, za okvir; null kad granica nije pouzdana. */
     fun rep(tekst: String): String? = novo(tekst, true, true)?.tekst
 
+    /** Za koliko ms prazno polje moze da se potvrdi kao slanje; null kad se ne ceka. */
+    fun doPotvrde(sada: Long): Long? = praznoOd?.let { maxOf(0, potvrdaMs() - (sada - it)) }
+
+    private fun potvrdaMs() = if (praznoKlik) POTVRDA_KLIK_MS else POTVRDA_MS
+
+    fun jeCilj(polje: T?) = polje != null && polje == cilj
+
+    private fun noviCilj(polje: T?, paket: String?, doDodira: String) {
+        // Granica je prikaz u trenutku dodira. Rec koja je tada bila u toku
+        // pripada delu pre dodira i cela ostaje samo u istoriji.
+        if (cilj != null && doDodira.length > predato.length) {
+            predato = doDodira
+            preskoci = reci(doDodira).size
+        }
+        cilj = polje
+        dom = paket
+        izabranCilj = true
+        izbora++
+        vracanje = false
+        posleVan = false
+        razlog = null
+        trag = ""
+        ocekivaniRep = ""
+        upisano = false
+        vidjenoNesto = false
+        nestaloOd = null
+        resetPrazno()
+    }
+
     private fun istiSadrzaj(sada: String) =
         sada == poslednjiSadrzaj || (trag.isNotEmpty() && sada.contains(trag))
 
     private fun resetPrazno() {
         praznoOd = null
+        praznoKlik = false
+        praznoVidjeno = null
         vidjenSadrzaj = false
         biraoTekst = false
     }
@@ -135,7 +222,7 @@ internal class UpisUzivo<T>(
      */
     private fun novo(tekst: String, gotovo: Boolean, nastavlja: Boolean): Deo? {
         val dato = predato
-        val od = poravnaj(dato, tekst) ?: return null
+        val od = poravnaj(dato, tekst) ?: poBroju(tekst) ?: return null
         val kraj = if (gotovo) tekst.trimEnd().length else granica(tekst)
         if (od < 0 || kraj <= od) return Deo("", NISTA)
         // Rec koja je vec u polju je porasla („progra“, pa „m“): dopisuje se bez razmaka.
@@ -155,6 +242,14 @@ internal class UpisUzivo<T>(
             else -> obrada(tekst.substring(pocetak, kraj))
         }
         return Deo(deo.trim(' ', '\t'), kraj, lepi && nastavlja)
+    }
+
+    /** Nepotvrdjen prikaz ume da se prepravi; tada se do dodira broje reci. */
+    private fun poBroju(tekst: String): Int? {
+        val n = preskoci
+        if (n == 0) return null
+        val r = reci(tekst)
+        return if (r.size < n) -1 else r[n - 1].kraj
     }
 
     /** Dokle su reci sigurno gotove: bez poslednje i bez zapocete fraze. */
@@ -220,6 +315,12 @@ internal class UpisUzivo<T>(
     companion object {
         private const val TRAG = 64
         private const val NISTA = -1
+        /** Prazno polje toliko mora da ostane prazno da bi bilo slanje. */
+        internal const val POTVRDA_MS = 180L
+        /** Uz prepoznat dodir na Send dovoljno je da se odbaci treptaj polja. */
+        internal const val POTVRDA_KLIK_MS = 80L
+        private const val KLIK_KASNI_MS = 400L
+        private const val PREKID_MS = 1_000L
         private const val NAJVISE_RECI = 40
         private val CELA = Regex("\\S+")
     }

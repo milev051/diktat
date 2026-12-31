@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Looper
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -164,9 +165,12 @@ class StopUzivoTest {
                 val paket = ispred.get()
                 val polje = polja.getValue(paket)
                 videno += paket
+                // Prelazak odmah posle prvog pogleda na polje, da ne zavisi od brzine racunara.
+                val prvi = prePrveReci && videno.size == 1
+                if (prvi) ispred.set("com.example.mail")
                 val sadrzaj = upisano.filter { it.first == paket }.joinToString("") { it.second }
                 InsertService.PoljeUzivo(polje, sadrzaj, sadrzaj.isEmpty(), false, false) { deo, sme ->
-                    sme() && upisano.add(paket to deo)
+                    !prvi && sme() && upisano.add(paket to deo)
                 }
             }
         }
@@ -204,6 +208,80 @@ class StopUzivoTest {
     @Test fun prelazakPosleUpisaIStopUDrugojAplikaciji() = prelazak(prePrveReci = false, povratak = false)
     @Test fun povratakNastavljaUpis() = prelazak(prePrveReci = false, povratak = true)
     @Test fun povratakUpisujeIzgovorenoUDrugojAplikaciji() = prelazak(prePrveReci = true, povratak = true)
+
+    /** 1.133: pocetak bez polja, dodir na polje, pa Send. Mereno od praznjenja do gasenja mikrofona. */
+    private fun kasnoPoljePaSlanje(dugme: Boolean, rucno: Boolean, usluga: String = "soniox") {
+        cfg.typeWhileSpeaking = true
+        kreni(usluga, TokServer(false), TokServer(true, TokVeza.POTVRDI_U_TOKU))
+        val polje = android.view.accessibility.AccessibilityNodeInfo.obtain().apply { packageName = "com.example.chat" }
+        val tekst = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        val klik = java.util.concurrent.atomic.AtomicBoolean(false)
+        val s = servis.get()
+        s.prednjaAplikacija = { if (tekst.get() == null) "com.example.home" else "com.example.chat" }
+        s.izabranoPolje = { IzborPolja.Izabrano(it, 1, "") }
+        s.otvoriPolje = {
+            tekst.get()?.let { sada ->
+                InsertService.PoljeUzivo(polje, sada, sada.isEmpty(), klik.get(), false) { deo, sme ->
+                    if (rucno || !sme()) false else { tekst.set(sada + deo); true }
+                }
+            }
+        }
+        fun korak(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
+        cekaj("prepis bez polja") { korak(250); prikaz == "jedan dva" }
+        assertTrue(DictationService.isRecording)
+        val pre = if (rucno) "typed by hand" else "jedan dva"
+        tekst.set(if (rucno) pre else "")
+        cekaj("ceo tekst u polju") { korak(250); tekst.get() == pre }
+        repeat(3) { korak(250); Thread.sleep(20) }
+        klik.set(dugme)
+        tekst.set("")
+        DictationService.proveriSlanje!!.invoke()
+        val od = android.os.SystemClock.elapsedRealtime()
+        cekaj("Send") { korak(5); !DictationService.isRecording }
+        val trajalo = android.os.SystemClock.elapsedRealtime() - od
+        println("MERENJE Send dugme=$dugme rucno=$rucno ms=$trajalo")
+        assertTrue("potvrda $trajalo ms", trajalo in (if (dugme) 80L..140L else 180L..240L))
+        assertTrue(mikrofon.pusten)
+        assertNull("okvir nestaje istog trena", okvirIliNista())
+        // Nov diktat krece odmah, dok se prethodni dovrsava.
+        komanda(DictationService.ACTION_START)
+        assertTrue(DictationService.isRecording)
+        cekaj("istorija prvog") { korak(50); "jedan dva tri" in cfg.history() }
+        assertTrue("kraj prvog ne gasi drugi", DictationService.isRecording)
+        assertEquals("", tekst.get())
+        komanda(DictationService.ACTION_RESET)
+        cekaj("oba reda") { redovi.count { "ishod=" in it } == 2 }
+    }
+
+    @Test fun slanjeDugmetomUKasnoDodirnutomPolju() = kasnoPoljePaSlanje(dugme = true, rucno = false)
+    @Test fun slanjeTasteromUKasnoDodirnutomPolju() = kasnoPoljePaSlanje(dugme = false, rucno = false)
+    @Test fun slanjeRucnogTekstaDugmetom() = kasnoPoljePaSlanje(dugme = true, rucno = true)
+
+    @Test fun oznakaSeVracaKadSistemSkineProzor() {
+        cfg.typeWhileSpeaking = true
+        kreni("soniox", TokServer(false), TokServer(true))
+        fun korak() = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+        servis.get().prednjaAplikacija = { "com.example.a" }
+        servis.get().otvoriPolje = { null }
+        korak()
+        servis.get().prednjaAplikacija = { "com.example.home" }
+        cekaj("mala oznaka") { korak(); okvirIliNista() == "Recording…" }
+        val p = DictationService::class.java.getDeclaredField("pilula").apply { isAccessible = true }.get(servis.get())
+        val prozor = Pilula::class.java.getDeclaredField("pill").apply { isAccessible = true }
+        val stari = prozor.get(p) as android.view.View
+        app.getSystemService(android.view.WindowManager::class.java).removeViewImmediate(stari)
+        cekaj("nov prozor") { korak(); (prozor.get(p) as android.view.View?).let { it !== stari && it?.isAttachedToWindow == true } }
+        assertEquals("Recording…", okvirIliNista())
+        komanda(DictationService.ACTION_RESET)
+        assertNull(okvirIliNista())
+        cekaj("red") { redovi.any { "ishod=" in it } }
+    }
+
+    private fun okvirIliNista(): String? {
+        val p = DictationService::class.java.getDeclaredField("pilula").apply { isAccessible = true }.get(servis.get())
+        val t = Pilula::class.java.getDeclaredField("preview").apply { isAccessible = true }.get(p)
+        return (t as android.widget.TextView?)?.text?.toString()
+    }
 
     private fun okvir(): String {
         val p = DictationService::class.java.getDeclaredField("pilula").apply { isAccessible = true }.get(servis.get())

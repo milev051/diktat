@@ -1,7 +1,7 @@
 # Stanje
 _2026-12-31_
-- 1.132 (Android), objavljen: upis više ne staje kad se reč dovrši, dobije znak ili se veza obnovi. U drugoj aplikaciji okvir je samo „Recording…“, a povratak u početno polje dopisuje sve. Python 520/520, Android 305 prošlo i 5 preskočeno. Na telefonu proveriti dug diktat, povratak u WhatsApp i Send. Probni prikaz upisa uz kursor je u `prototipovi/upis-kursor/` i čeka izbor korisnika.
-- 1.131 (Android): upis tokom govora vezan za aplikaciju i polje sa početka diktata; tuđe polje ne dobija tekst. Trajni prekid posle prelaska zamenjen je u 1.132.
+- 1.133 (Android), objavljen: upis se nastavlja u polju koje korisnik dodirne, u bilo kojoj aplikaciji. Posle Send-a okvir i mikrofon nestaju odmah, i kad je polje izabrano usred diktata. Python 520/520, Android 321 prošlo i 5 preskočeno. Na telefonu proveriti: početak bez polja pa WhatsApp i Send, prelazak u drugu aplikaciju uz dodir, i isto u Chrome-u.
+- 1.132 (Android): upis više ne staje kad se reč dovrši, dobije znak ili se veza obnovi. Probni prikaz `prototipovi/upis-kursor/` čeka izbor korisnika.
 - 1.130 (Android), objavljen: prekidači iz 1.128 i 1.129 su na glavnoj strani (ranije u kartici koja se ne prikazuje). Pet vidljivih diktata, ostali u svom skrolu. Python 520/520, Android 283 prošlo i 5 preskočeno. Na telefonu treba proveriti skrol spiska prstom, upis tokom govora i Stop posle slanja.
 - 1.129 (Android): lokalna pauza samo za Soniox, eksperimentalna i podrazumevano isključena jer najslabiji sintetički šapat nije pokrenuo vezu. Početak tihog govora i šapata u tihoj pozadini detektovan na 0 i 100 ms. Python 520/520, Android 278 prošlo i 5 preskočeno. Usklađivanje s fizičkim telefonom čeka probu.
 - 1.128 (Android): opcioni upis potvrđenog teksta u tačno polje i podopcija Stop posle slanja. Okvir i istorija čuvaju prepis pri gubitku polja. Python 520/520, Android 273 prošlo i 5 preskočeno. Na telefonu treba proveriti WhatsApp, Viber, Messenger i Agent Desk u Chrome-u.

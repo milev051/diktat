@@ -394,3 +394,16 @@
 - (agent) Poslednja reč ulazi i posle 1,2 s bez promene, da Send bez Stop-a ne pošalje poruku bez nje. Fraza presečena takvom pauzom ostaje neskraćena.
 - (agent) Reč koja poraste posle upisa („progra“, pa „m“) dopisuje se samo ako je kursor još na njenom kraju.
 - Poništavanje: vratiti komit 1.132.
+
+## 2026-12-31 · Upis u dodirnuto polje i kraj posle Send-a (Android 1.133)
+
+- Odluka (korisnik): posle Send-a sve nestaje odmah, bez poruke.
+- (koordinator) Polje koje korisnik sam dodirne postaje cilj, i u drugoj aplikaciji. Zamenjuje „tuđe polje nikad“ iz 1.131 i 1.132. Prvo polje dobija sve, svako sledeće samo reči posle dodira.
+- (agent) Dodir se dokazuje: klik koji javi sistem, ili polje koje je bilo na ekranu u trenutku dodira pa dobilo fokus, otvorilo tastaturu ili pomerilo kursor. Bez dokaza nema upisa.
+- (agent) Isto važi za početnu aplikaciju kad je ekran već dodirnut, a polje još nije izabrano. Polje zatečeno na početku ne traži dodir.
+- (agent) Granica je prikazan tekst u trenutku dodira. Reči izgovorene neposredno pre dodira, a još neprikazane, idu u novo polje.
+- (agent) Slanje se potvrđuje posle 180 ms praznog polja, a uz dodir na Send posle 80 ms, da treptaj polja ne zaustavi diktat.
+- (agent) Ručno kucan tekst poslat dugmetom zaustavlja diktat; bez vidljivog dodira na dugme ne zaustavlja.
+- (agent) Stvarne greške prepisa i posle Send-a imaju poruku, jer se inače ne bi znalo da deo nedostaje.
+- (agent) Okvir prati samo DA je ekran dodirnut. Mesto dodira Android ne daje, a dodir i dalje ide aplikaciji ispod.
+- Poništavanje: vratiti komit 1.133.

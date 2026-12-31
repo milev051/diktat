@@ -75,6 +75,9 @@ class InsertService : AccessibilityService() {
     companion object {
         private const val TRIES = 12
         private const val WAIT_MS = 120L
+        /** Toliko posle dodira na Send praznjenje polja jos pripada njemu. */
+        private const val KLIK_VAZI_MS = 1_000L
+        private const val SNIMAK_MS = 150L
         /** Toliko pokusaja se ceka veza pre nego sto SET_TEXT dobije red. */
         private const val CEKAJ_VEZU = 3
 
@@ -117,6 +120,21 @@ class InsertService : AccessibilityService() {
         internal fun aplikacija(): String? = instance?.let {
             runCatching { PrednjaAplikacija.iz(it.windows, it.packageName) }.getOrNull()
         }
+        internal fun izabrano(polje: AccessibilityNodeInfo): IzborPolja.Izabrano<AccessibilityNodeInfo>? =
+            instance?.izbor?.izabrano?.takeIf { it.polje == polje }
+        internal fun odbijeno(): String? = instance?.izbor?.odbijeno
+
+        /** Nov diktat: raniji dodiri i raniji Send vise nista ne znace. */
+        internal fun noviDiktat() {
+            instance?.let {
+                it.izbor.ponisti()
+                it.klik = null
+            }
+        }
+
+        /** Korisnik je dodirnuo ekran dok se snima; [prepis] je prikaz u tom trenutku. */
+        internal fun dodir(prepis: String) { instance?.pratiDodir(prepis) }
+
         internal fun poljeUzivo(generacija: Long): PoljeUzivo? =
             if (Build.VERSION.SDK_INT >= 33) instance?.let { Veza.polje(it, generacija) } else null
 
@@ -139,6 +157,7 @@ class InsertService : AccessibilityService() {
         Ivica.osvezi()
         odjavaEkrana?.invoke()
         odjavaEkrana = null
+        nitIzbora.shutdownNow()
         super.onDestroy()
     }
 
@@ -148,14 +167,70 @@ class InsertService : AccessibilityService() {
     @Volatile private var poslednjaSelekcija = Long.MIN_VALUE
     @Volatile private var klik: Triple<String, Int, Long>? = null
 
+    internal val izbor = IzborPolja<AccessibilityNodeInfo>()
+    private val nitIzbora = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
+
+    private fun pratiDodir(prepis: String) {
+        val vreme = android.os.SystemClock.elapsedRealtime()
+        runCatching {
+            nitIzbora.execute {
+                runCatching {
+                    oceniIzbor()           // sta je uradio prethodni dodir
+                    izbor.dodirnuto(vreme, prepis)
+                    snimiEkran(vreme)?.let { izbor.snimljeno(vreme, it) }
+                }
+            }
+            for (ms in longArrayOf(120, 250, 450, 700, 1_000))
+                nitIzbora.schedule({ runCatching { oceniIzbor() } }, ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+    }
+
+    private fun oceniIzbor() {
+        val pre = izbor.izabrano?.id
+        val f = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
+        izbor.oceni(f, f?.windowId ?: -1, tastatura(windows), f?.text?.toString(), f?.textSelectionStart ?: -1,
+            f != null && zabranjeno(f, null), android.os.SystemClock.elapsedRealtime())
+        if (izbor.izabrano?.id != pre) DictationService.proveriSlanje?.invoke()
+    }
+
+    private fun tastatura(prozori: List<AccessibilityWindowInfo>) =
+        prozori.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+
+    /**
+     * Polja koja su na ekranu u trenutku dodira. Trazi se od kraja stabla, jer
+     * je polje za poruku obicno pri dnu. Kratak rok nije samo zbog brzine: kasnije
+     * nadjeno polje je mozda vec otvorio sam dodir, pa se ne sme uzeti kao dokaz.
+     */
+    internal fun snimiEkran(vreme: Long): IzborPolja.Snimak<AccessibilityNodeInfo>? {
+        val fokus = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        if (android.os.SystemClock.elapsedRealtime() - vreme > SNIMAK_MS) return null
+        val svi = windows
+        val prozori = svi.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }.sortedByDescending { it.isFocused }
+        val polja = mutableListOf<AccessibilityNodeInfo>()
+        val red = ArrayDeque<AccessibilityNodeInfo>()
+        prozori.asReversed().forEach { p -> p.root?.let(red::addLast) }
+        while (red.isNotEmpty() && android.os.SystemClock.elapsedRealtime() - vreme <= SNIMAK_MS) {
+            val n = red.removeLast()
+            if (n.isEditable) polja += n
+            for (i in 0 until n.childCount) n.getChild(i)?.let(red::addLast)
+        }
+        return IzborPolja.Snimak(fokus, polja, prozori.map { it.id }.toSet(), tastatura(svi),
+            fokus?.text?.toString(), fokus?.textSelectionStart ?: -1)
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED ||
-            !DictationService.pratiSlanje) return
+        if (event?.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED) return
+        val proveri = DictationService.proveriSlanje ?: return
         val node = event.source ?: return
-        if (znakSlanja(node.viewIdResourceName, node.contentDescription, node.text)) {
+        if (node.isEditable) {
+            if (zabranjeno(node, null)) return
+            izbor.klik(node, android.os.SystemClock.elapsedRealtime(), DictationService.prepisSada?.invoke().orEmpty())
+            proveri()
+        } else if (DictationService.pratiSlanje &&
+            znakSlanja(node.viewIdResourceName, node.contentDescription, node.text)) {
             val paket = event.packageName?.toString() ?: return
             klik = Triple(paket, event.windowId, android.os.SystemClock.elapsedRealtime())
-            DictationService.proveriSlanje?.invoke()
+            proveri()
         }
     }
 
@@ -189,6 +264,9 @@ class InsertService : AccessibilityService() {
             if (newSelStart >= 0 && newSelStart != newSelEnd)
                 poslednjaSelekcija = android.os.SystemClock.elapsedRealtime()
             selectionGeneration.incrementAndGet()
+            // Polje je mozda upravo ispraznjeno: ne ceka se sledeca provera.
+            if (newSelStart == 0 && newSelEnd == 0 && DictationService.pratiSlanje)
+                DictationService.proveriSlanje?.invoke()
         }
     }
 
@@ -266,7 +344,7 @@ class InsertService : AccessibilityService() {
             if (generacija != servis.editorGeneration.get()) return null
             val klik = servis.klik?.let { (ime, prozor, vreme) ->
                 ime == paket && prozor == node.windowId &&
-                    android.os.SystemClock.elapsedRealtime() - vreme in 0..500
+                    android.os.SystemClock.elapsedRealtime() - vreme in 0..KLIK_VAZI_MS
             } == true
             val prazno = sadrzaj.offset <= 0 && sadrzaj.text.isEmpty()
             val birano = sadrzaj.selectionStart != sadrzaj.selectionEnd ||

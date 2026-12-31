@@ -10,8 +10,9 @@ class UpisUzivoTest {
         fun vidi(polje: String? = "poruka", tekst: String = "Hello", prikaz: String = "Hello",
                  vreme: Long = 0, klik: Boolean = false, selekcija: Boolean = false,
                  kraj: Boolean = false, prima: Boolean = true,
-                 app: String? = "A", paket: String? = "A") =
-            upis.obradi(polje, tekst, prikaz, prikaz.isEmpty(), vreme, klik, selekcija, kraj, app, paket) {
+                 app: String? = "A", paket: String? = "A",
+                 izbor: Long = 0, doDodira: String = "", bezDodira: Boolean = true) =
+            upis.obradi(polje, tekst, prikaz, prikaz.isEmpty(), vreme, klik, selekcija, kraj, app, paket, izbor, doDodira, bezDodira) {
                 if (prima) delovi.add(it) else false
             }
     }
@@ -192,11 +193,145 @@ class UpisUzivoTest {
         assertEquals(listOf("Hello", " world"), d.delovi)
     }
 
-    @Test fun slanjePreDiktiranogTekstaNijeStop() {
+    @Test fun rucniTekstPoslatDugmetomJesteStopABezDugmetaNije() {
+        for (kasniKlik in listOf(0L, 150L)) {
+            val d = Diktat()
+            d.vidi(tekst = "", prikaz = "typed by hand")
+            d.vidi(tekst = "Hello", prikaz = "typed by hand", vreme = 50, prima = false)
+            d.vidi(tekst = "Hello", prikaz = "", klik = kasniKlik == 0L, vreme = 100)
+            assertEquals(UpisUzivo.Stanje.OKVIR, d.vidi(tekst = "Hello", prikaz = "", klik = true, vreme = 100 + kasniKlik))
+            assertEquals(UpisUzivo.Stanje.POSLATO, d.vidi(tekst = "Hello", prikaz = "", vreme = 180 + kasniKlik))
+            assertEquals(emptyList<String>(), d.delovi)
+        }
         val d = Diktat()
         d.vidi(tekst = "", prikaz = "typed by hand")
-        for (t in listOf(100L, 400L))
+        for (t in listOf(100L, 300L, 600L, 900L))
+            assertNotEquals(UpisUzivo.Stanje.POSLATO, d.vidi(tekst = "", prikaz = "", vreme = t))
+        // Korisnik je sam obrisao tekst, pa kasniji dodir na dugme nije slanje.
+        for (t in listOf(1000L, 1300L))
             assertEquals(UpisUzivo.Stanje.POLJE, d.vidi(tekst = "", prikaz = "", klik = true, vreme = t))
+    }
+
+    // ---------------------------------------------------------- 1.133
+
+    /** Send u polju [polje]: dugmetom, ili tasterom (bez dogadjaja klika). */
+    private fun salje(d: Diktat, polje: String, app: String, ceo: String, dugme: Boolean, prekid: Boolean = false) {
+        fun v(p: String?, prikaz: String, t: Long, klik: Boolean = false) =
+            d.vidi(p, ceo, prikaz, t, klik, app = app, paket = p?.let { app })
+        assertEquals(UpisUzivo.Stanje.POLJE, v(polje, "Hello there", 5_000))
+        val sadrzaj = "Hello there" + d.delovi.joinToString("")
+        assertEquals(UpisUzivo.Stanje.POLJE, v(polje, sadrzaj, 5_010, dugme))
+        if (prekid) v(null, "", 5_015)
+        v(polje, "", 5_020, dugme)
+        assertEquals(if (dugme) 80L else 180L, d.upis.doPotvrde(5_020))
+        val rok = if (dugme) 80L else 180L
+        assertEquals(UpisUzivo.Stanje.OKVIR, v(polje, "", 5_020 + rok - 1))
+        assertEquals(UpisUzivo.Stanje.POSLATO, v(polje, "", 5_020 + rok))
+    }
+
+    /** Svi nacini na koje polje postaje cilj, pa Send u njemu. */
+    @Test fun slanjeRadiZaSvakiNacinIzboraPolja() {
+        val nacini = mapOf<String, (Diktat) -> Pair<String, String>>(
+            "na pocetku" to { d -> d.vidi("p", "", ""); "p" to "A" },
+            "naknadno, ista aplikacija" to { d ->
+                d.vidi(null, "Hello", paket = null)
+                d.vidi("p", "Hello", "", izbor = 1, bezDodira = false); "p" to "A"
+            },
+            "sa pocetnog ekrana" to { d ->
+                d.vidi(null, "Hello", app = "launcher", paket = null)
+                d.vidi("p", "Hello", "", izbor = 1, bezDodira = false); "p" to "A"
+            },
+            "posle povratka" to { d ->
+                d.vidi("p", "Hello", "")
+                d.vidi(null, "Hello", app = "B", paket = null)
+                d.vidi("p", "Hello", "Hello"); "p" to "A"
+            },
+            "druga aplikacija" to { d ->
+                d.vidi("p", "Hello", "")
+                d.vidi("q", "Hello", "", app = "B", paket = "B", izbor = 1, doDodira = "Hello", bezDodira = false); "q" to "B"
+            },
+            "drugo polje, ista aplikacija" to { d ->
+                d.vidi("p", "Hello", "")
+                d.vidi("q", "Hello", "", izbor = 1, doDodira = "Hello", bezDodira = false); "q" to "A"
+            },
+            "vraceno dodirom" to { d ->
+                d.vidi("p", "Hello", "")
+                d.vidi("q", "Hello", "", app = "B", paket = "B", izbor = 1, doDodira = "Hello", bezDodira = false)
+                d.vidi("p", "Hello", "Hello", izbor = 2, doDodira = "Hello", bezDodira = false); "p" to "A"
+            },
+        )
+        for ((ime, izaberi) in nacini) for (dugme in listOf(true, false)) for (prekid in listOf(true, false)) {
+            val d = Diktat()
+            val (polje, app) = izaberi(d)
+            runCatching { salje(d, polje, app, "Hello there", dugme, prekid) }
+                .onFailure { throw AssertionError("$ime, dugme=$dugme, prekid=$prekid", it) }
+        }
+    }
+
+    @Test fun prvoDodirnutoPoljeDobijaSve() {
+        for (app in listOf("A", "B")) {
+            val d = Diktat()
+            d.vidi(null, "Hello", paket = null)
+            // Fokus bez dodira na polje: nista.
+            d.vidi("p", "Hello big", "", app = app, paket = app, bezDodira = false)
+            assertEquals(emptyList<String>(), d.delovi)
+            assertEquals(if (app == "A") "polje_nije_izabrano" else "promena_aplikacije", d.upis.razlog)
+            d.vidi("p", "Hello big world", "", app = app, paket = app, izbor = 1, doDodira = "Hello big", bezDodira = false)
+            assertEquals(listOf("Hello big world"), d.delovi)
+            assertEquals(1, d.upis.izbora)
+        }
+    }
+
+    @Test fun sledecePoljeDobijaSamoReciPosleDodira() {
+        val d = Diktat(mirMs = 1_200)
+        fun b(tekst: String, prikaz: String, t: Long, izbor: Long = 0) = d.vidi("q", tekst, prikaz, t,
+            app = "B", paket = "B", izbor = izbor, doDodira = "one two three pro", bezDodira = false)
+        d.vidi("p", "one two ", "")
+        assertEquals(UpisUzivo.Stanje.VAN, b("one two three ", "", 100))
+        assertEquals(listOf("one two"), d.delovi)
+        // Rec u toku („pro“) pripada delu pre dodira i cela ostaje u istoriji.
+        assertEquals(UpisUzivo.Stanje.POLJE, b("one two three ", "draft", 200, izbor = 1))
+        b("one two three program ", "draft", 300)
+        b("one two three program four ", "draft", 400)
+        b("one two three program four five ", "draft four", 500)
+        assertEquals(listOf("one two", " four", " five"), d.delovi)
+        // Povratak bez dodira ne nastavlja prethodno polje, dodir ga nastavlja.
+        val ceo = "one two three program four five six "
+        assertEquals(UpisUzivo.Stanje.VAN, d.vidi("p", ceo, "one two", 600, bezDodira = false))
+        d.vidi("p", ceo, "one two", 700, izbor = 2, doDodira = ceo.trim(), bezDodira = false)
+        d.vidi("p", ceo + "seven ", "one two", 800, bezDodira = false)
+        assertEquals(listOf("one two", " four", " five", " seven"), d.delovi)
+    }
+
+    @Test fun prepravljenPrikazPosleDodiraNeZaustavljaUpis() {
+        val d = Diktat()
+        d.vidi("p", "one", "")
+        d.vidi("q", "one", "", izbor = 1, doDodira = "one alpha beta gamma", bezDodira = false)
+        d.vidi("q", "one xylophone quartz zebra next", "", bezDodira = false)
+        assertEquals(listOf("one", "next"), d.delovi)
+    }
+
+    @Test fun ponovljenDodirNaIstoPoljeNeMenjaNista() {
+        val d = Diktat()
+        d.vidi("p", "Hello", "")
+        d.vidi("p", "Hello big", "Hello", izbor = 1, doDodira = "Hello big", bezDodira = false)
+        // Ode i vrati se dodirom, bez drugog izbora: dopisuje se sve.
+        d.vidi(null, "Hello big world", app = "B", paket = null, bezDodira = false)
+        d.vidi("p", "Hello big world", "Hello big", izbor = 2, doDodira = "Hello big world", bezDodira = false)
+        assertEquals("Hello big world", d.delovi.joinToString(""))
+        assertEquals(0, d.upis.izbora)
+    }
+
+    @Test fun slanjeUPrethodnojAplikacijiNeZaustavlja() {
+        val d = Diktat()
+        d.vidi("p", "Hello", "")
+        d.vidi("p", "Hello", "Hello", 10)
+        d.vidi("q", "Hello", "", 20, app = "B", paket = "B", izbor = 1, doDodira = "Hello", bezDodira = false)
+        for (t in listOf(100L, 300L, 600L))
+            assertEquals(UpisUzivo.Stanje.VAN, d.vidi("p", "Hello", "", t, klik = true, bezDodira = false))
+        // Prazno novo polje bez ijednog upisa nije slanje.
+        for (t in listOf(700L, 1000L))
+            assertEquals(UpisUzivo.Stanje.POLJE, d.vidi("q", "Hello", "", t, app = "B", paket = "B", bezDodira = false))
     }
 
     @Test fun recIzViseDelovaIKasnijiZnakNeZaustavljajuUpis() {

@@ -11,6 +11,14 @@ Posle svake izmene u ovom projektu **uvek** uradi ceo ciklus objave:
    `gh release create vX.Y android/app/build/outputs/apk/release/app-release.apk -R milev051/diktat -t "Diktat X.Y" --target main`
 6. Lokalno instaliraj izmene na Mac: `./make_app.sh kod` (posle objave, da instalirana kopija dobije tačnu oznaku verzije bez zastavice `LOKALNA-POPRAVKA`).
 
+## 1.133: upis u dodirnuto polje i trenutan kraj posle Send-a (Android)
+
+- Kad u drugoj aplikaciji, ili u istoj, dodirneš drugo polje, upis se nastavlja u njemu. Prvo polje u diktatu dobija sve do tada izgovoreno, a svako sledeće samo reči posle dodira. Reč koja je u toku ostaje cela u istoriji.
+- Bez dodira se ne upisuje ništa, pa ni kad aplikacija sama postavi kursor. Prethodno polje se posle izbora drugog nastavlja tek kad ga ponovo dodirneš.
+- Posle Send-a okvir i mikrofon se gase odmah. Ostatak teksta stiže u istoriju u pozadini, a nov diktat može odmah da krene.
+- Send se prepoznaje i u polju dodirnutom usred diktata, i kad je u njemu samo ručno kucan tekst, ako se vidi dodir na dugme za slanje.
+- Izbor nije siguran u Compose i Chrome poljima koja su već u fokusu uz otvorenu tastaturu, i na veoma velikim stranama. Tada se ne upisuje. Zatvori tastaturu pa dodirni polje, ili dodirni drugo mesto u tekstu.
+
 ## 1.132: upis bez zastoja i mala oznaka u drugoj aplikaciji (Android)
 
 - Upis tokom govora prati sirov prepis, a obrada (skraćenice, interpunkcija, mala slova) ide samo nad delom koji se predaje. Ranije je stajao čim se reč dovrši ili dobije zarez, i posle obnove veze.

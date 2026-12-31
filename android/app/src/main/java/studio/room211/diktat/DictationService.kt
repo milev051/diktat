@@ -59,6 +59,8 @@ class DictationService : Service() {
             return UpisUzivo(cfg.stopWhenSent, fraze) { TextPolish.glasovneKomande(GeminiStt.postProcess(it, cfg)) }
         }
         @Volatile internal var proveriSlanje: (() -> Unit)? = null
+        /** Ceo prikazan prepis u ovom trenutku, za granicu kad se izabere drugo polje. */
+        @Volatile internal var prepisSada: (() -> String)? = null
 
         @Volatile
         var isActive = false
@@ -135,44 +137,73 @@ class DictationService : Service() {
         /** Sirov prikaz uzivo, sa nepotvrdjenim repom. */
         @Volatile var sirovo = ""
         @Volatile var zaustavljeno = false
+        /** Zavrsen slanjem poruke: ostatak tece u pozadini, bez prikaza. */
+        @Volatile var poslato = false
+        /** Ekran je dodirnut od pocetka diktata, pa polje vise nije samo zateceno. */
+        @Volatile var dodirnuto = false
+        @Volatile var odbijeno: String? = null
+        @Volatile var ponovo = false
+        fun prikazano() = if (sirovo.length >= stabilno.length) sirovo else stabilno
     }
 
     internal var otvoriPolje: (Long) -> InsertService.PoljeUzivo? = { InsertService.poljeUzivo(it) }
 
     internal var prednjaAplikacija: () -> String? = { InsertService.aplikacija() }
 
+    internal var izabranoPolje: (android.view.accessibility.AccessibilityNodeInfo) ->
+        IzborPolja.Izabrano<android.view.accessibility.AccessibilityNodeInfo>? = { InsertService.izabrano(it) }
+
     private val nitUpisa = java.util.concurrent.Executors.newSingleThreadExecutor()
     @Volatile private var direktni: Direktno? = null
     private val direktneSesije = mutableMapOf<Int, Direktno>()
     private var poslato = false
+    /** Diktat zavrsen slanjem dovrsava se u pozadini i ne sprecava nov. */
+    private var uPozadini = false
     private var zakljucano = false
     @Volatile private var lokalnaPauza = false
     private var istekTisine = false
 
     private fun proveriPolje(d: Direktno) {
-        if (d.zaustavljeno || !d.radi.compareAndSet(false, true)) return
+        if (d.zaustavljeno) return
+        if (!d.radi.compareAndSet(false, true)) {
+            d.ponovo = true          // klik ili fokus usred provere ne sme da se izgubi
+            return
+        }
+        d.ponovo = false
         val generacija = InsertService.generacija()
         val stabilno = d.stabilno
         nitUpisa.execute {
             // Aplikacija se cita pre polja: ako se bas tad promeni, polje vec nosi drugi paket.
             val aplikacija = prednjaAplikacija()
             val polje = otvoriPolje(generacija)
+            val izabrano = polje?.let { izabranoPolje(it.identitet) }
             val ranije = d.upis.razlog
+            val izbora = d.upis.izbora
             val stanje = try {
                 d.upis.obradi(polje?.identitet, stabilno, polje?.sadrzaj, polje?.prazno == true,
                     android.os.SystemClock.elapsedRealtime(), klik = polje?.klik == true,
                     selekcija = polje?.selekcija == true, aplikacija = aplikacija,
-                    paket = polje?.identitet?.packageName?.toString()) { tekst ->
+                    paket = polje?.identitet?.packageName?.toString(), izbor = izabrano?.id ?: 0,
+                    doDodira = izabrano?.doDodira.orEmpty(), bezDodira = !d.dodirnuto) { tekst ->
                     polje?.upisi?.invoke(tekst) { !d.zaustavljeno && isRecording && direktni === d } == true
                 }
             } finally {
                 d.radi.set(false)
             }
-            zapisiZastoj(d, ranije)
+            zapisiZastoj(d, ranije, izbora)
+            zapisiOdbijeno(d, polje?.identitet, izabrano != null)
+            // Slanje se potvrdjuje cim prodje rok, ne tek na sledecem otkucaju.
+            if (polje != null) d.upis.doPotvrde(android.os.SystemClock.elapsedRealtime())?.let { ms ->
+                handler.postDelayed({ proveriPolje(d) }, ms + 5)
+            }
+            if (d.ponovo) handler.post { proveriPolje(d) }
             handler.post {
                 if (direktni !== d || d.zaustavljeno || !isRecording) return@post
                 if (stanje == UpisUzivo.Stanje.POSLATO && generacija == InsertService.generacija()) {
                     poslato = true
+                    d.poslato = true
+                    uPozadini = true
+                    pilula.sakrij()
                     Potrosnja.upisi("upis stop=poslato")
                     stopRecording()
                     return@post
@@ -190,34 +221,46 @@ class DictationService : Service() {
     }
 
     /** Zasto je upis stao i kad je nastavljen; bez teksta i bez imena aplikacije. */
-    private fun zapisiZastoj(d: Direktno, ranije: String?) {
+    private fun zapisiZastoj(d: Direktno, ranije: String?, izbora: Int) {
         val sada = d.upis.razlog
+        if (d.upis.izbora != izbora) {
+            d.odbijeno = null
+            Potrosnja.upisi("upis cilj=dodir broj=${d.upis.izbora}")
+        }
         if (sada != ranije) Potrosnja.upisi(if (sada == null) "upis nastavak=$ranije" else "upis zastoj=$sada")
+    }
+
+    private fun zapisiOdbijeno(d: Direktno, polje: android.view.accessibility.AccessibilityNodeInfo?, izabrano: Boolean) {
+        val razlog = InsertService.odbijeno() ?: return
+        if (izabrano || d.upis.jeCilj(polje) || (polje == null && razlog != "zabranjeno") || razlog == d.odbijeno) return
+        d.odbijeno = razlog
+        Potrosnja.upisi("upis odbijeno=$razlog")
     }
 
     private fun stopDirektno(d: Direktno, ceo: String) {
         val generacija = InsertService.generacija()
         val sirovo = d.sirovo.ifBlank { ceo }
         val sme = !poslato && !zakljucano && !istekTisine && !Zakljucavanje.zakljucan(this)
-        val potvrdaSlanja = poslato
         upisiUToku.incrementAndGet()
         nitUpisa.execute {
             val aplikacija = if (sme) prednjaAplikacija() else null
             val polje = if (sme && ceo.isNotBlank()) otvoriPolje(generacija) else null
+            val izabrano = polje?.let { izabranoPolje(it.identitet) }
             val ranije = d.upis.razlog
+            val izbora = d.upis.izbora
             val stanje = d.upis.obradi(polje?.identitet, sirovo, polje?.sadrzaj, polje?.prazno == true,
                 android.os.SystemClock.elapsedRealtime(), klik = polje?.klik == true, kraj = true,
-                aplikacija = aplikacija, paket = polje?.identitet?.packageName?.toString()) { tekst ->
+                aplikacija = aplikacija, paket = polje?.identitet?.packageName?.toString(),
+                izbor = izabrano?.id ?: 0, doDodira = izabrano?.doDodira.orEmpty(), bezDodira = !d.dodirnuto) { tekst ->
                 polje?.upisi?.invoke(tekst) { direktni === d } == true
             }
-            zapisiZastoj(d, ranije)
+            zapisiZastoj(d, ranije, izbora)
             handler.post {
                 if (direktni === d) {
                     cfg.nedovrseniPrepis = ""
-                    if (potvrdaSlanja) pilula.poruka("Sent, dictation stopped")
-                    else if (stanje.nijeUPolju && ceo.isNotBlank()) pilula.poruka(SACUVANO)
+                    if (!d.poslato && stanje.nijeUPolju && ceo.isNotBlank()) pilula.poruka(SACUVANO)
                 }
-                val odlozi = potvrdaSlanja || (stanje.nijeUPolju && ceo.isNotBlank())
+                val odlozi = !d.poslato && stanje.nijeUPolju && ceo.isNotBlank()
                 val kraj = Runnable { upisiUToku.decrementAndGet(); finishSession() }
                 if (odlozi) handler.postDelayed(kraj, SACUVANO_MS) else kraj.run()
             }
@@ -236,6 +279,12 @@ class DictationService : Service() {
         // pauze i ne puni Kasnjenje, pa okvir ne pozuti.
         // Osigurac (1.100): traka bez snimanja i bez obrade posle 3 s sama nestaje.
         pilula.jeAktivno = { isRecording || zavrsavaSe() }
+        pilula.naDodir = {
+            direktni?.takeIf { isRecording && !it.zaustavljeno }?.let {
+                it.dodirnuto = true
+                InsertService.dodir(it.prikazano())
+            }
+        }
         pilula.posleSirocenja = { if (!isRecording) ugasiSve() }
         pilula.proveraKasnjenja = { !lokalnaPauza &&
             kasnjenje.kasni(android.os.SystemClock.elapsedRealtime())
@@ -260,7 +309,8 @@ class DictationService : Service() {
         // pokretao NOVO snimanje preko starog. Traka je ostajala sa starim
         // tekstom, a svaki sledeci pritisak je opet palio i gasio, pa se
         // diktat „nije gasio”. Sada drugi pritisak zavrsava odmah.
-        val radnja = Pokretanje.radnja(intent?.action, isRecording, zavrsavaSe(), Pokretanje.sme(this))
+        val radnja = Pokretanje.radnja(intent?.action, isRecording,
+            zavrsavaSe() && !uPozadini, Pokretanje.sme(this))
         if (intent?.getBooleanExtra(Pokretanje.ASISTENT, false) == true) runCatching {
             Potrosnja.pripremi(this)
             Potrosnja.upisi("asistent radnja=$radnja snima=$isRecording zavrsava=${zavrsavaSe()}")
@@ -342,11 +392,14 @@ class DictationService : Service() {
         if (put != null) IvicaStart.zapis(this, "mikrofon_pokrenut", put)
         session = ++sessionSeq
         poslato = false
+        uPozadini = false
         zakljucano = false
         lokalnaPauza = false
         istekTisine = false
         direktni = if (cfg.typeWhileSpeaking) Direktno(cfg, uzivo()) else null
         direktni?.let { direktneSesije[session] = it }
+        InsertService.noviDiktat()
+        prepisSada = direktni?.let { d -> d::prikazano }
         pratiSlanje = direktni?.stopNaSlanje == true
         proveriSlanje = direktni?.let { d -> { proveriPolje(d) } }
         val b = Potrosnja.Brojac(session, Potrosnja.servis(cfg), rate = cfg.sampleRate)
@@ -397,6 +450,7 @@ class DictationService : Service() {
         direktni?.zaustavljeno = true
         pratiSlanje = false
         proveriSlanje = null
+        prepisSada = null
         prijemZaustavljen = true
         isRecording = false
         Ivica.osvezi()
@@ -429,7 +483,7 @@ class DictationService : Service() {
         if (cfg.longRecording) {
             // Petlja sama pokupi ostatak iz reda i posalje rep; ovde se samo
             // trazi kraj, da se poslednji komadi ne izgube.
-            recorder?.requestStop()
+            if (poslato) runCatching { recorder?.pustiMikrofon() } else recorder?.requestStop()
             return
         }
 
@@ -451,6 +505,8 @@ class DictationService : Service() {
      */
     private fun segmentLoop(b: Potrosnja.Brojac) {
         val rec = recorder ?: return
+        // Posle Send-a nov diktat sme da krene pre nego sto se rep posalje (1.133).
+        val mojaSesija = session
         val openAi = cfg.transcriptionProvider == "openai"
         val detector = PauseDetector(pauseSeconds = cfg.pauseSeconds)
         val cutAfter = cfg.segmentAfterSeconds.toDouble()
@@ -479,7 +535,7 @@ class DictationService : Service() {
             if (bytesInSegment > 0 &&
                 ((!openAi && paused && seconds >= cutAfter) || seconds >= hardCut)
             ) {
-                ship(frames.toByteArray(), last = false, b = b)
+                ship(frames.toByteArray(), last = false, b = b, mojaSesija = mojaSesija)
                 frames = java.io.ByteArrayOutputStream()
                 bytesInSegment = 0
                 seconds = 0.0
@@ -488,12 +544,12 @@ class DictationService : Service() {
         }
 
         val rest = rec.stop()
-        recorder = null
+        if (recorder === rec) recorder = null
         frames.write(rest)
         totalBytes += rest.size
         b.snimljeno(rest.size)
         cfg.addRecordedSeconds(totalBytes / 2.0 / cfg.sampleRate)
-        ship(frames.toByteArray(), last = true, b = b)
+        ship(frames.toByteArray(), last = true, b = b, mojaSesija = mojaSesija)
     }
 
     /**
@@ -695,7 +751,7 @@ class DictationService : Service() {
         val clean = TextPolish.glasovneKomande(ceo)
         if (d != null) cfg.historySesije(d.istorija, clean)
         else cfg.dopuniHistory(TextPolish.glasovneKomande(prikazan), clean)
-        if (prikazan.isBlank()) toast("Text arrived after Stop. It is saved in history.")
+        if (prikazan.isBlank() && d?.poslato != true) toast("Text arrived after Stop. It is saved in history.")
     }
 
     /**
@@ -738,7 +794,7 @@ class DictationService : Service() {
                     val sve = GeminiStt.spojiBezPonavljanja(vec, dopuna)
                     if (d != null) cfg.historySesije(d.istorija, TextPolish.glasovneKomande(sve))
                     else cfg.addHistory(sve)
-                    toast("The missing text is saved in history.")
+                    if (d?.poslato != true) toast("The missing text is saved in history.")
                 }
             }
         }
@@ -788,6 +844,7 @@ class DictationService : Service() {
         d?.zaustavljeno = true
         pratiSlanje = false
         proveriSlanje = null
+        prepisSada = null
         val tekst = prepis.ostatak("")
         if (tekst.isNotBlank()) {
             val clean = TextPolish.glasovneKomande(tekst)
@@ -806,9 +863,9 @@ class DictationService : Service() {
         finishSession()
     }
 
-    private fun ship(pcm: ByteArray, last: Boolean, b: Potrosnja.Brojac) {
+    private fun ship(pcm: ByteArray, last: Boolean, b: Potrosnja.Brojac, mojaSesija: Int = session) {
         if (cfg.transcriptionProvider == "openai") {
-            shipOpenAiPart(pcm, last, b)
+            shipOpenAiPart(pcm, last, b, mojaSesija)
             return
         }
         if (pcm.isEmpty()) {
@@ -819,7 +876,6 @@ class DictationService : Service() {
             // nema oznaku „poslednji“, pa se tekst može ispisati, ali pilula
             // ostane narandžasta i servis nikad ne završi.
             val myTicket = nextTicket++
-            val mojaSesija = session
             pending.incrementAndGet()
             synchronized(formalParts) {
                 pendingBy[mojaSesija] = (pendingBy[mojaSesija] ?: 0) + 1
@@ -830,7 +886,6 @@ class DictationService : Service() {
             return
         }
         val myTicket = nextTicket++
-        val mojaSesija = session
         pending.incrementAndGet()
         synchronized(formalParts) { pendingBy[mojaSesija] = (pendingBy[mojaSesija] ?: 0) + 1 }
         naNiti(b) {
@@ -843,8 +898,7 @@ class DictationService : Service() {
      * Stop. Za obican rezim lista ima jedan fajl; za neprekidni rezim svaki
      * rez na pauzi ostaje zaseban upload posle kraja snimanja.
      */
-    private fun shipOpenAiPart(pcm: ByteArray, last: Boolean, b: Potrosnja.Brojac) {
-        val mojaSesija = session
+    private fun shipOpenAiPart(pcm: ByteArray, last: Boolean, b: Potrosnja.Brojac, mojaSesija: Int) {
         if (pcm.isNotEmpty()) {
             val file = java.io.File(cacheDir, "openai-${mojaSesija}-${System.nanoTime()}.pcm")
             runCatching {
@@ -1135,6 +1189,8 @@ class DictationService : Service() {
 
     /** Drugi Stop dok se diktat zavrsava: prikazan tekst ide odmah, bez cekanja. */
     private fun zavrsiOdmah() {
+        // Posle Send-a nema sta da se prekine: korisnik je gotov, a rep ide u istoriju.
+        if (uPozadini) return
         if (uzivo() && !sesijaZavrsena.get() && prepis.vidjeno().isNotBlank()) {
             prisilnoZavrsi()
             return
@@ -1166,6 +1222,7 @@ class DictationService : Service() {
         direktni?.zaustavljeno = true
         pratiSlanje = false
         proveriSlanje = null
+        prepisSada = null
         otkazana.set(true)
         liveVeza.prekini()
         runCatching { recorder?.stop() }
@@ -1216,6 +1273,7 @@ class DictationService : Service() {
             return
         }
         if (!isRecording || prijemZaustavljen) return
+        pilula.odrzi()
         direktni?.let(::proveriPolje)
         pilula.osvezi(sec, busy = false, polishing = polishing)
         handler.postDelayed(tickRunnable, 250)
@@ -1225,6 +1283,7 @@ class DictationService : Service() {
         direktni?.zaustavljeno = true
         pratiSlanje = false
         proveriSlanje = null
+        prepisSada = null
         nitUpisa.shutdown()
         handler.removeCallbacks(tickRunnable)
         handler.removeCallbacks(watchdogRunnable)
