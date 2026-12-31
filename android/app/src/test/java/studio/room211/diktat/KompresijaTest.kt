@@ -104,11 +104,12 @@ class KompresijaTest {
         server?.zatvori()
     }
 
-    private fun radi(s: Server, komad: ByteArray = govor, prikaz: MutableList<String> = mutableListOf()): String {
+    private fun radi(s: Server, komad: ByteArray = govor, prikaz: MutableList<String> = mutableListOf(),
+                      potvrda: MutableList<String> = mutableListOf()): String {
         server = s
         SonioxStt.endpoint = s.url
         var n = 0
-        return SonioxStt.recognizeStream(cfg, onUpdate = { prikaz += it }) {
+        return SonioxStt.recognizeStream(cfg, onUpdate = { prikaz += it }, onStable = { potvrda += it }) {
             if (n++ < 20) { Thread.sleep(5); komad } else null
         }
     }
@@ -169,7 +170,10 @@ class KompresijaTest {
             mapOf(0 to """{"tokens":[{"text":"svima","is_final":true}],"finished":true}"""),
         )
         val prikaz = mutableListOf<String>()
-        assertEquals("Dobar dan svima", radi(s, prikaz = prikaz))
+        val potvrda = mutableListOf<String>()
+        assertEquals("Dobar dan svima", radi(s, prikaz = prikaz, potvrda = potvrda))
+        // I potvrdjen tekst tece preko obnove, da upis u polje ne stane (1.132).
+        assertEquals(listOf("Dobar dan svi", "Dobar dan svima"), potvrda)
         assertEquals("Dobar dan svima", prikaz.last())
         // Poslednja rec ide cela iznova: od 700 ms do kraja, bez rupe.
         assertTrue(puta(13).contentEquals(s.veze[1].zvuk.toByteArray()))

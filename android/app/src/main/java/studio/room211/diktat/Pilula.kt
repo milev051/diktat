@@ -39,6 +39,7 @@ class Pilula(
     private var kasni = false
     private var poslednjiTekst = ""
     private var direktno = false
+    private var mala = false
     private var pocetak = 0
     private var raspored = ""
     private var redova = 1
@@ -123,6 +124,7 @@ class Pilula(
         return runCatching { windows.addView(view, params) }.onSuccess {
             kasni = false
             direktno = false
+            mala = false
             poslednjiTekst = ""
             pocetak = 0
             view.post(sat)
@@ -136,8 +138,25 @@ class Pilula(
 
     fun osvezi(seconds: Int, busy: Boolean, polishing: Boolean) { /* No elapsed-time UI. */ }
 
+    /** Mala oznaka bez teksta, dok je korisnik u drugoj aplikaciji (1.132). */
+    fun oznaka() {
+        postaviMalu(true)
+        postavi("", uPolju = true)
+    }
+
+    private fun postaviMalu(nova: Boolean) {
+        if (mala == nova || pill == null) return
+        mala = nova
+        primeniRaspored()
+    }
+
     /** Ceo prepis do sada; okvir sam bira sta se vidi. */
     fun pregled(tekst: String, uPolju: Boolean = false) {
+        postaviMalu(false)
+        postavi(tekst, uPolju)
+    }
+
+    private fun postavi(tekst: String, uPolju: Boolean) {
         val t = preview ?: return
         if (direktno != uPolju) pocetak = 0
         direktno = uPolju
@@ -148,7 +167,7 @@ class Pilula(
     }
 
     private fun postaviTekst(t: TextView) {
-        val deo = poslednjiTekst.substring(pocetak).ifBlank { if (direktno) "Recording…" else LISTENING }
+        val deo = poslednjiTekst.substring(pocetak).ifBlank { if (direktno) SNIMA else LISTENING }
         t.text = deo
         // setText pravi nov raspored odmah kad view vec ima sirinu; post je
         // za prvi prikaz, dok sirina jos nije poznata.
@@ -182,6 +201,7 @@ class Pilula(
     /** Kratka poruka u istoj traci (npr. „Saved in history” kad nije bilo polja). */
     fun poruka(tekst: String) {
         val t = preview ?: return
+        postaviMalu(false)
         poslednjiTekst = tekst
         pocetak = 0
         kasni = false
@@ -254,8 +274,10 @@ class Pilula(
         val t = preview!!
         t.setPadding(dp(LUFT_X), dp(LUFT_Y), dp(LUFT_X), dp(LUFT_Y))
         val m = OkvirTekst.mesto(sirinaEkrana(), u.gore, u.levo, u.desno, dp(OD_IVICE), dp(NAJVISE))
+        val sirina = if (!mala) m.sirina
+            else minOf(m.sirina, kotlin.math.ceil(t.paint.measureText(SNIMA)).toInt() + dp(LUFT_X) * 2 + 1)
         return WindowManager.LayoutParams(
-            m.sirina,
+            sirina,
             visinaTeksta(t),
             tipProzora,
             zastavice(drzi),
@@ -263,7 +285,7 @@ class Pilula(
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             alpha = propusnaNeprovidnost(ctx, tipProzora)
-            x = m.x
+            x = m.x + (m.sirina - sirina) / 2
             y = m.y
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
@@ -302,6 +324,7 @@ class Pilula(
                 (if (drziEkran) WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON else 0)
 
         const val LISTENING = "Listening…"
+        const val SNIMA = "Recording…"
         const val MAX_REDOVA = 5
         const val SIROCE_MS = 3_000L
         // Razmaci u dp.

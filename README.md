@@ -11,6 +11,13 @@ Posle svake izmene u ovom projektu **uvek** uradi ceo ciklus objave:
    `gh release create vX.Y android/app/build/outputs/apk/release/app-release.apk -R milev051/diktat -t "Diktat X.Y" --target main`
 6. Lokalno instaliraj izmene na Mac: `./make_app.sh kod` (posle objave, da instalirana kopija dobije tačnu oznaku verzije bez zastavice `LOKALNA-POPRAVKA`).
 
+## 1.132: upis bez zastoja i mala oznaka u drugoj aplikaciji (Android)
+
+- Upis tokom govora prati sirov prepis, a obrada (skraćenice, interpunkcija, mala slova) ide samo nad delom koji se predaje. Ranije je stajao čim se reč dovrši ili dobije zarez, i posle obnove veze.
+- Poslednja reč čeka sledeću reč, zatvoren segment, 1,2 s bez promene ili Stop. Fraze iz skraćenica čekaju da budu cele. Već upisan tekst se ne ispravlja; tačan ceo tekst je u istoriji.
+- U drugoj aplikaciji snimanje teče, a okvir je samo mala oznaka „Recording…“. Povratak u početno polje upisuje sve izgovoreno u međuvremenu. Ako polje nema isti sadržaj kao pre odlaska, ne upisuje se ništa, a tekst je u istoriji. Stop u drugoj aplikaciji takođe ide u istoriju.
+- U `dnevnik.log`: `upis zastoj=promena_aplikacije`, `polje_nije_isto` ili `tekst_promenjen`, i `upis nastavak=…`.
+
 ## 1.131: upis samo u aplikaciji u kojoj je diktat počeo (Android)
 
 - „Type into the field while speaking“ se vezuje za aplikaciju i polje izabrano na početku, pre prve reči. Ako polja nema, važi prvo izabrano u istoj aplikaciji.

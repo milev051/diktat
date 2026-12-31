@@ -132,7 +132,6 @@ object SonioxStt {
         onUpdate: ((String) -> Unit)? = null,
         veza: LiveVeza? = null,
         onStable: ((String) -> Unit)? = null,
-        onReconnect: (() -> Unit)? = null,
         komadi: () -> ByteArray?,
     ): String {
         val key = cfg.sonioxApiKey.trim()
@@ -153,14 +152,15 @@ object SonioxStt {
             tok.zatvori()
         }
 
-        onReconnect?.invoke()
         Potrosnja.pad()
         val (ostaje, od) = granica(konacni)
         val pre = tekst(konacni.take(ostaje)).trim()
         fun spoji(novo: String) = "$pre ${novo.trim()}".trim()
         val prikaz: ((String) -> Unit)? = onUpdate?.let { cb -> { t -> cb(spoji(t)) } }
+        // Upis tokom govora se nastavlja i posle obnove (1.132).
+        val stabilno: ((String) -> Unit)? = onStable?.let { cb -> { t -> cb("$pre $t".trimStart()) } }
         val ceo = try {
-            spoji(jednaVeza(key, rate, prikaz, veza, mutableListOf(), null, null, null, izvor.nastavi(od)))
+            spoji(jednaVeza(key, rate, prikaz, veza, mutableListOf(), null, null, stabilno, izvor.nastavi(od)))
         } catch (e: SonioxException) {
             e.delimicno = spoji(e.delimicno)
             throw e
@@ -235,7 +235,10 @@ object SonioxStt {
                                 }
                                 val prikaz = synchronized(konacni) { tekst(konacni) + tekst(privremeni) }
                                 if (onStable != null && tokeni.any { it.optBoolean("is_final") }) {
-                                    val stabilno = synchronized(konacni) { tekst(konacni) }.trim()
+                                    // Razmak na kraju: segment je zatvoren, pa je i poslednja rec cela.
+                                    val stabilno = synchronized(konacni) {
+                                        tekst(konacni).trim() + if (konacni.last().optString("text").startsWith("<")) " " else ""
+                                    }
                                     runCatching { onStable(stabilno) }
                                 }
                                 if (onUpdate != null) runCatching { onUpdate(prikaz.trim()) }

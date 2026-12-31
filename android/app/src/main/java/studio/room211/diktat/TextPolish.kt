@@ -169,6 +169,9 @@ object TextPolish {
         RegexOption.IGNORE_CASE,
     )
 
+    /** Iste komande kao fraze: upis tokom govora ih ne sme preseci na pola (1.132). */
+    internal val KOMANDE = listOf("novi red", "novi pasus", "nov red", "nov pasus")
+
     /**
      * „novi red" -> nov red, „novi pasus" -> prazan red.
      *

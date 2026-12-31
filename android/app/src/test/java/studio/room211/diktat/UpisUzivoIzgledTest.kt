@@ -83,6 +83,37 @@ class UpisUzivoIzgledTest {
         pilula.sakrij()
     }
 
+    @Test fun uDrugojAplikacijiOstajeSamoMalaOznaka() {
+        val pilula = Pilula(app, config, { 600 }) {}
+        pilula.prikazi()
+        val okvir = Pilula::class.java.getDeclaredField("pill").apply { isAccessible = true }
+            .get(pilula) as FrameLayout
+        val prepis = okvir.getChildAt(0) as TextView
+        fun scena(ime: String) {
+            ShadowLooper.runUiThreadTasks()
+            val p = okvir.layoutParams as android.view.WindowManager.LayoutParams
+            okvir.measure(View.MeasureSpec.makeMeasureSpec(p.width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(p.height, View.MeasureSpec.EXACTLY))
+            okvir.layout(0, 0, p.width, p.height)
+            val slika = Bitmap.createBitmap(822, 260, Bitmap.Config.ARGB_8888)
+            Canvas(slika).apply { drawColor(0xFF3A3F4B.toInt()); translate(p.x.toFloat(), p.y.toFloat()); okvir.draw(this) }
+            izlaz.mkdirs()
+            File(izlaz, "$ime.png").outputStream().use { slika.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        pilula.pregled("The meeting starts at noon. Bring the draft and send the notes to everyone.")
+        scena("druga-aplikacija-pre")
+        val puna = okvir.layoutParams.width
+        pilula.oznaka()
+        scena("druga-aplikacija-posle")
+        assertEquals("Recording…", prepis.text.toString())
+        assertEquals(1, prepis.layout.lineCount)
+        assertTrue(okvir.layoutParams.width < puna / 2)
+        pilula.poruka("Saved in history")
+        ShadowLooper.runUiThreadTasks()
+        assertEquals(puna, okvir.layoutParams.width)
+        pilula.sakrij()
+    }
+
     @Test fun prikazPauzeSoniox() {
         val (kartica, telo) = Ui.card(context, "Recording")
         telo.addView(Ui.body(context, "Soniox"))

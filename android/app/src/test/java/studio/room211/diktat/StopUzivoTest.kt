@@ -138,18 +138,18 @@ class StopUzivoTest {
             }
         }
         fun korak() = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(250))
-        cekaj("potvrđeni upis") { korak(); primljeno.isNotEmpty() }
+        cekaj("potvrđeni upis") { korak(); tekst.get() == "jedan dva" }
         klik.set(true)
         tekst.set("")
         cekaj("slanje") { korak(); !DictationService.isRecording }
         assertTrue(mikrofon.pusten)
         cekaj("istorija") { korak(); cfg.history() == listOf("jedan dva tri") }
-        assertEquals(listOf("jedan dva"), primljeno.toList())
+        assertEquals("jedan dva", primljeno.joinToString(""))
         assertEquals("", tekst.get())
         assertEquals(emptyList<String>(), clipboard.toList())
     }
 
-    /** 1.131: prelazak u drugu aplikaciju prekida upis; snimanje i istorija ostaju celi. */
+    /** 1.132: u drugoj aplikaciji upis stoji i okvir je bez teksta; posle povratka stiže sve. */
     private fun prelazak(prePrveReci: Boolean, povratak: Boolean) {
         cfg.typeWhileSpeaking = true
         val ispred = java.util.concurrent.atomic.AtomicReference("com.example.chat")
@@ -174,30 +174,42 @@ class StopUzivoTest {
         kreni("soniox", TokServer(false), TokServer(true, TokVeza.POTVRDI_U_TOKU))
         postavi()
         if (prePrveReci) cekaj("prvo polje") { korak(); videno.isNotEmpty() }
-        else cekaj("upis") { korak(); upisano.isNotEmpty() }
+        else cekaj("upis") { korak(); upisano.joinToString("") { it.second } == "jedan dva" }
         val pre = upisano.toList()
         if (prePrveReci) assertEquals("prelazak mora pre prve reči", emptyList<Any>(), pre)
         ispred.set("com.example.mail")
-        cekaj("prekid") { korak(); redovi.any { "prekid=" in it } }
+        cekaj("prekid") { korak(); redovi.any { "zastoj=" in it } }
         cekaj("prikaz") { korak(); prikaz == "jedan dva" && mikrofon.dao > 12 * 3200 }
         assertTrue("snimanje se nastavlja", DictationService.isRecording)
+        repeat(3) { korak() }
+        assertEquals("Recording…", okvir())
+        assertEquals(pre, upisano.toList())
         if (povratak) {
             ispred.set("com.example.chat")
-            val n = videno.size
-            cekaj("povratak") { korak(); videno.size > n + 2 }
+            cekaj("povratak") { korak(); upisano.joinToString("") { it.second } == "jedan dva" }
         }
         komanda(DictationService.ACTION_STOP)
         cekaj("istorija") { korak(); cfg.history() == listOf("jedan dva tri") }
         jos()
-        assertEquals(pre, upisano.toList())
+        if (!povratak) assertEquals(pre, upisano.toList())
+        assertTrue(upisano.all { it.first == "com.example.chat" })
         assertEquals(listOf("jedan dva tri"), cfg.history())
-        assertEquals(listOf("upis prekid=promena_aplikacije"), redovi.filter { it.startsWith("upis") })
+        assertEquals(listOf("upis zastoj=promena_aplikacije") +
+            if (povratak) listOf("upis nastavak=promena_aplikacije") else emptyList(),
+            redovi.filter { it.startsWith("upis") })
         assertEquals(emptyList<String>(), clipboard.toList())
     }
 
     @Test fun prelazakPrePrveReciIStopUDrugojAplikaciji() = prelazak(prePrveReci = true, povratak = false)
     @Test fun prelazakPosleUpisaIStopUDrugojAplikaciji() = prelazak(prePrveReci = false, povratak = false)
-    @Test fun povratakNeNastavljaUpis() = prelazak(prePrveReci = false, povratak = true)
+    @Test fun povratakNastavljaUpis() = prelazak(prePrveReci = false, povratak = true)
+    @Test fun povratakUpisujeIzgovorenoUDrugojAplikaciji() = prelazak(prePrveReci = true, povratak = true)
+
+    private fun okvir(): String {
+        val p = DictationService::class.java.getDeclaredField("pilula").apply { isAccessible = true }.get(servis.get())
+        val t = Pilula::class.java.getDeclaredField("preview").apply { isAccessible = true }.get(p)
+        return (t as android.widget.TextView).text.toString()
+    }
 
     @Test fun iskljucenaOpcijaNePratiAplikaciju() {
         kreni("soniox", TokServer(false), TokServer(true))
@@ -211,7 +223,7 @@ class StopUzivoTest {
         komanda(DictationService.ACTION_STOP)
         cekaj("istorija") { cfg.history() == listOf("jedan dva tri") }
         assertEquals(0, pitanja.get())
-        assertTrue(redovi.none { "prekid=" in it })
+        assertTrue(redovi.none { "zastoj=" in it })
     }
 
     private fun padPreStopa(usluga: String) {

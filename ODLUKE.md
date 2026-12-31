@@ -384,3 +384,13 @@
 - (agent) Send zaustavlja tek kad je diktat nešto upisao u polje, kao i ranije. Polje je sada vezano pre prve reči, pa se to proverava posebno.
 - (agent) Bez opcije „Type into the field while speaking“ ništa se ne menja.
 - Poništavanje: vratiti komit 1.131.
+
+## 2026-12-31 · Upis bez zastoja i prelazak u drugu aplikaciju (Android 1.132)
+
+- Odluka (korisnik): kad promeni aplikaciju, tekst se ne vraća u okvir, a snimanje se nastavlja. Okvir je tada mala oznaka „Recording…“.
+- (agent) Posle povratka u početno polje upisuje se sve izgovoreno u međuvremenu i upis se nastavlja. Zamenjuje trajni prekid iz 1.131.
+- (agent) Povratak važi samo ako polje ima isti sadržaj kao pre odlaska ili sadrži naš poslednji upis. Inače ništa ne ulazi u polje, jer isto polje može da pripada drugom razgovoru. Prazno polje posle povratka nije slanje.
+- (agent) Prati se sirov prepis umesto poravnavanja obrađenog teksta, jer sirov samo raste. Poravnanje po rečima služi samo kad obnova veze ponovo prepiše poslednje reči; kad nije pouzdano, upis staje i tekst je u istoriji.
+- (agent) Poslednja reč ulazi i posle 1,2 s bez promene, da Send bez Stop-a ne pošalje poruku bez nje. Fraza presečena takvom pauzom ostaje neskraćena.
+- (agent) Reč koja poraste posle upisa („progra“, pa „m“) dopisuje se samo ako je kursor još na njenom kraju.
+- Poništavanje: vratiti komit 1.132.

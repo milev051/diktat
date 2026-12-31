@@ -95,7 +95,7 @@ internal class PauzaSoniox(
                         pocetakGlasa = null
                     }
                     prikaz(spoji(text))
-                }, { potvrda(spoji(it)) })
+                }, { potvrda(spoji(it) + if (it.endsWith(" ")) " " else "") })
             } catch (e: SonioxStt.SonioxException) {
                 e.delimicno = spoji(e.delimicno)
                 throw e

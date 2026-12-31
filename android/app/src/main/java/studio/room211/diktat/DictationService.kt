@@ -47,6 +47,17 @@ class DictationService : Service() {
         private const val OPENAI_CHUNK_SECONDS = 5 * 60.0
 
         @Volatile internal var pratiSlanje = false
+
+        /** Upis za jedan diktat, sa istom obradom kao prikaz i istorija. */
+        internal fun <T> upisZa(cfg: Config, uzivo: Boolean): UpisUzivo<T> {
+            // Ostali servisi daju vec obradjen tekst; druga obrada bi ga menjala.
+            if (!uzivo) return UpisUzivo(cfg.stopWhenSent)
+            val skracenice = if (cfg.abbreviations) Abbreviations.parse(cfg.abbreviationRules).map { it.first } else emptyList()
+            val fraze = (skracenice.filterNot { it.startsWith("~") } + TextPolish.KOMANDE)
+                .map { f -> f.lowercase().split(Regex("\\s+")).map { it.filter(Char::isLetterOrDigit) } }
+                .filter { it.size > 1 }
+            return UpisUzivo(cfg.stopWhenSent, fraze) { TextPolish.glasovneKomande(GeminiStt.postProcess(it, cfg)) }
+        }
         @Volatile internal var proveriSlanje: (() -> Unit)? = null
 
         @Volatile
@@ -114,12 +125,15 @@ class DictationService : Service() {
     private var promovisan = false
     private val salvageRunnable = Runnable { prisilnoZavrsi() }
 
-    private class Direktno(val stopNaSlanje: Boolean) {
+    private class Direktno(cfg: Config, uzivo: Boolean) {
+        val stopNaSlanje = cfg.stopWhenSent
         val istorija = java.util.UUID.randomUUID().toString()
-        val upis = UpisUzivo<android.view.accessibility.AccessibilityNodeInfo>(stopNaSlanje)
+        val upis = upisZa<android.view.accessibility.AccessibilityNodeInfo>(cfg, uzivo)
         val radi = java.util.concurrent.atomic.AtomicBoolean(false)
+        /** Uz servise uzivo sirov potvrdjen prepis, inace vec obradjen. */
         @Volatile var stabilno = ""
-        @Volatile var obnova = false
+        /** Sirov prikaz uzivo, sa nepotvrdjenim repom. */
+        @Volatile var sirovo = ""
         @Volatile var zaustavljeno = false
     }
 
@@ -143,7 +157,7 @@ class DictationService : Service() {
             // Aplikacija se cita pre polja: ako se bas tad promeni, polje vec nosi drugi paket.
             val aplikacija = prednjaAplikacija()
             val polje = otvoriPolje(generacija)
-            val bioPrekinut = d.upis.prekinut
+            val ranije = d.upis.razlog
             val stanje = try {
                 d.upis.obradi(polje?.identitet, stabilno, polje?.sadrzaj, polje?.prazno == true,
                     android.os.SystemClock.elapsedRealtime(), klik = polje?.klik == true,
@@ -154,7 +168,7 @@ class DictationService : Service() {
             } finally {
                 d.radi.set(false)
             }
-            zapisiPrekid(d, bioPrekinut)
+            zapisiZastoj(d, ranije)
             handler.post {
                 if (direktni !== d || d.zaustavljeno || !isRecording) return@post
                 if (stanje == UpisUzivo.Stanje.POSLATO && generacija == InsertService.generacija()) {
@@ -164,39 +178,46 @@ class DictationService : Service() {
                     return@post
                 }
                 if (lokalnaPauza) return@post
+                if (stanje == UpisUzivo.Stanje.VAN) {
+                    pilula.oznaka()
+                    return@post
+                }
                 val ceo = TextPolish.glasovneKomande(prepis.vidjeno())
-                val rep = if (stanje == UpisUzivo.Stanje.POLJE) d.upis.rep(ceo) else null
+                val rep = if (stanje == UpisUzivo.Stanje.POLJE) d.upis.rep(d.sirovo.ifBlank { ceo }) else null
                 pilula.pregled(rep ?: ceo, uPolju = rep != null)
             }
         }
     }
 
-    private fun zapisiPrekid(d: Direktno, ranije: Boolean) {
-        if (d.upis.prekinut && !ranije) Potrosnja.upisi("upis prekid=promena_aplikacije")
+    /** Zasto je upis stao i kad je nastavljen; bez teksta i bez imena aplikacije. */
+    private fun zapisiZastoj(d: Direktno, ranije: String?) {
+        val sada = d.upis.razlog
+        if (sada != ranije) Potrosnja.upisi(if (sada == null) "upis nastavak=$ranije" else "upis zastoj=$sada")
     }
 
     private fun stopDirektno(d: Direktno, ceo: String) {
         val generacija = InsertService.generacija()
+        val sirovo = d.sirovo.ifBlank { ceo }
         val sme = !poslato && !zakljucano && !istekTisine && !Zakljucavanje.zakljucan(this)
         val potvrdaSlanja = poslato
         upisiUToku.incrementAndGet()
         nitUpisa.execute {
             val aplikacija = if (sme) prednjaAplikacija() else null
             val polje = if (sme && ceo.isNotBlank()) otvoriPolje(generacija) else null
-            val bioPrekinut = d.upis.prekinut
-            val stanje = d.upis.obradi(polje?.identitet, ceo, polje?.sadrzaj, polje?.prazno == true,
+            val ranije = d.upis.razlog
+            val stanje = d.upis.obradi(polje?.identitet, sirovo, polje?.sadrzaj, polje?.prazno == true,
                 android.os.SystemClock.elapsedRealtime(), klik = polje?.klik == true, kraj = true,
                 aplikacija = aplikacija, paket = polje?.identitet?.packageName?.toString()) { tekst ->
                 polje?.upisi?.invoke(tekst) { direktni === d } == true
             }
-            zapisiPrekid(d, bioPrekinut)
+            zapisiZastoj(d, ranije)
             handler.post {
                 if (direktni === d) {
                     cfg.nedovrseniPrepis = ""
                     if (potvrdaSlanja) pilula.poruka("Sent, dictation stopped")
-                    else if (stanje == UpisUzivo.Stanje.OKVIR && ceo.isNotBlank()) pilula.poruka(SACUVANO)
+                    else if (stanje.nijeUPolju && ceo.isNotBlank()) pilula.poruka(SACUVANO)
                 }
-                val odlozi = potvrdaSlanja || (stanje == UpisUzivo.Stanje.OKVIR && ceo.isNotBlank())
+                val odlozi = potvrdaSlanja || (stanje.nijeUPolju && ceo.isNotBlank())
                 val kraj = Runnable { upisiUToku.decrementAndGet(); finishSession() }
                 if (odlozi) handler.postDelayed(kraj, SACUVANO_MS) else kraj.run()
             }
@@ -324,7 +345,7 @@ class DictationService : Service() {
         zakljucano = false
         lokalnaPauza = false
         istekTisine = false
-        direktni = if (cfg.typeWhileSpeaking) Direktno(cfg.stopWhenSent) else null
+        direktni = if (cfg.typeWhileSpeaking) Direktno(cfg, uzivo()) else null
         direktni?.let { direktneSesije[session] = it }
         pratiSlanje = direktni?.stopNaSlanje == true
         proveriSlanje = direktni?.let { d -> { proveriPolje(d) } }
@@ -516,6 +537,7 @@ class DictationService : Service() {
                     val text = GeminiStt.postProcess(raw, cfg).trim()
                     kasnjenje.reset()
                     zapamtiPrikaz(text, prep)
+                    if (raw.isNotBlank()) direktno?.sirovo = raw
                     // Ceo tekst: okvir sam odbacuje cele stare redove (1.98).
                     if (cfg.geminiLivePreview && direktno == null) handler.post {
                         if (session == mojaSesija && !zavrsena.get() && !lokalnaPauza) pilula.pregled(text)
@@ -554,15 +576,12 @@ class DictationService : Service() {
             }
             izvorZaRezervu = izvor
             fun stabilno(text: String) {
-                if (direktno != null && !direktno.obnova && !direktno.zaustavljeno) {
-                    direktno.stabilno = TextPolish.glasovneKomande(GeminiStt.postProcess(text, cfg)).trim()
-                }
+                if (direktno != null && !direktno.zaustavljeno) direktno.stabilno = text.trimStart()
             }
-            val ponovo: (() -> Unit)? = direktno?.let { d -> { d.obnova = true } }
             val sirov = if (SonioxStt.enabled(cfg)) {
                 if (!cfg.pauseSonioxWhenSilent) {
                     SonioxStt.recognizeStream(cfg, onUpdate = onUpdate, veza = mojaVeza,
-                        onStable = if (direktno != null) ::stabilno else null, onReconnect = ponovo, komadi = izvor)
+                        onStable = if (direktno != null) ::stabilno else null, komadi = izvor)
                 } else {
                     val pauziranje = PauzaSoniox(cfg.sampleRate, android.os.SystemClock::elapsedRealtime,
                         naPauzu = { pauza ->
@@ -572,6 +591,7 @@ class DictationService : Service() {
                                 handler.post {
                                     if (!zavrsena.get() && session == mojaSesija && lokalnaPauza == pauza) {
                                         if (pauza) pilula.pregled("Paused, listening on this phone")
+                                        else if (direktno != null) pilula.oznaka()
                                         else pilula.pregled(prep.vidjeno())
                                     }
                                 }
@@ -592,7 +612,7 @@ class DictationService : Service() {
                         }, naPrvuRec = b::prvaRec)
                     pauziranje.prepisi(izvor, onUpdate, ::stabilno) { audio, prikaz, potvrda ->
                         SonioxStt.recognizeStream(cfg, onUpdate = prikaz, veza = mojaVeza,
-                            onStable = potvrda, onReconnect = ponovo, komadi = audio)
+                            onStable = potvrda, komadi = audio)
                     }
                 }
             } else {
@@ -600,8 +620,8 @@ class DictationService : Service() {
                 GeminiStt.recognizeStream(cfg, onUpdate = onUpdate, veza = mojaVeza,
                     onFinal = if (direktno == null) null else { deo ->
                         finalni = "$finalni $deo".trim()
-                        stabilno(finalni)
-                    }, onReconnect = ponovo, komadi = izvor)
+                        stabilno("$finalni ")   // Gemini potvrdjuje cele reci
+                    }, komadi = izvor)
             }
             tekst = GeminiStt.postProcess(sirov, cfg)
             if (tekst.isBlank()) problem = "No speech recognized"
