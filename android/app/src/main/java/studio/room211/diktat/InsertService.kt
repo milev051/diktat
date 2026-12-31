@@ -96,6 +96,10 @@ class InsertService : AccessibilityService() {
             }.getOrElse { it.javaClass.simpleName }
         }
 
+        internal fun generacija(): Long = instance?.editorGeneration?.get() ?: -1
+        internal fun poljeUzivo(generacija: Long): PoljeUzivo? =
+            if (Build.VERSION.SDK_INT >= 33) instance?.let { Veza.polje(it, generacija) } else null
+
         /** Tekst mora vec da bude u istoriji: ovde se nigde drugde ne cuva. */
         fun insert(text: String, pokusaja: Int = TRIES): Ishod =
             instance?.insertNow(text, pokusaja) ?: Ishod.NEMA_POLJA
@@ -118,11 +122,55 @@ class InsertService : AccessibilityService() {
         super.onDestroy()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    private val editorGeneration = java.util.concurrent.atomic.AtomicLong()
+    private val selectionGeneration = java.util.concurrent.atomic.AtomicLong()
+    @Volatile private var kompozicija = false
+    @Volatile private var poslednjaSelekcija = Long.MIN_VALUE
+    @Volatile private var klik: Triple<String, Int, Long>? = null
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED ||
+            !DictationService.pratiSlanje) return
+        val node = event.source ?: return
+        if (znakSlanja(node.viewIdResourceName, node.contentDescription, node.text)) {
+            val paket = event.packageName?.toString() ?: return
+            klik = Triple(paket, event.windowId, android.os.SystemClock.elapsedRealtime())
+            DictationService.proveriSlanje?.invoke()
+        }
+    }
+
+    internal data class PoljeUzivo(
+        val identitet: AccessibilityNodeInfo,
+        val sadrzaj: String,
+        val prazno: Boolean,
+        val klik: Boolean,
+        val selekcija: Boolean,
+        val upisi: (String, () -> Boolean) -> Boolean,
+    )
     override fun onInterrupt() {}
 
     @RequiresApi(33)
-    override fun onCreateInputMethod(): InputMethod = InputMethod(this)
+    override fun onCreateInputMethod(): InputMethod = object : InputMethod(this) {
+        override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
+            kompozicija = false
+            poslednjaSelekcija = Long.MIN_VALUE
+            editorGeneration.incrementAndGet()
+        }
+
+        override fun onFinishInput() {
+            editorGeneration.incrementAndGet()
+        }
+
+        override fun onUpdateSelection(
+            oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int,
+            candidatesStart: Int, candidatesEnd: Int,
+        ) {
+            kompozicija = candidatesStart >= 0 && candidatesEnd > candidatesStart
+            if (newSelStart >= 0 && newSelStart != newSelEnd)
+                poslednjaSelekcija = android.os.SystemClock.elapsedRealtime()
+            selectionGeneration.incrementAndGet()
+        }
+    }
 
     // ------------------------------------------------------------------
 
@@ -183,6 +231,41 @@ class InsertService : AccessibilityService() {
             val info = metoda.currentInputEditorInfo ?: return null
             return info.takeIf { it.inputType != InputType.TYPE_NULL || imaPolje }
         }
+
+        fun polje(servis: InsertService, generacija: Long): PoljeUzivo? = runCatching {
+            if (generacija != servis.editorGeneration.get() || Zakljucavanje.zakljucan(servis)) return null
+            val metoda = servis.inputMethod ?: return null
+            val info = urednik(servis, false) ?: return null
+            val veza = metoda.currentInputConnection ?: return null
+            val node = servis.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return null
+            val paket = node.packageName?.toString() ?: return null
+            if (!node.isEditable || !node.isFocused || paket != info.packageName ||
+                servis.zabranjeno(node, info) || paket == "com.android.systemui") return null
+            val selekcija = servis.selectionGeneration.get()
+            val sadrzaj = veza.getSurroundingText(256, 256, 0) ?: return null
+            if (generacija != servis.editorGeneration.get()) return null
+            val klik = servis.klik?.let { (ime, prozor, vreme) ->
+                ime == paket && prozor == node.windowId &&
+                    android.os.SystemClock.elapsedRealtime() - vreme in 0..500
+            } == true
+            val prazno = sadrzaj.offset <= 0 && sadrzaj.text.isEmpty()
+            val birano = sadrzaj.selectionStart != sadrzaj.selectionEnd ||
+                (prazno && android.os.SystemClock.elapsedRealtime() - servis.poslednjaSelekcija in 0..600)
+            PoljeUzivo(node, sadrzaj.text.toString(), prazno, klik, birano) { tekst, dozvoljeno ->
+                runCatching {
+                    if (!node.refresh() || !node.isFocused || node.isPassword ||
+                        (node.textSelectionStart >= 0 && node.textSelectionStart != node.textSelectionEnd) ||
+                        generacija != servis.editorGeneration.get() || selekcija != servis.selectionGeneration.get() ||
+                        servis.kompozicija || sadrzaj.selectionStart != sadrzaj.selectionEnd ||
+                        Zakljucavanje.zakljucan(servis) || !dozvoljeno()) false
+                    else {
+                        // Povratna vrednost ne postoji: nakon pokušaja predaje nema ponavljanja.
+                        runCatching { veza.commitText(tekst, 1, null) }
+                        true
+                    }
+                }.getOrDefault(false)
+            }
+        }.getOrNull()
 
         fun upisi(servis: InsertService, text: String): Boolean {
             val veza = servis.inputMethod?.currentInputConnection ?: return false

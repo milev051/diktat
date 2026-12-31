@@ -4,6 +4,7 @@ import android.view.WindowManager.LayoutParams
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 1.114: dodir na traku ili polje ne menja snimanje i ide aplikaciji ispod. */
@@ -28,9 +29,11 @@ class DodirTest {
     }
 
     @Test
-    fun dogadjajiPristupacnostiNeDirajuSnimanje() {
+    fun klikIzPristupacnostiJeSamoSignalZaProveruSlanja() {
         val servis = kod("InsertService")
-        assertFalse("DictationService" in servis)
-        assertFalse("TYPE_VIEW_CLICKED" in servis)
+        val dogadjaj = servis.substringAfter("override fun onAccessibilityEvent").substringBefore("internal data class")
+        assertTrue("TYPE_VIEW_CLICKED" in dogadjaj && "pratiSlanje" in dogadjaj)
+        assertTrue("znakSlanja" in dogadjaj && "proveriSlanje" in dogadjaj)
+        assertFalse(Regex("stopRecording|ACTION_STOP|commitText").containsMatchIn(dogadjaj))
     }
 }

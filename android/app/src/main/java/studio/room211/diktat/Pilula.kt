@@ -38,6 +38,7 @@ class Pilula(
     private val kartica = Kartica(dp(Izgled.UGAO_DP).toFloat())
     private var kasni = false
     private var poslednjiTekst = ""
+    private var direktno = false
     private var pocetak = 0
     private var raspored = ""
     private var redova = 1
@@ -121,6 +122,7 @@ class Pilula(
         val params = parametri()
         return runCatching { windows.addView(view, params) }.onSuccess {
             kasni = false
+            direktno = false
             poslednjiTekst = ""
             pocetak = 0
             view.post(sat)
@@ -135,8 +137,10 @@ class Pilula(
     fun osvezi(seconds: Int, busy: Boolean, polishing: Boolean) { /* No elapsed-time UI. */ }
 
     /** Ceo prepis do sada; okvir sam bira sta se vidi. */
-    fun pregled(tekst: String) {
+    fun pregled(tekst: String, uPolju: Boolean = false) {
         val t = preview ?: return
+        if (direktno != uPolju) pocetak = 0
+        direktno = uPolju
         poslednjiTekst = tekst.trim()
         pocetak = OkvirTekst.vidljiviPocetak(poslednjiTekst, pocetak)
         postaviTekst(t)
@@ -144,7 +148,7 @@ class Pilula(
     }
 
     private fun postaviTekst(t: TextView) {
-        val deo = poslednjiTekst.substring(pocetak).ifBlank { LISTENING }
+        val deo = poslednjiTekst.substring(pocetak).ifBlank { if (direktno) "Recording…" else LISTENING }
         t.text = deo
         // setText pravi nov raspored odmah kad view vec ima sirinu; post je
         // za prvi prikaz, dok sirina jos nije poznata.

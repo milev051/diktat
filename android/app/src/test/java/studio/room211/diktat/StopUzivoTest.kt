@@ -121,6 +121,34 @@ class StopUzivoTest {
     @Test fun obicanStopGemini() = obicanStop("gemini_live")
     @Test fun obicanStopSoniox() = obicanStop("soniox")
 
+    @Test fun slanjeGasiMikrofonAZakasneliDeoIdeUSamoIstuIstoriju() {
+        cfg.typeWhileSpeaking = true
+        kreni("soniox", TokServer(false), TokServer(true, TokVeza.POTVRDI_U_TOKU))
+        val polje = android.view.accessibility.AccessibilityNodeInfo.obtain()
+        val primljeno = CopyOnWriteArrayList<String>()
+        val tekst = java.util.concurrent.atomic.AtomicReference("")
+        val klik = java.util.concurrent.atomic.AtomicBoolean(false)
+        servis.get().otvoriPolje = {
+            val trenutni = tekst.get()
+            InsertService.PoljeUzivo(polje, trenutni, trenutni.isEmpty(), klik.get(), false) { deo, sme ->
+                if (!sme()) false else {
+                    tekst.set(trenutni + deo)
+                    primljeno.add(deo)
+                }
+            }
+        }
+        fun korak() = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(250))
+        cekaj("potvrđeni upis") { korak(); primljeno.isNotEmpty() }
+        klik.set(true)
+        tekst.set("")
+        cekaj("slanje") { korak(); !DictationService.isRecording }
+        assertTrue(mikrofon.pusten)
+        cekaj("istorija") { korak(); cfg.history() == listOf("jedan dva tri") }
+        assertEquals(listOf("jedan dva"), primljeno.toList())
+        assertEquals("", tekst.get())
+        assertEquals(emptyList<String>(), clipboard.toList())
+    }
+
     private fun padPreStopa(usluga: String) {
         // Gemini se obnavlja sam; kad i obnova padne, ceo zvuk ide drugim putem.
         val lose = Array(4) { if (it == 0) TokVeza.PADNE_U_TOKU else TokVeza.ODBIJA }

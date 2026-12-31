@@ -31,6 +31,19 @@ object Ui {
 
     fun Context.dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
+    internal fun upisUzivo(context: Context, cfg: Config) = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        val stop = switch(context, "Stop when the message is sent", cfg.stopWhenSent) {
+            cfg.stopWhenSent = it
+        }.apply { visibility = if (cfg.typeWhileSpeaking) View.VISIBLE else View.GONE }
+        addView(switch(context, "Type into the field while speaking", cfg.typeWhileSpeaking) {
+            cfg.typeWhileSpeaking = it
+            stop.visibility = if (it) View.VISIBLE else View.GONE
+        })
+        addView(body(context, "Requires Android 13+, Accessibility, and a compatible text field. Otherwise, the transcript is saved in history."))
+        addView(stop)
+    }
+
     /** Kartica sa naslovom; sadrzaj se dodaje u vraceni LinearLayout. */
     fun card(context: Context, title: String): Pair<MaterialCardView, LinearLayout> {
         val inner = LinearLayout(context).apply {

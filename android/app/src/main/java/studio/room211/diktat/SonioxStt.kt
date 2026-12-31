@@ -131,6 +131,8 @@ object SonioxStt {
         cfg: Config,
         onUpdate: ((String) -> Unit)? = null,
         veza: LiveVeza? = null,
+        onStable: ((String) -> Unit)? = null,
+        onReconnect: (() -> Unit)? = null,
         komadi: () -> ByteArray?,
     ): String {
         val key = cfg.sonioxApiKey.trim()
@@ -138,10 +140,10 @@ object SonioxStt {
         val rate = cfg.sampleRate
         val konacni = mutableListOf<JSONObject>()
         val tok = otvoriTok(cfg)
-            ?: return jednaVeza(key, rate, onUpdate, veza, konacni, null, null, komadi)
+            ?: return jednaVeza(key, rate, onUpdate, veza, konacni, null, null, onStable, komadi)
         val izvor = Pamti(komadi, rate)
         try {
-            val tekst = jednaVeza(key, rate, onUpdate, veza, konacni, tok, izvor::potvrdjeno, izvor::sledeci)
+            val tekst = jednaVeza(key, rate, onUpdate, veza, konacni, tok, izvor::potvrdjeno, onStable, izvor::sledeci)
             if (tekst.isNotEmpty()) return tekst
             val zvuk = izvor.ostatak()
             if (zvuk.size < GOVOR_SEKUNDI * rate * 2 || GeminiStt.vrh(zvuk) < GOVOR_VRH) return tekst
@@ -151,13 +153,14 @@ object SonioxStt {
             tok.zatvori()
         }
 
+        onReconnect?.invoke()
         Potrosnja.pad()
         val (ostaje, od) = granica(konacni)
         val pre = tekst(konacni.take(ostaje)).trim()
         fun spoji(novo: String) = "$pre ${novo.trim()}".trim()
         val prikaz: ((String) -> Unit)? = onUpdate?.let { cb -> { t -> cb(spoji(t)) } }
         val ceo = try {
-            spoji(jednaVeza(key, rate, prikaz, veza, mutableListOf(), null, null, izvor.nastavi(od)))
+            spoji(jednaVeza(key, rate, prikaz, veza, mutableListOf(), null, null, null, izvor.nastavi(od)))
         } catch (e: SonioxException) {
             e.delimicno = spoji(e.delimicno)
             throw e
@@ -176,6 +179,7 @@ object SonioxStt {
         konacni: MutableList<JSONObject>,
         tok: OggOpus.Tok?,
         onPotvrdjeno: ((Long) -> Unit)?,
+        onStable: ((String) -> Unit)?,
         komadi: () -> ByteArray?,
     ): String {
         val oblik = if (tok == null) "pcm" else "ogg-opus"
@@ -228,6 +232,10 @@ object SonioxStt {
                                     privremeni = tokeni.filterNot { it.optBoolean("is_final") }
                                 }
                                 val prikaz = synchronized(konacni) { tekst(konacni) + tekst(privremeni) }
+                                if (onStable != null && tokeni.any { it.optBoolean("is_final") }) {
+                                    val stabilno = synchronized(konacni) { tekst(konacni) }.trim()
+                                    runCatching { onStable(stabilno) }
+                                }
                                 if (onUpdate != null) runCatching { onUpdate(prikaz.trim()) }
                             }
                             if (o.optBoolean("finished")) break

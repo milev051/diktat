@@ -209,6 +209,14 @@ class Config(context: Context) {
     val geminiLiveMaxSeconds: Int
         get() = MobilePolicy.MAX_SECONDS
 
+    var typeWhileSpeaking: Boolean
+        get() = prefs.getBoolean("type_while_speaking", false)
+        set(v) = prefs.edit().putBoolean("type_while_speaking", v).apply()
+
+    var stopWhenSent: Boolean
+        get() = prefs.getBoolean("stop_when_sent", true)
+        set(v) = prefs.edit().putBoolean("stop_when_sent", v).apply()
+
     var geminiLivePreview: Boolean
         get() = GeminiStt.isGeminiProvider(transcriptionProvider) || transcriptionProvider == "soniox"
         set(v) = prefs.edit().putBoolean("gemini_live_preview", v).apply()
@@ -337,7 +345,7 @@ class Config(context: Context) {
 
     /** Najnoviji uspešni diktati, najviše sto; čuvaju se lokalno. */
     /** Diktat iz istorije; `vreme` je 0 za unose sacuvane pre 1.126. */
-    data class Zapis(val tekst: String, val vreme: Long)
+    data class Zapis(val tekst: String, val vreme: Long, val sesija: String = "")
 
     fun history(): List<String> = zapisi().map { it.tekst }
 
@@ -348,7 +356,7 @@ class Config(context: Context) {
             (0 until json.length()).mapNotNull { i ->
                 // Do 1.126 je unos bio samo tekst.
                 val o = json.optJSONObject(i)
-                val zapis = if (o != null) Zapis(o.optString("t"), o.optLong("at")) else Zapis(json.optString(i), 0)
+                val zapis = if (o != null) Zapis(o.optString("t"), o.optLong("at"), o.optString("session")) else Zapis(json.optString(i), 0)
                 zapis.takeIf { it.tekst.isNotBlank() }
             }.take(historyLimit)
         }.getOrDefault(emptyList())
@@ -360,7 +368,11 @@ class Config(context: Context) {
      */
     private fun sacuvaj(zapisi: List<Zapis>) {
         val json = JSONArray()
-        for (z in zapisi.take(historyLimit)) json.put(org.json.JSONObject().put("t", z.tekst).put("at", z.vreme))
+        for (z in zapisi.take(historyLimit)) {
+            json.put(org.json.JSONObject().put("t", z.tekst).put("at", z.vreme).apply {
+                if (z.sesija.isNotEmpty()) put("session", z.sesija)
+            })
+        }
         prefs.edit().putString("history", json.toString()).commit()
     }
 
@@ -369,6 +381,18 @@ class Config(context: Context) {
         if (clean.isBlank()) return
         synchronized(bravaIstorije) {
             sacuvaj(listOf(Zapis(clean, System.currentTimeMillis())) + zapisi().filter { it.tekst != clean })
+        }
+    }
+
+    internal fun historySesije(sesija: String, text: String, doterano: Boolean = false) {
+        val clean = text.trim()
+        if (clean.isBlank()) return
+        synchronized(bravaIstorije) {
+            val values = zapisi().toMutableList()
+            val i = values.indexOfFirst { it.sesija == sesija }
+            if (i < 0) values.add(0, Zapis(clean, System.currentTimeMillis(), sesija))
+            else values[i] = values[i].copy(tekst = if (doterano) clean else LivePrenos.najbolji(values[i].tekst, clean))
+            sacuvaj(values)
         }
     }
 

@@ -250,12 +250,13 @@ object GeminiStt {
         onFinal: ((String) -> Unit)? = null,
         onInterim: ((String) -> Unit)? = null,
         veza: LiveVeza? = null,
+        onReconnect: (() -> Unit)? = null,
         komadi: () -> ByteArray?,
     ): String {
         if (onUpdate == null && onFinal == null && onInterim == null) {
             return jednaVeza(cfg, null, null, null, veza, Izvor(komadi))
         }
-        return obnavljaj(komadi, onUpdate) { prikaz, izvor ->
+        return obnavljaj(komadi, onUpdate, onReconnect) { prikaz, izvor ->
             jednaVeza(cfg, prikaz, onFinal, onInterim, veza, izvor)
         }
     }
@@ -268,6 +269,7 @@ object GeminiStt {
     internal fun obnavljaj(
         komadi: () -> ByteArray?,
         onUpdate: ((String) -> Unit)?,
+        onReconnect: (() -> Unit)? = null,
         veza: (((String) -> Unit)?, Izvor) -> String,
     ): String {
         val izvor = Izvor(komadi)
@@ -290,6 +292,7 @@ object GeminiStt {
                 if (izvor.iscrpljen && vrh(e.nepotvrdjenZvuk) < PRAG_TISINE) throw e
                 if (e.nepotvrdjenZvuk.isNotEmpty()) izvor.vrati(e.nepotvrdjenZvuk, napred = true)
                 if (!izvor.imaZvuka) throw e
+                onReconnect?.invoke()
                 obnove++
                 if (obnovaPauzaMs > 0) Thread.sleep(obnovaPauzaMs)
             }

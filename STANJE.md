@@ -1,5 +1,6 @@
 # Stanje
-_2026-12-30_
+_2026-12-31_
+- 1.128 (Android): opcioni upis potvrđenog teksta u tačno polje i podopcija Stop posle slanja. Okvir i istorija čuvaju prepis pri gubitku polja. Python 520/520, Android 273 prošlo i 5 preskočeno. Na telefonu treba proveriti WhatsApp, Viber, Messenger i Agent Desk u Chrome-u.
 - 1.127 (Android): običan dodir, držanje bez poteza i skrol sa trake ponavljaju se aplikaciji ispod uz Pristupačnost. Bez nje je zona 12 dp. Ishod svakog dodira je red `dodir …` u `dnevnik.log` (`docs/dodir-ispod-ivice.md`). Python 520/520, Android 267/267. Na telefonu otvoreni su isporuka dodira, kašnjenje i ponovno povezivanje servisa posle ažuriranja.
 - 1.126: telefon više ne dira clipboard (veza sa urednikom teksta na Androidu 13+), potez i zadržavanje otvara poslednje diktate, trake levo, desno ili obe, stalno mesto uz tastaturu, ravne ivice. Mac: žuta ivica okvira kad polje nije izabrano. Podloga okvira 85 %. Python 520/520, Android 251/251. Ništa od ovoga nije provereno na telefonu.
 - Otvoreno: zašto bočni taster ne zaustavlja diktat. Verovatno ga uz otvorenu Samsung tastaturu uzima ona (`android/README.md`); posle probe u dnevniku tražiti redove `asistent`. Ako za drugi pritisak reda nema, do Diktata nije stigao.

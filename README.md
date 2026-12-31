@@ -11,6 +11,12 @@ Posle svake izmene u ovom projektu **uvek** uradi ceo ciklus objave:
    `gh release create vX.Y android/app/build/outputs/apk/release/app-release.apk -R milev051/diktat -t "Diktat X.Y" --target main`
 6. Lokalno instaliraj izmene na Mac: `./make_app.sh kod` (posle objave, da instalirana kopija dobije tačnu oznaku verzije bez zastavice `LOKALNA-POPRAVKA`).
 
+## 1.128: upis tokom govora (Android)
+
+- „Type into the field while speaking“ je podrazumevano isključen. Na Androidu 13+ uz Pristupačnost, potvrđeni delovi se predaju aktivnom polju. Kad polje nestane, ceo prepis je ponovo u okviru. Posle prvog upisa samo isto polje dobija nastavak. Tekst se čuva u istoriji i nikad se ne kopira automatski.
+- „Stop when the message is sent“ je vidljiv kad je uključen upis tokom govora. Diktat staje kad polje ostane prazno posle slanja. Aplikacije koje preuređuju polje ili korisničko brisanje u jednom koraku mogu da daju isti signal. Sa isključenom podopcijom diktat može da nastavi u istom praznom polju.
+- Servisi koji dobiju snimak tek posle Stop-a nemaju tekst za upis tokom govora. U ovom režimu njihovi rezultati idu u istoriju. Zakasneli ili dorađeni tekst ne menja odredišno polje.
+
 ## 1.127: dodir ispod bočne trake (Android)
 
 - Uz uključenu Pristupačnost, dodir počinje na traci, a običan pritisak, dugo držanje i skrol se ponove aplikaciji ispod kad se prst pusti. Traka se nakratko učini nedodirljivom. Potez ka sredini i potez sa zadržavanjem ostaju komande Diktata. Uspravno pomeranje u podešavanjima i dalje namešta traku.

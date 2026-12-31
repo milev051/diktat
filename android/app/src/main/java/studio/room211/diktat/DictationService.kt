@@ -46,6 +46,9 @@ class DictationService : Service() {
         // bezbedno ispod granice od 25 MB.
         private const val OPENAI_CHUNK_SECONDS = 5 * 60.0
 
+        @Volatile internal var pratiSlanje = false
+        @Volatile internal var proveriSlanje: (() -> Unit)? = null
+
         @Volatile
         var isActive = false
             private set
@@ -110,6 +113,77 @@ class DictationService : Service() {
     private var ivicaSnimac: Recorder? = null
     private var promovisan = false
     private val salvageRunnable = Runnable { prisilnoZavrsi() }
+
+    private class Direktno(val stopNaSlanje: Boolean) {
+        val istorija = java.util.UUID.randomUUID().toString()
+        val upis = UpisUzivo<android.view.accessibility.AccessibilityNodeInfo>(stopNaSlanje)
+        val radi = java.util.concurrent.atomic.AtomicBoolean(false)
+        @Volatile var stabilno = ""
+        @Volatile var obnova = false
+        @Volatile var zaustavljeno = false
+    }
+
+    internal var otvoriPolje: (Long) -> InsertService.PoljeUzivo? = { InsertService.poljeUzivo(it) }
+
+    private val nitUpisa = java.util.concurrent.Executors.newSingleThreadExecutor()
+    @Volatile private var direktni: Direktno? = null
+    private val direktneSesije = mutableMapOf<Int, Direktno>()
+    private var poslato = false
+    private var zakljucano = false
+
+    private fun proveriPolje(d: Direktno) {
+        if (d.zaustavljeno || !d.radi.compareAndSet(false, true)) return
+        val generacija = InsertService.generacija()
+        val stabilno = d.stabilno
+        nitUpisa.execute {
+            val polje = otvoriPolje(generacija)
+            val stanje = try {
+                d.upis.obradi(polje?.identitet, stabilno, polje?.sadrzaj, polje?.prazno == true,
+                    android.os.SystemClock.elapsedRealtime(), klik = polje?.klik == true,
+                    selekcija = polje?.selekcija == true) { tekst ->
+                    polje?.upisi?.invoke(tekst) { !d.zaustavljeno && isRecording && direktni === d } == true
+                }
+            } finally {
+                d.radi.set(false)
+            }
+            handler.post {
+                if (direktni !== d || d.zaustavljeno || !isRecording) return@post
+                if (stanje == UpisUzivo.Stanje.POSLATO && generacija == InsertService.generacija()) {
+                    poslato = true
+                    Potrosnja.upisi("upis stop=poslato")
+                    stopRecording()
+                    return@post
+                }
+                val ceo = TextPolish.glasovneKomande(prepis.vidjeno())
+                val rep = if (stanje == UpisUzivo.Stanje.POLJE) d.upis.rep(ceo) else null
+                pilula.pregled(rep ?: ceo, uPolju = rep != null)
+            }
+        }
+    }
+
+    private fun stopDirektno(d: Direktno, ceo: String) {
+        val generacija = InsertService.generacija()
+        val sme = !poslato && !zakljucano && !Zakljucavanje.zakljucan(this)
+        val potvrdaSlanja = poslato
+        upisiUToku.incrementAndGet()
+        nitUpisa.execute {
+            val polje = if (sme && ceo.isNotBlank()) otvoriPolje(generacija) else null
+            val stanje = d.upis.obradi(polje?.identitet, ceo, polje?.sadrzaj, polje?.prazno == true,
+                android.os.SystemClock.elapsedRealtime(), klik = polje?.klik == true, kraj = true) { tekst ->
+                polje?.upisi?.invoke(tekst) { direktni === d } == true
+            }
+            handler.post {
+                if (direktni === d) {
+                    cfg.nedovrseniPrepis = ""
+                    if (potvrdaSlanja) pilula.poruka("Sent, dictation stopped")
+                    else if (stanje == UpisUzivo.Stanje.OKVIR && ceo.isNotBlank()) pilula.poruka(SACUVANO)
+                }
+                val odlozi = potvrdaSlanja || (stanje == UpisUzivo.Stanje.OKVIR && ceo.isNotBlank())
+                val kraj = Runnable { upisiUToku.decrementAndGet(); finishSession() }
+                if (odlozi) handler.postDelayed(kraj, SACUVANO_MS) else kraj.run()
+            }
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -228,6 +302,12 @@ class DictationService : Service() {
         Ivica.osvezi()
         if (put != null) IvicaStart.zapis(this, "mikrofon_pokrenut", put)
         session = ++sessionSeq
+        poslato = false
+        zakljucano = false
+        direktni = if (cfg.typeWhileSpeaking) Direktno(cfg.stopWhenSent) else null
+        direktni?.let { direktneSesije[session] = it }
+        pratiSlanje = direktni?.stopNaSlanje == true
+        proveriSlanje = direktni?.let { d -> { proveriPolje(d) } }
         val b = Potrosnja.Brojac(session, Potrosnja.servis(cfg), rate = cfg.sampleRate)
         brojac = b
         startedAt = System.currentTimeMillis()
@@ -262,6 +342,7 @@ class DictationService : Service() {
     private fun zaustaviZbogZakljucavanja() {
         if (!isRecording) return
         Zakljucavanje.budanZaPrepis(this)
+        zakljucano = true
         stopRecording()
     }
 
@@ -272,6 +353,9 @@ class DictationService : Service() {
         if (!isRecording) return
         // Zastavica pre skidanja tajmera: `tick` koji je vec u toku ne sme
         // ponovo da zakaze brojanje.
+        direktni?.zaustavljeno = true
+        pratiSlanje = false
+        proveriSlanje = null
         prijemZaustavljen = true
         isRecording = false
         Ivica.osvezi()
@@ -295,6 +379,11 @@ class DictationService : Service() {
             // citala kao pad mreze i slala ceo zvuk jos jednom.
             zavrsiSaPrikazom(javi = false)
             return
+        }
+        direktni?.let { d ->
+            val clean = TextPolish.glasovneKomande(prepis.vidjeno())
+            cfg.historySesije(d.istorija, clean)
+            stopDirektno(d, clean)
         }
         if (cfg.longRecording) {
             // Petlja sama pokupi ostatak iz reda i posalje rep; ovde se samo
@@ -386,6 +475,7 @@ class DictationService : Service() {
         val mojaVeza = liveVeza
         val myTicket = nextTicket++
         val mojaSesija = session
+        val direktno = direktni
         pending.incrementAndGet()
         synchronized(formalParts) { pendingBy[mojaSesija] = (pendingBy[mojaSesija] ?: 0) + 1 }
 
@@ -407,7 +497,7 @@ class DictationService : Service() {
                     kasnjenje.reset()
                     zapamtiPrikaz(text, prep)
                     // Ceo tekst: okvir sam odbacuje cele stare redove (1.98).
-                    if (cfg.geminiLivePreview) handler.post {
+                    if (cfg.geminiLivePreview && direktno == null) handler.post {
                         if (session == mojaSesija && !zavrsena.get()) pilula.pregled(text)
                     }
                 }
@@ -443,13 +533,23 @@ class DictationService : Service() {
                 }
             }
             izvorZaRezervu = izvor
+            fun stabilno(text: String) {
+                if (direktno != null && !direktno.obnova && !direktno.zaustavljeno) {
+                    direktno.stabilno = TextPolish.glasovneKomande(GeminiStt.postProcess(text, cfg)).trim()
+                }
+            }
+            val ponovo: (() -> Unit)? = direktno?.let { d -> { d.obnova = true } }
             val sirov = if (SonioxStt.enabled(cfg)) {
-                SonioxStt.recognizeStream(cfg, onUpdate = onUpdate,
-                    veza = mojaVeza, komadi = izvor)
-            } else GeminiStt.recognizeStream(
-                cfg, onUpdate = onUpdate,
-                veza = mojaVeza, komadi = izvor,
-            )
+                SonioxStt.recognizeStream(cfg, onUpdate = onUpdate, veza = mojaVeza,
+                    onStable = if (direktno != null) ::stabilno else null, onReconnect = ponovo, komadi = izvor)
+            } else {
+                var finalni = ""
+                GeminiStt.recognizeStream(cfg, onUpdate = onUpdate, veza = mojaVeza,
+                    onFinal = if (direktno == null) null else { deo ->
+                        finalni = "$finalni $deo".trim()
+                        stabilno(finalni)
+                    }, onReconnect = ponovo, komadi = izvor)
+            }
             tekst = GeminiStt.postProcess(sirov, cfg)
             if (tekst.isBlank()) problem = "No speech recognized"
         } catch (e: GeminiStt.GeminiSttException) {
@@ -480,11 +580,14 @@ class DictationService : Service() {
         // Rezervni prepis samo kad je veza STVARNO pala. Dopuna se racuna od
         // teksta koji je korisnik dobio, ne od onog koji je stigao posle Stop-a.
         if (pala) rezervniPrepis(
-            ceoZvuk.toByteArray(), if (poslednji) tekst else prep.vidjeno(), mojaSesija)
+            ceoZvuk.toByteArray(), if (poslednji) tekst else prep.vidjeno(), mojaSesija, direktno)
         if (!poslednji) {
             // Stop je vec upisao tekst sa trake; ostatak ide samo u istoriju.
             cfg.addRecordedSeconds(totalBytes / 2.0 / cfg.sampleRate)
-            handler.post { zakasneliPrepis(prep.vidjeno(), tekst) }
+            handler.post {
+                zakasneliPrepis(prep.vidjeno(), tekst, direktno)
+                direktneSesije.remove(mojaSesija)
+            }
             return
         }
         handler.post { handler.removeCallbacks(salvageRunnable) }
@@ -513,10 +616,12 @@ class DictationService : Service() {
     }
 
     /** Kraj prepisa koji je stigao posle Stop-a: samo istorija, bez polja. */
-    private fun zakasneliPrepis(prikazan: String, tekst: String) {
+    private fun zakasneliPrepis(prikazan: String, tekst: String, d: Direktno?) {
         val ceo = LivePrenos.najbolji(prikazan, tekst)
         if (ceo.isBlank() || ceo == prikazan) return
-        cfg.dopuniHistory(TextPolish.glasovneKomande(prikazan), TextPolish.glasovneKomande(ceo))
+        val clean = TextPolish.glasovneKomande(ceo)
+        if (d != null) cfg.historySesije(d.istorija, clean)
+        else cfg.dopuniHistory(TextPolish.glasovneKomande(prikazan), clean)
         if (prikazan.isBlank()) toast("Text arrived after Stop. It is saved in history.")
     }
 
@@ -524,7 +629,7 @@ class DictationService : Service() {
      * Ceo zvuk sesije se prepisuje drugim putem (Soniox za Gemini, Gemini za
      * Soniox); deo koji fali iza prikazanog teksta ide u istoriju (posle Stop-a se u polje ne kuca nista, pravilo 1.101).
      */
-    private fun rezervniPrepis(pcm: ByteArray, vec: String, sesija: Int) {
+    private fun rezervniPrepis(pcm: ByteArray, vec: String, sesija: Int, d: Direktno?) {
         if (pcm.size < GeminiStt.MIN_AUDIO_BYTES) return
         if (vec.isBlank() && GeminiStt.vrh(pcm) < GeminiStt.PRAG_TISINE) return
         thread(name = "diktat-rezervni-prepis") {
@@ -551,10 +656,15 @@ class DictationService : Service() {
             handler.post {
                 if (ceo.isBlank()) {
                     val vise = LivePrenos.najbolji(vec, deo)
-                    if (vise != vec.trim()) cfg.dopuniHistory(TextPolish.glasovneKomande(vec), vise)
+                    if (vise != vec.trim()) {
+                        if (d != null) cfg.historySesije(d.istorija, TextPolish.glasovneKomande(vise))
+                        else cfg.dopuniHistory(TextPolish.glasovneKomande(vec), vise)
+                    }
                     toast("Backup transcription failed. Speech after the connection dropped was not transcribed.")
                 } else if (dopuna.isNotBlank()) {
-                    cfg.addHistory(GeminiStt.spojiBezPonavljanja(vec, dopuna))
+                    val sve = GeminiStt.spojiBezPonavljanja(vec, dopuna)
+                    if (d != null) cfg.historySesije(d.istorija, TextPolish.glasovneKomande(sve))
+                    else cfg.addHistory(sve)
                     toast("The missing text is saved in history.")
                 }
             }
@@ -601,17 +711,22 @@ class DictationService : Service() {
         if (javi) veza.prekini() else handler.postDelayed({ veza.prekini() }, krajRokMs)
         runCatching { recorder?.pustiMikrofon() }
         recorder = null
+        val d = direktni
+        d?.zaustavljeno = true
+        pratiSlanje = false
+        proveriSlanje = null
         val tekst = prepis.ostatak("")
         if (tekst.isNotBlank()) {
             val clean = TextPolish.glasovneKomande(tekst)
             cfg.nedovrseniPrepis = clean
-            cfg.addHistory(clean)
+            if (d != null) cfg.historySesije(d.istorija, clean) else cfg.addHistory(clean)
             val upis = if (cfg.trailingSpace) TextPolish.zavrsiRazmakom(clean) else clean
-            upisiUPolje(upis) { upisano ->
+            if (d == null) upisiUPolje(upis) { upisano ->
                 if (javi) toast(if (upisano) "Connection stalled. The visible text was inserted."
                                 else "Connection stalled. The visible text is saved in history.")
             }
         }
+        if (d != null) stopDirektno(d, TextPolish.glasovneKomande(tekst))
         pending.set(0)
         busy = false
         finishSession()
@@ -796,7 +911,16 @@ class DictationService : Service() {
                 pendingBy[cija] = maxOf(0, (pendingBy[cija] ?: 0) - 1)
             }
             if (ready.isNotBlank()) {
-                if (deferred()) {
+                val d = direktneSesije[cija]
+                if (d != null) {
+                    val clean = TextPolish.glasovneKomande(ready).trim()
+                    d.stabilno = if (uzivo()) clean else listOf(d.stabilno, clean).filter { it.isNotBlank() }.joinToString(" ")
+                    if (!d.zaustavljeno && !uzivo()) zapamtiPrikaz(d.stabilno, prepis)
+                    if (jeKraj || d.zaustavljeno) cfg.historySesije(d.istorija, d.stabilno)
+                    if (!uzivo() && deferred()) synchronized(formalParts) {
+                        formalParts.getOrPut(cija) { mutableListOf() }.add(ready.trim())
+                    }
+                } else if (deferred()) {
                     synchronized(formalParts) {
                         formalParts.getOrPut(cija) { mutableListOf() }.add(ready.trim())
                     }
@@ -825,11 +949,12 @@ class DictationService : Service() {
             // Gleda se SESIJA, ne "da li mikrofon radi": nov diktat sme da pocne
             // dok se prethodni obradjuje, pa bi cekanje na miran mikrofon spojilo
             // dva diktata u jedan poziv.
-            if (deferred() && (pendingBy[kraj] ?: 0) == 0) startPolish(kraj)
+            val d = direktneSesije.remove(kraj)
+            if (deferred() && (pendingBy[kraj] ?: 0) == 0) startPolish(kraj, d)
             else handler.post { finishSession() }
         }
         if (zavrsena == null && deferred()) {
-            for (sesijaZaObradu in zaobradu) startPolish(sesijaZaObradu)
+            for (sesijaZaObradu in zaobradu) startPolish(sesijaZaObradu, direktneSesije.remove(sesijaZaObradu))
         }
     }
 
@@ -842,7 +967,7 @@ class DictationService : Service() {
     private fun deferred() = formal()
 
     /** Ceo diktat ide modelu jednim pozivom, pa tek onda u polje. */
-    private fun startPolish(sesija: Int) {
+    private fun startPolish(sesija: Int, direktno: Direktno? = null) {
         val tekst = synchronized(formalParts) {
             val moji = formalParts.remove(sesija) ?: mutableListOf()
             pendingBy.remove(sesija)
@@ -880,7 +1005,8 @@ class DictationService : Service() {
                 cfg.polishParagraphs -> doteran.trimEnd() + "\n\n"
                 else -> "$doteran "
             }
-            insertNow(konacan)
+            if (direktno == null) insertNow(konacan)
+            else cfg.historySesije(direktno.istorija, TextPolish.glasovneKomande(konacan), doterano = true)
             handler.post { finishSession() }
         }
     }
@@ -963,13 +1089,17 @@ class DictationService : Service() {
         handler.removeCallbacks(tickRunnable)
         handler.removeCallbacks(salvageRunnable)
         handler.removeCallbacks(watchdogRunnable)
+        direktni?.zaustavljeno = true
+        pratiSlanje = false
+        proveriSlanje = null
         otkazana.set(true)
         liveVeza.prekini()
         runCatching { recorder?.stop() }
         recorder = null
         if (nepredat.isNotBlank()) {
             val clean = TextPolish.glasovneKomande(nepredat)
-            cfg.addHistory(clean)
+            val d = direktni
+            if (d != null) cfg.historySesije(d.istorija, clean) else cfg.addHistory(clean)
         }
         cfg.nedovrseniPrepis = ""
         pending.set(0)
@@ -1012,11 +1142,16 @@ class DictationService : Service() {
             return
         }
         if (!isRecording || prijemZaustavljen) return
+        direktni?.let(::proveriPolje)
         pilula.osvezi(sec, busy = false, polishing = polishing)
         handler.postDelayed(tickRunnable, 250)
     }
 
     override fun onDestroy() {
+        direktni?.zaustavljeno = true
+        pratiSlanje = false
+        proveriSlanje = null
+        nitUpisa.shutdown()
         handler.removeCallbacks(tickRunnable)
         handler.removeCallbacks(watchdogRunnable)
         handler.removeCallbacks(salvageRunnable)

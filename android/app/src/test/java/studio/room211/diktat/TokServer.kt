@@ -9,7 +9,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
 internal enum class TokVeza {
-    RADI, PADNE_U_TOKU, PADNE_NA_KRAJU, ODBIJA, CUTI,
+    RADI, POTVRDI_U_TOKU, PADNE_U_TOKU, PADNE_NA_KRAJU, ODBIJA, CUTI,
     /** Posle kraja zvuka deo teksta, pa CLOSE bez kraja prepisa (Soniox 1000, Gemini 1011). */
     DEO_PA_CLOSE,
     /** Isto, ali veza samo nestane. */
@@ -85,7 +85,7 @@ internal class TokServer(private val soniox: Boolean, private vararg val veze: T
                 zvuk[i] += (audio?.let { java.util.Base64.getDecoder().decode(it).size } ?: d.size).toLong()
                 komada++
                 if (v == TokVeza.CUTI) continue
-                if (komada == 5) prepis("jedan dva", false)
+                if (komada == 5) prepis("jedan dva", v == TokVeza.POTVRDI_U_TOKU)
                 if (v == TokVeza.PADNE_U_TOKU && komada == 12) return
                 if (v == TokVeza.NE_CITA && komada == 5) { Thread.sleep(20_000); return }
             }
@@ -102,7 +102,7 @@ internal class TokServer(private val soniox: Boolean, private vararg val veze: T
                 return
             }
             Thread.sleep(150)
-            prepis("jedan dva tri", true)
+            prepis(if (v == TokVeza.POTVRDI_U_TOKU) " tri" else "jedan dva tri", true)
             if (soniox) {
                 posalji("""{"tokens":[],"finished":true}""")
                 iz.write(byteArrayOf(0x88.toByte(), 2, 3, 0xE8.toByte())); iz.flush()

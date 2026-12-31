@@ -797,6 +797,7 @@ class MainActivity : AppCompatActivity() {
         )
         box.addView(googleRecording)
         box.addView(geminiRecording)
+        box.addView(Ui.upisUzivo(this, cfg))
         box.addView(openAiRecording)
         showProviderOptions(cfg.transcriptionProvider)
 
